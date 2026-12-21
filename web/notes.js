@@ -192,7 +192,7 @@
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
     if (!list.length) {
       return q.trim() ? A.empty('list', 'لا نتائج', 'لا توجد ملاحظة تطابق «' + esc(q.trim()) + '».')
-        : A.empty('list', 'ابدأ أول ملاحظة', 'اضغط + لكتابة ملاحظة، أو اختر قالباً جاهزاً من الأعلى.');
+        : A.empty('list', 'ابدأ أول ملاحظة', 'اكتب عنوان ملاحظة في الأعلى واضغط إضافة، أو اضغط الميكروفون وقلها بصوتك.');
     }
     const groups = [['مثبتة', list.filter(n => n.pinned)]];
     for (const g of ['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'أقدم']) groups.push([g, list.filter(n => !n.pinned && groupOf(n) === g)]);
@@ -204,12 +204,13 @@
     return `<div class="view notes-view">
       <div class="notes-head"><div class="large-title" style="margin:14px 0 10px">الملاحظات</div>
         <div class="row" style="gap:8px"><button class="circle-btn" data-act="noteTemplates" aria-label="القوالب">${ni('tpl')}</button><button class="circle-btn" data-act="notesMenu" aria-label="المزيد">${ni('more')}</button></div></div>
+      ${A.captureBar('note')}
       <input class="search" id="notesSearch" type="search" placeholder="ابحث في العناوين والمحتوى" value="${esc(ui.notes.q)}" autocomplete="off">
       <div class="fchips"><button class="fchip ${folder === 'all' ? 'on' : ''}" data-act="noteFolder" data-v="all">الكل <b>${counts('all')}</b></button>
         ${d.noteFolders.map(f => `<button class="fchip ${folder === f.id ? 'on' : ''}" data-act="noteFolder" data-v="${f.id}"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)} <b>${counts(f.id)}</b></button>`).join('')}
         <button class="fchip add" data-act="folders" aria-label="إدارة المجلدات">${ni('plus')}</button></div>
       <div id="notesList">${listHtml()}</div>
-    </div><button class="fab" data-act="noteNew" aria-label="ملاحظة جديدة">${ni('plus')}</button>`;
+    </div>`;
   };
   EXT.tabs.push({ id: 'notes', title: 'الملاحظات', icon: 'note', at: 2 });
 
@@ -469,6 +470,7 @@
 
   Object.assign(EXT.acts, {
     noteNew: () => newNote(),
+    noteCapture: title => newNote(title ? { title } : {}),
     noteNewBlank: () => { ui.sheet = null; newNote(); },
     noteOpen: el => openNote(el.dataset.id),
     noteOpenFromTask: el => { ui.sheet = null; ui.editId = null; openNote(el.dataset.id); },

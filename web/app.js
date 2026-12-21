@@ -35,7 +35,7 @@
     share: '<path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
-    x: '<path d="M6 6l12 12M18 6L6 18"/>',
+    x: '<path d="M6 6l12 12M18 6L6 18"/>', expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
     bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>', drive: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'
   };
   const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>';
@@ -399,6 +399,14 @@
     if (tl.untimed.length) html += `<div class="tl-untimed">بدون وقت محدد</div>` + tl.untimed.map(row).join('');
     return html + '</div>';
   }
+  // One unified capture bar for tasks and notes: identical shape, mic,
+  // details and add buttons — only the placeholder and the result differ.
+  function captureBar(kind) {
+    const note = kind === 'note';
+    const id = note ? 'noteQuickInput' : 'quickInput';
+    return `<form class="quick" data-form="${note ? 'noteQuick' : 'quick'}"><span class="lead">${icon('plusc')}</span><input id="${id}" placeholder="${note ? 'ملاحظة جديدة… اكتب العنوان' : 'مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح'}" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="mic-btn" data-act="dictate" data-for="${id}" aria-label="${note ? 'إملاء صوتي لعنوان الملاحظة' : 'إملاء صوتي للمهمة'}">${icon('mic')}</button><button type="button" class="details-btn" data-act="captureDetails" data-kind="${kind}" aria-label="${note ? 'فتح محرر الملاحظة' : 'تفاصيل المهمة'}">${icon('expand')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="${note ? 'noteQuickHint' : 'quickHint'}"></div>`;
+  }
   function viewHome() {
     const n = now(), h = n.getHours();
     const greet = h >= 4 && h < 12 ? 'صباح الخير' : h < 17 && h >= 12 ? 'نهارك سعيد' : 'مساء الخير';
@@ -414,8 +422,7 @@
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
         <button type="button" class="mic-btn" data-act="dictate" data-for="homeSearch" aria-label="إملاء صوتي للبحث">${icon('mic')}</button></div>
       <div id="homeSearchResults">${searchResultsHtml()}</div>` : ''}
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>`;
+      ${captureBar('task')}`;
     if (window.EGOCore.Backup.needsReminder(db.settings.lastBackupAt, db.settings.backupRemindDismissedAt, n, db.tasks.length + (db.notes || []).length > 0))
       html += `<div class="overdue-banner backup-banner">${icon('lock')}<div><b>نسخة احتياطية؟</b><span>بياناتك على الجهاز فقط — احفظ نسخة مشفرة بضغطة.</span></div>
         <button class="add-btn" data-act="exportEnc">حفظ نسخة</button><button class="text-btn" data-act="backupLater">لاحقاً</button></div>`;
@@ -436,8 +443,7 @@
     let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
       <div class="slogan">${g.overdue.length + g.today.length ? (g.overdue.length + g.today.length) + ' تنتظرك اليوم' + (g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : '') : 'يومك خفيف، لا مهام اليوم'}</div></div>
       <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div>
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>`;
+      ${captureBar('task')}`;
     let shown = 0;
     for (const [key, title, cls] of groups) {
       const items = g[key]; if (!items.length) continue; shown += items.length;
@@ -748,7 +754,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.5';
+  const WEB_VERSION = '2.6';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -979,6 +985,10 @@
         if (!t.completed && rowEl) { rowEl.classList.add('completing'); setTimeout(() => S.toggle(t), 280); } else S.toggle(t);
       } break;
       case 'quickAdd': openQuick(); break;
+      case 'captureDetails': {
+        if (el.dataset.kind === 'note') { const v = document.getElementById('noteQuickInput')?.value.trim() || ''; if (EXT.acts.noteCapture) EXT.acts.noteCapture(v); }
+        else openQuick(null, { title: document.getElementById('quickInput')?.value.trim() || '' });
+      } break;
       case 'quickAddDay': openQuick(ui.calSel); break;
       case 'qaDay': { const q = ui.quick, day = D.addDays(D.startOfDay(now()), +el.dataset.d); q.due = D.atTime(day, q.due.getHours(), q.due.getMinutes()); q.parsed = null; q.hint = ''; render(); } break;
       case 'qaPrio': ui.quick.priority = el.dataset.v; render(); break;
@@ -1053,9 +1063,14 @@
     maybeAskNotifications({ offsets: q.remind ? [0] : [] });
   }
   document.addEventListener('submit', e => {
+    if (e.target.dataset.form === 'noteQuick') {
+      e.preventDefault();
+      const title = e.target.querySelector('input').value.trim();
+      if (EXT.acts.noteCapture) EXT.acts.noteCapture(title); // empty = blank editor, same as tasks
+    }
     if (e.target.dataset.form === 'quick') {
       e.preventDefault();
-      const inp = e.target.querySelector('input'), title = inp.value.trim(); if (!title) return;
+      const inp = e.target.querySelector('input'), title = inp.value.trim(); if (!title) { openQuick(); return; }
       const def = +db.settings.defaultReminder, r = parseQuick(title);
       S.add(r ? { title: r.title, due: r.date, recurrence: r.recurrence, offsets: r.reminderOffsets } : { title, due: D.suggestedDue(now()), offsets: def >= 0 ? [def] : [] });
     }
@@ -1203,7 +1218,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, captureBar, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
