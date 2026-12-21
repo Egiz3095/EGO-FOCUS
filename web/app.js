@@ -344,26 +344,23 @@
 
   function viewTasks() {
     const g = window.EGOCore.Tasks.group(db.tasks, now());
-    const q = ui.taskSearch.trim();
-    const match = list => q ? list.filter(t => [t.title, t.details, t.notes].some(x => (x || '').includes(q))) : list;
-    const groups = [['overdue', 'متأخرة', 'red'], ['today', 'اليوم', ''], ['upcoming', 'قادمة', ''], ['completed', 'المكتملة', '']];
-    const chips = [['all', 'الكل'], ['overdue', 'متأخرة'], ['today', 'اليوم'], ['upcoming', 'قادمة'], ['completed', 'المكتملة']];
+    const groups = [['overdue', 'متأخرة', 'red'], ['today', 'اليوم', ''], ['upcoming', 'قادمة', '']];
     let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
-      <div class="slogan">${g.overdue.length + g.today.length} تنتظرك اليوم${g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : ''}</div></div>
-      <div class="row" style="gap:8px"><button class="circle-btn" data-act="assistant" aria-label="المساعد الذكي">${icon('msg')}</button>
-      <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div></div>
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب أو املِ بصوتك" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button></form><div id="quickHint"></div>
-      <input class="search" type="search" placeholder="ابحث في المهام" value="${esc(ui.taskSearch)}" data-act-input="taskSearch">
-      <div class="fchips">${chips.map(c => `<button class="fchip ${ui.taskFilter === c[0] ? 'on' : ''}" data-act="taskFilter" data-v="${c[0]}">${c[1]} <b>${c[0] === 'all' ? g.overdue.length + g.today.length + g.upcoming.length : g[c[0]].length}</b></button>`).join('')}</div>`;
+      <div class="slogan">${g.overdue.length + g.today.length ? (g.overdue.length + g.today.length) + ' تنتظرك اليوم' + (g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : '') : 'يومك خفيف، لا مهام اليوم'}</div></div>
+      <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div>
+      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب واضغط إضافة" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>`;
     let shown = 0;
     for (const [key, title, cls] of groups) {
-      if (ui.taskFilter !== 'all' && ui.taskFilter !== key) continue;
-      const items = match(g[key]); if (!items.length) continue; shown += items.length;
-      html += secHead(title, items.length, cls) + (key === 'completed' ? items.slice(0, 30) : items).map(t => taskRow(t)).join('');
+      const items = g[key]; if (!items.length) continue; shown += items.length;
+      html += secHead(title, items.length, cls) + items.map(t => taskRow(t)).join('');
     }
-    if (!shown) html += empty('list', q ? 'لا نتائج' : 'لا مهام هنا', q ? 'جرّب كلمة أخرى.' : 'اكتب مهمة في الأعلى أو اضغط الميكروفون وقلها بصوتك.');
-    return html + '</div>' + `<button class="fab" data-act="quickAdd" aria-label="إضافة مهمة">${icon('plus')}</button>`;
+    if (!shown) html += empty('list', 'لا مهام', 'اكتب مهمة في الأعلى واضغط إضافة، أو اضغط الميكروفون وقلها بصوتك.');
+    if (g.completed.length) {
+      html += secHead('المكتملة', g.completed.length) + g.completed.slice(0, ui.showAllDone ? 30 : 3).map(t => taskRow(t)).join('');
+      if (g.completed.length > 3) html += `<button class="link-btn" data-act="moreDone">${ui.showAllDone ? 'عرض أقل' : 'عرض المزيد'}</button>`;
+    }
+    return html + '</div>';
   }
 
   function viewCalendar() {
@@ -438,7 +435,6 @@
         <button class="item btn" data-act="privacy">${icon('lock')} بيان الخصوصية</button>
         <div class="item"><span>مكان التخزين</span><span class="val">على هذا الجهاز فقط</span></div>
         <div class="item"><span>المهام المحفوظة</span><span class="val">${db.tasks.length}</span></div>
-        <div class="item"><span>جلسات التركيز المحفوظة</span><span class="val">${(db.focusSessions || []).length}</span></div>
         <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية (تصدير)</button>
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
@@ -560,7 +556,7 @@
     applyTheme();
     const scrollY = window.scrollY;
     const views = Object.assign({ home: viewHome, tasks: viewTasks, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
-    const tabs = [['home', 'الرئيسية', 'home'], ['tasks', 'المهام', 'list'], ['settings', 'الإعدادات', 'gear']]; // notes + focus insert via EXT.tabs; calendar opens from the tasks header, reports from the focus header
+    const tabs = [['home', 'الرئيسية', 'home'], ['tasks', 'المهام', 'list'], ['settings', 'الإعدادات', 'gear']]; // notes inserts via EXT.tabs; calendar opens from the tasks header
     EXT.tabs.forEach(t => tabs.splice(t.at, 0, [t.id, t.title, t.icon]));
     const tabIcon = n => P[n] ? icon(n) : (EXT.icon ? EXT.icon(n) : '');
     const taskBadge = S.overdue().length + S.todayOpen().length;
@@ -649,7 +645,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '1.8';
+  const WEB_VERSION = '1.9';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1051,7 +1047,7 @@
   });
   Push.sync(); updateBadge();
   const startTab = new URLSearchParams(location.search).get('tab');
-  if (startTab && ['home', 'tasks', 'calendar', 'notes', 'focus', 'reports', 'settings'].includes(startTab)) { ui.tab = startTab; render(); }
+  if (startTab) { ui.tab = ['home', 'tasks', 'calendar', 'notes', 'settings'].includes(startTab) ? startTab : 'tasks'; render(); } // old ?tab=focus/reports links land on tasks
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });

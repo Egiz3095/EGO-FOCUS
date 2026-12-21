@@ -60,18 +60,6 @@
           "type": "image/png"
         }
       ]
-    },
-    {
-      "name": "ابدأ تركيزاً",
-      "short_name": "التركيز",
-      "url": "./?tab=focus",
-      "icons": [
-        {
-          "src": "icons/icon-192.png",
-          "sizes": "192x192",
-          "type": "image/png"
-        }
-      ]
     }
   ]
 }
