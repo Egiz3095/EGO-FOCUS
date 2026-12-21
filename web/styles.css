@@ -1,10 +1,10 @@
 /* EGO FOCUS — design system v2
-   Calm teal + sand (focus), coral (urgency), gold (achievement), charcoal dark mode. */
+   Calm professional: deep teal primary, neutral surfaces, coral alerts, amber signals. */
 :root {
   --bg: #F6F4EF; --card: #FFFFFF; --card-2: #FBFAF7; --raise: #FFFFFF;
   --ink: #11232B; --text2: #66706C; --text3: #9AA19E; --sep: rgba(17,35,43,.08);
   --primary: #0E7C66; --primary-2: #0B6654; --primary-soft: rgba(14,124,102,.10); --on-primary: #FFFFFF;
-  --gold: #C8932F; --gold-soft: rgba(200,147,47,.14);
+  --amber: #C8932F; --amber-soft: rgba(200,147,47,.14);
   --coral: #EC5B42; --coral-soft: rgba(236,91,66,.12);
   --blue: #3F84B8; --gray: #9AA3A0;
   --hero: #11232B; --hero-ink: #F6F4EF; --hero-sub: rgba(246,244,239,.68); --ring-track: rgba(246,244,239,.14);
@@ -21,7 +21,7 @@
   --bg: #0F1012; --card: #1A1B1F; --card-2: #222328; --raise: #26272C;
   --ink: #F3EFE6; --text2: #A3A097; --text3: #6F6D66; --sep: rgba(255,255,255,.07);
   --primary: #4FD1AE; --primary-2: #3BB896; --primary-soft: rgba(79,209,174,.13); --on-primary: #06231C;
-  --gold: #E0BB72; --gold-soft: rgba(224,187,114,.15);
+  --amber: #E0BB72; --amber-soft: rgba(224,187,114,.15);
   --coral: #FF7A5F; --coral-soft: rgba(255,122,95,.14);
   --blue: #7DB3DE; --gray: #7E8482;
   --hero: #1A1B1F; --hero-ink: #F3EFE6; --hero-sub: rgba(243,239,230,.6); --ring-track: rgba(243,239,230,.1);
@@ -77,11 +77,11 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 :root[data-theme="dark"] .hero { border: .5px solid rgba(224,187,114,.18); }
 .hero .lbl { color: var(--hero-sub); font-size: 13.5px; }
 .hero .big { font-family: var(--f-head); font-size: 24px; font-weight: 600; margin: 4px 0 12px; }
-.hero .big b { color: var(--gold); font-weight: 700; }
+.hero .big b { color: var(--amber); font-weight: 700; }
 .hero .pills { display: flex; gap: 18px; }
 .hero .pills b { display: block; font-family: var(--f-head); font-size: 17px; font-weight: 600; }
 .hero .pills span { font-size: 11.5px; color: var(--hero-sub); }
-.streak { display: inline-flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 12.5px; color: var(--gold); background: rgba(224,187,114,.12); padding: 4px 10px; border-radius: 999px; }
+.streak { display: inline-flex; align-items: center; gap: 5px; margin-top: 12px; font-size: 12.5px; color: var(--amber); background: rgba(224,187,114,.12); padding: 4px 10px; border-radius: 999px; }
 .ring { position: relative; width: 84px; height: 84px; flex: none; z-index: 1; }
 .ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
 .ring circle.prog { transition: stroke-dasharray .8s var(--ease); }
@@ -110,12 +110,12 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .swipe.armed .swipe-bg .done, .swipe.armed .swipe-bg .del { opacity: 1; transform: scale(1.08); }
 .swipe.armed.right .swipe-bg { background: var(--primary); }
 .swipe.armed.left .swipe-bg { background: var(--coral); }
-.swipe.armed.left.can-postpone .swipe-bg { background: var(--gold); }
+.swipe.armed.left.can-postpone .swipe-bg { background: var(--amber); }
 .task { position: relative; display: flex; align-items: flex-start; gap: 12px; background: var(--card); border-radius: var(--r); padding: 14px 16px 14px 14px; box-shadow: var(--shadow); transition: transform .3s var(--ease), opacity .3s var(--ease); touch-action: pan-y; will-change: transform; }
 .task.dragging { transition: none; }
 .task::before { content: ""; position: absolute; inset-inline-start: 0; top: 16px; bottom: 16px; width: 3.5px; border-radius: 4px; background: var(--pc); }
 .task.done::before { opacity: .25; }
-.p-low { --pc: var(--gray); } .p-normal { --pc: var(--blue); } .p-high { --pc: var(--gold); } .p-urgent { --pc: var(--coral); }
+.p-low { --pc: var(--gray); } .p-normal { --pc: var(--blue); } .p-high { --pc: var(--amber); } .p-urgent { --pc: var(--coral); }
 .check { width: 26px; height: 26px; border-radius: 50%; border: 2px solid color-mix(in srgb, var(--pc) 70%, transparent); flex: none; display: grid; place-items: center; color: transparent; margin-top: 1px; font-size: 15px; transition: all .25s var(--spring); }
 .done .check { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
 .task.completing .check { background: var(--primary); border-color: var(--primary); color: var(--on-primary); transform: scale(1.18); }
@@ -167,7 +167,7 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .bars { display: flex; align-items: flex-end; gap: 5px; height: 150px; margin-top: 14px; }
 .bars .b { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 5px; }
 .bars .b i { display: block; width: 100%; max-width: 24px; border-radius: 8px 8px 4px 4px; background: var(--primary); min-height: 3px; opacity: .9; animation: grow .7s var(--ease) both; transform-origin: bottom; }
-.bars .b i.top { background: var(--gold); }
+.bars .b i.top { background: var(--amber); }
 @keyframes grow { from { transform: scaleY(0); } }
 .bars .b small { font-size: 10.5px; color: var(--text3); }
 .hbar { display: flex; align-items: center; gap: 10px; margin-top: 12px; font-size: 14px; }
@@ -239,7 +239,7 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .btn-main.wide { width: 100%; padding: 14px; font-size: 16.5px; }
 .example { display: flex; gap: 10px; align-items: center; width: 100%; text-align: start; padding: 12px; background: var(--card-2); border-radius: 14px; margin-top: 8px; font-size: 14.5px; }
 .example svg { color: var(--primary); }
-.warn { background: var(--gold-soft); color: color-mix(in srgb, var(--gold) 80%, var(--ink)); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
+.warn { background: var(--amber-soft); color: color-mix(in srgb, var(--amber) 80%, var(--ink)); border-radius: 12px; padding: 10px 12px; font-size: 14px; }
 .warn div + div { margin-top: 4px; }
 .field-lbl { font-size: 12px; color: var(--text2); margin-bottom: 4px; }
 .field { width: 100%; border: 0; outline: 0; border-radius: 12px; padding: 11px; background: var(--card-2); font-weight: 500; }
@@ -294,7 +294,7 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .fchip.add { padding: 7px 10px; color: var(--primary); }
 .fdot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .nsec { position: sticky; top: 0; z-index: 5; display: flex; justify-content: space-between; align-items: baseline; padding: 14px 4px 8px; margin-top: 4px; font-family: var(--f-head); font-weight: 600; font-size: 15px; color: var(--text2); background: linear-gradient(var(--bg) 70%, color-mix(in srgb, var(--bg) 0%, transparent)); }
-.nsec svg { color: var(--gold); }
+.nsec svg { color: var(--amber); }
 .note-row { position: relative; background: var(--card); border-radius: var(--r); padding: 13px 16px 13px 14px; box-shadow: var(--shadow); transition: transform .3s var(--ease), opacity .3s var(--ease); touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .note-row.dragging { transition: none; }
 .note-row::before { content: ""; position: absolute; inset-inline-start: 0; top: 15px; bottom: 15px; width: 3.5px; border-radius: 4px; background: var(--nc); }
@@ -305,12 +305,12 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .nr-prev { margin-top: 3px; color: var(--text2); font-size: 13.5px; line-height: 1.55; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; text-align: start; }
 .nr-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 7px; font-size: 12px; color: var(--text3); }
 .nr-meta span { display: inline-flex; align-items: center; gap: 4px; }
-.pinmark { color: var(--gold); margin-inline-end: 5px; font-size: 14px; }
+.pinmark { color: var(--amber); margin-inline-end: 5px; font-size: 14px; }
 .pinmark.big { font-size: 18px; margin: 0 4px; display: grid; place-items: center; }
 .faint { color: var(--text3); }
-mark.hit { background: var(--gold-soft); color: inherit; border-radius: 4px; padding: 0 2px; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--gold) 55%, transparent); }
-.swipe.right .note-bg { background: color-mix(in srgb, var(--gold) calc(55% + 45% * var(--swipe-p)), var(--card)); }
-.swipe.armed.right .note-bg { background: var(--gold); }
+mark.hit { background: var(--amber-soft); color: inherit; border-radius: 4px; padding: 0 2px; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--amber) 55%, transparent); }
+.swipe.right .note-bg { background: color-mix(in srgb, var(--amber) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.right .note-bg { background: var(--amber); }
 .swipe.right .note-bg .done { color: #fff; }
 
 /* Note page */
@@ -341,7 +341,7 @@ mark.hit { background: var(--gold-soft); color: inherit; border-radius: 4px; pad
 .rich h2 { font-family: var(--f-head); font-size: 20px; font-weight: 600; margin: 18px 0 4px; line-height: 1.5; }
 .rich h3 { font-family: var(--f-head); font-size: 17px; font-weight: 600; margin: 14px 0 2px; }
 .rich b, .rich strong { font-weight: 600; }
-.rich mark { background: var(--gold-soft); color: inherit; border-radius: 4px; padding: 1px 3px; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--gold) 50%, transparent); }
+.rich mark { background: var(--amber-soft); color: inherit; border-radius: 4px; padding: 1px 3px; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--amber) 50%, transparent); }
 .rich hr { border: 0; height: 1px; background: var(--sep); margin: 18px 0; }
 .rich ul, .rich ol { margin: 4px 0; padding-inline-start: 26px; }
 .rich ul.chk { list-style: none; padding-inline-start: 0; }
@@ -455,7 +455,7 @@ input, select, textarea { font-size: 16px; } /* stops iOS auto-zoom on focus */
 
 /* ================= Design refresh (2.1) =================
    One system everywhere: spacing scale, hairline borders, calmer palette
-   (teal primary; coral only for alert/overdue/destructive; gold sparing),
+   (teal primary; coral only for alert/overdue/destructive; amber functional only),
    fixed type scale, frosted tab bar with selected pill + dot. */
 :root {
   --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 20px; --sp-6: 24px;
@@ -481,7 +481,7 @@ input, select, textarea { font-size: 16px; } /* stops iOS auto-zoom on focus */
 .large-title { font-size: var(--fs-title); }
 .task .title, .note-chip b { font-size: var(--fs-body); }
 .meta, .nr-meta, .count { font-variant-numeric: tabular-nums; }
-.hero .big b { color: #7FE3C3; }                 /* gold reserved, teal leads */
+.hero .big b { color: #7FE3C3; }                 /* teal leads */
 .bars .b i.top { background: var(--primary-2); }
 .streak { color: #A8EAD6; background: rgba(79,209,174,.12); }
 /* Frosted tab bar: selected pill + dot, safe-area aware */
@@ -531,10 +531,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .status-act { color: var(--primary); font-weight: 700; font-size: 13px; padding: 2px 0; }
 .top3-hint { display: flex; align-items: center; gap: 8px; color: var(--text2); font-size: 13px;
   background: var(--card); border: var(--border); border-radius: var(--r); padding: 12px 16px; margin-top: 14px; }
-.top3-hint > svg { color: var(--gold); font-size: 18px; flex: none; }
+.top3-hint > svg { color: var(--amber); font-size: 18px; flex: none; }
 .star-btn { flex: none; display: grid; padding: 4px; color: var(--text3); font-size: 20px; align-self: center; }
-.star-btn.on { color: var(--gold); }
-.star-btn.on svg { fill: var(--gold); }
+.star-btn.on { color: var(--amber); }
+.star-btn.on svg { fill: var(--amber); }
 .timeline { position: relative; }
 .timeline::before { content: ""; position: absolute; top: 8px; bottom: 8px; inset-inline-start: 52px;
   width: 2px; border-radius: 2px; background: var(--sep); }
@@ -599,8 +599,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .qa-actions .btn-ghost { padding: 14px; font-size: 15px; font-weight: 600; }
 
 /* v2.5: postpone swipe, backup reminder, folded advanced settings */
-.swipe.left.can-postpone .swipe-bg { background: color-mix(in srgb, var(--gold) calc(55% + 45% * var(--swipe-p)), var(--card)); }
-.swipe.armed.left.can-postpone .swipe-bg { background: var(--gold); }
+.swipe.left.can-postpone .swipe-bg { background: color-mix(in srgb, var(--amber) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.left.can-postpone .swipe-bg { background: var(--amber); }
 .backup-banner { background: color-mix(in srgb, var(--primary) 10%, var(--card)); }
 .backup-banner > svg { color: var(--primary); }
 details.advanced { margin-top: 28px; }
@@ -721,3 +721,97 @@ svg.i { stroke-width: 1.8; }
 @keyframes splashIn { from { transform: scale(.86); opacity: 0; } }
 @keyframes splashOut { to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { #splash { display: none; } }
+
+/* ================= Calm professional (3.2) =================
+   Same screens/content/functions — colours & formatting only.
+   One deep-teal primary (main action / selected / important), neutral
+   white-grey surfaces, coral only for overdue/delete/alerts, amber only
+   as a functional signal (postpone / warning / high priority).
+   Gold is removed: stars, pins and highlights use teal. */
+:root {
+  --bg: #F7F8F7; --card: #FFFFFF; --card-2: #F0F2F0; --raise: #FFFFFF;
+  --ink: #1E2A28; --text2: #52615C; --text3: #5F6E68;
+  --sep: rgba(30,42,40,.09);
+  --primary: #0B6B57; --primary-2: #095544;
+  --primary-soft: rgba(11,107,87,.09); --on-primary: #FFFFFF;
+  --amber: #96650F; --amber-soft: rgba(150,101,15,.12);
+  --coral: #C23B22; --coral-soft: rgba(194,59,34,.10);
+  --blue: #5E756C; --gray: #7E8B85;
+  --hero: #1F2A27; --hero-ink: #F4F7F5;
+  --hero-sub: rgba(244,247,245,.74); --ring-track: rgba(244,247,245,.16);
+  --shadow: 0 1px 2px rgba(30,42,40,.03), 0 4px 14px rgba(30,42,40,.04);
+  --shadow-lg: 0 12px 36px rgba(30,42,40,.14);
+  --undo-act: #8FE3C8;
+  --r-lg: 20px; --r: 16px; --r-sm: 10px;
+  --fs-title: 31px; --fs-head: 19px; --fs-body: 15.5px;
+  --fs-small: 13px; --fs-micro: 11.5px;
+}
+:root[data-theme="dark"] {
+  --bg: #141716; --card: #1E2220; --card-2: #262B28; --raise: #2A302D;
+  --ink: #EDF2EF; --text2: #B9C4BE; --text3: #A3B0A9;
+  --sep: rgba(255,255,255,.08);
+  --primary: #45C9A7; --primary-2: #33B08E;
+  --primary-soft: rgba(69,201,167,.14); --on-primary: #04231B;
+  --amber: #E0B45C; --amber-soft: rgba(224,180,92,.14);
+  --coral: #FF8A70; --coral-soft: rgba(255,138,112,.13);
+  --blue: #9DB4AA; --gray: #8E9B94;
+  --hero: #1E2220; --hero-ink: #EDF2EF;
+  --hero-sub: rgba(237,242,239,.68); --ring-track: rgba(237,242,239,.12);
+  --shadow: 0 0 0 .5px rgba(255,255,255,.04);
+  --shadow-lg: 0 16px 44px rgba(0,0,0,.55);
+  --undo-act: #0B6B57;
+}
+/* Gold removed — importance is teal, everywhere it used to be gold */
+.hero .big b { color: #8FE3C8; }
+.hero::after { background: radial-gradient(circle, rgba(69,201,167,.18), transparent 70%); }
+:root[data-theme="dark"] .hero { border: .5px solid var(--sep); }
+.streak { color: #A8EAD6; background: rgba(69,201,167,.13); }
+.top3-hint > svg, .nsec svg, .pinmark { color: var(--primary); }
+.star-btn.on { color: var(--primary); }
+.star-btn.on svg { fill: var(--primary); }
+mark.hit, .rich mark { background: var(--primary-soft);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--primary) 55%, transparent); }
+.swipe.right .note-bg { background: color-mix(in srgb, var(--primary) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.right .note-bg { background: var(--primary); }
+.swipe.right .note-bg .done { color: var(--on-primary); }
+/* Amber stays only as a functional signal */
+.p-high { --pc: var(--amber); }
+.warn { background: var(--amber-soft);
+  color: color-mix(in srgb, var(--amber) 78%, var(--ink)); }
+.swipe.left.can-postpone .swipe-bg { background: color-mix(in srgb, var(--amber) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.left.can-postpone .swipe-bg { background: var(--amber); }
+:root[data-theme="dark"] .swipe.left.can-postpone .swipe-bg .del { color: #2A1E04; }
+/* One radius / spacing / type system on every surface */
+.card, .group, .quick, .home-search, .search-note, .note-chip,
+.top3-hint, .overdue-banner, .install, .privacy-pt, .tpl,
+.np-linked, details.advanced > summary { border-radius: var(--r); }
+.task, .note-row, .swipe, .swipe-bg { border-radius: var(--r); }
+.add-page-btn { border-radius: var(--r); box-shadow: 0 6px 18px color-mix(in srgb, var(--primary) 26%, transparent); }
+.btn-main, .btn-ghost, .qa-actions .btn-main { border-radius: 14px; }
+.add-btn, .mic-btn, .details-btn, .mic-mini, .qa-title .mic-mini { border-radius: var(--r-sm); }
+.qa-title, .qa-date, .qa-prio, .qa-remind, .field, .cmd, .example,
+.search, .seg { border-radius: 14px; }
+.sheet { border-radius: 24px 24px 0 0; }
+.peek-card { border-radius: var(--r-lg); }
+.peek-actions, .toast, .undo, .kb-mic-hint { border-radius: var(--r); }
+.view { padding-inline: 20px; }
+.sec-head { margin: 28px 2px 12px; }
+.stack > * + * { margin-top: 12px; }
+.card { padding: var(--sp-4); }
+.task, .note-row { padding: 14px var(--sp-4); box-shadow: none; }
+.large-title, .home-head h1 { font-size: var(--fs-title); }
+.sec-head h2 { font-size: var(--fs-head); }
+.task .title, .nr-title { font-size: 16px; font-weight: 600; }
+.meta, .nr-meta, .small { font-size: var(--fs-small); }
+svg.i { stroke-width: 1.8; }
+.tabbar { border-radius: 22px;
+  background: color-mix(in srgb, var(--card) 84%, transparent);
+  backdrop-filter: saturate(150%) blur(22px);
+  -webkit-backdrop-filter: saturate(150%) blur(22px);
+  border: var(--border); box-shadow: var(--shadow-lg); }
+.tabbar button { border-radius: 16px; color: var(--text3); }
+.tabbar button.on { color: var(--primary); background: var(--primary-soft); }
+.tabbar button.on::after { background: var(--primary); }
+.empty { background: transparent; box-shadow: none;
+  border: 1px dashed color-mix(in srgb, var(--ink) 15%, transparent); }
+@media (max-width: 380px) { .view { padding-inline: 16px; } }

@@ -39,9 +39,9 @@
   const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>';
   const ART = {
     sun: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="46" r="26" fill="var(--primary-soft)"/><circle cx="60" cy="46" r="14" fill="var(--primary)"/><path d="M60 8v8M60 76v8M22 46h8M90 46h8M33 19l6 6M81 67l6 6M33 73l6-6M81 25l6-6" stroke="var(--primary)" stroke-width="3" opacity=".55" stroke-linecap="round"/></svg>',
-    cal: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="26" y="18" width="68" height="58" rx="14" fill="var(--primary-soft)"/><rect x="26" y="18" width="68" height="16" rx="8" fill="var(--primary)"/><circle cx="46" cy="52" r="5" fill="var(--primary)"/><circle cx="60" cy="52" r="5" fill="var(--gold)"/><circle cx="74" cy="52" r="5" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="2"/></svg>',
-    done: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="45" r="32" fill="var(--primary-soft)"/><circle cx="60" cy="45" r="20" fill="var(--primary)"/><path d="M51 45l6 6 12-13" stroke="var(--on-primary)" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="96" cy="22" r="4" fill="var(--gold)"/><circle cx="24" cy="66" r="3" fill="var(--coral)"/></svg>',
-    list: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="18" width="76" height="16" rx="8" fill="var(--primary-soft)"/><rect x="22" y="40" width="76" height="16" rx="8" fill="var(--card-2)"/><rect x="22" y="62" width="50" height="12" rx="6" fill="var(--primary-soft)"/><circle cx="34" cy="26" r="4" fill="var(--primary)"/><circle cx="34" cy="48" r="4" fill="var(--gold)"/></svg>'
+    cal: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="26" y="18" width="68" height="58" rx="14" fill="var(--primary-soft)"/><rect x="26" y="18" width="68" height="16" rx="8" fill="var(--primary)"/><circle cx="46" cy="52" r="5" fill="var(--primary)"/><circle cx="60" cy="52" r="5" fill="var(--primary)"/><circle cx="74" cy="52" r="5" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="2"/></svg>',
+    done: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="45" r="32" fill="var(--primary-soft)"/><circle cx="60" cy="45" r="20" fill="var(--primary)"/><path d="M51 45l6 6 12-13" stroke="var(--on-primary)" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="96" cy="22" r="4" fill="var(--primary)"/><circle cx="24" cy="66" r="3" fill="var(--coral)"/></svg>',
+    list: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="18" width="76" height="16" rx="8" fill="var(--primary-soft)"/><rect x="22" y="40" width="76" height="16" rx="8" fill="var(--card-2)"/><rect x="22" y="62" width="50" height="12" rx="6" fill="var(--primary-soft)"/><circle cx="34" cy="26" r="4" fill="var(--primary)"/><circle cx="34" cy="48" r="4" fill="var(--primary)"/></svg>'
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -304,7 +304,7 @@
     const a = db.settings.appearance;
     const dark = a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#0F1012' : '#F6F4EF');
+    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#141716' : '#F7F8F7');
   }
 
   // ---------- Components ----------
@@ -329,7 +329,7 @@
   }
   const empty = (art, title, msg) => `<div class="empty">${ART[art] || ART.list}<b>${title}</b><p>${msg}</p></div>`;
   const secHead = (title, count, cls = '') => `<div class="sec-head ${cls}"><h2>${title}</h2>${count != null ? `<span class="count">${count}</span>` : ''}</div>`;
-  function ring(v, size = 84, stroke = 9, color = 'var(--gold)', track = 'var(--ring-track)') {
+  function ring(v, size = 84, stroke = 9, color = 'var(--primary)', track = 'var(--ring-track)') {
     const r = (100 - stroke) / 2, c = 2 * Math.PI * r;
     return `<div class="ring" style="width:${size}px;height:${size}px"><svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="${r}" fill="none" stroke="${track}" stroke-width="${stroke}"/><circle class="prog" cx="50" cy="50" r="${r}" fill="none" stroke="${color}" stroke-width="${stroke}" stroke-linecap="round" stroke-dasharray="${c * Math.min(Math.max(v, 0), 1)} ${c}"/></svg><div class="val">${F.pct(v)}</div></div>`;
   }
@@ -495,7 +495,7 @@
         <div class="card tile" style="--tc:var(--primary)"><div class="ic">${icon('check')}</div><b>${st.completed}</b><span>مهام مكتملة</span></div>
         <div class="card tile" style="--tc:var(--blue)"><div class="ic">${icon('hour')}</div><b>${st.pending}</b><span>قيد الانتظار</span></div>
         <div class="card tile" style="--tc:var(--coral)"><div class="ic">${icon('alert')}</div><b>${st.overdue}</b><span>متأخرة</span></div>
-        <div class="card tile" style="--tc:var(--gold)"><div class="ic">${icon('list')}</div><b>${st.total}</b><span>إجمالي مهام الفترة</span></div></div>
+        <div class="card tile" style="--tc:var(--primary)"><div class="ic">${icon('list')}</div><b>${st.total}</b><span>إجمالي مهام الفترة</span></div></div>
       ${ui.period !== 'day' ? `<div class="card" style="margin-top:12px"><b>الإنجاز اليومي</b><div class="bars">${days.map((d, i) => `<div class="b"><i class="${counts[i] === max && max > 0 ? 'top' : ''}" style="height:${Math.round(counts[i] / max * 100)}%;animation-delay:${i * 30}ms"></i><small>${ui.period === 'week' ? F.wdShort(d) : (i % 5 === 0 ? d.getDate() : '')}</small></div>`).join('')}</div></div>` : ''}
       <div class="card" style="margin-top:12px"><b>الإنجاز حسب التصنيف</b>${catRows.length ? catRows.map(c => `<div class="hbar"><span class="name">${c[1]}</span><span class="track"><i style="width:${Math.max(6, cats[c[0]] / cmax * 100)}%"></i></span><b>${cats[c[0]]}</b></div>`).join('') : '<p class="subtle small">لم تُنجز مهام في هذه الفترة بعد.</p>'}</div>
       <div class="card" style="margin-top:12px"><b>نظرة عامة</b>
@@ -748,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.1';
+  const WEB_VERSION = '3.2';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
