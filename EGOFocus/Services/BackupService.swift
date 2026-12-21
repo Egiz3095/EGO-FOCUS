@@ -42,7 +42,8 @@ enum BackupService {
     struct DataPayload: Codable {
         var tasks: [TaskDTO]
         var events: [EventDTO]
-        var fired: [String]
+        /// Optional so backups from older web builds without this field import.
+        var fired: [String]?
         var settings: SettingsDTO
         var notes: [NoteDTO]?
         var noteTrash: [NoteDTO]?
@@ -473,18 +474,12 @@ enum HTMLText {
             text = text.replacingOccurrences(of: pattern, with: replacement, options: .regularExpression)
         }
         text = decodeEntities(text)
+        // Block tags and list items each emit newlines, so blank lines carry
+        // no meaning here; drop them instead of leaving gaps between items.
         let lines = text.split(separator: "\n", omittingEmptySubsequences: false)
             .map { $0.trimmingCharacters(in: .whitespaces) }
-        var result: [String] = []
-        for line in lines {
-            if line.isEmpty {
-                if let last = result.last, !last.isEmpty { result.append("") }
-            } else {
-                result.append(line)
-            }
-        }
-        while result.last?.isEmpty == true { result.removeLast() }
-        return result.joined(separator: "\n")
+            .filter { !$0.isEmpty }
+        return lines.joined(separator: "\n")
     }
 
     static func html(fromPlainText text: String) -> String {

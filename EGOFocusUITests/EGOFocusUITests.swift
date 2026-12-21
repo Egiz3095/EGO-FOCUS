@@ -81,9 +81,11 @@ final class EGOFocusUITests: XCTestCase {
         let confirm = app.buttons["حذف نهائياً"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         confirm.tap()
+        // The undo bar quotes the deleted title for 5 seconds, so the text
+        // legitimately outlives the deletion; wait past its dismissal.
         let gone = NSPredicate(format: "exists == false")
         expectation(for: gone, evaluatedWith: element(app, containing: "Edited"))
-        waitForExpectations(timeout: 5)
+        waitForExpectations(timeout: 12)
     }
 
     func testQuickAddFromHome() throws {
@@ -168,6 +170,11 @@ final class EGOFocusUITests: XCTestCase {
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let allow = springboard.buttons.matching(NSPredicate(format: "label IN %@", ["Allow", "السماح"])).firstMatch
         if allow.waitForExistence(timeout: 8) { allow.tap() }
+
+        // This launch runs without -uiTesting (real notification permission),
+        // so first-run onboarding can cover the home screen; skip it.
+        let skipOnboarding = app.buttons["onboarding.skip"]
+        if skipOnboarding.waitForExistence(timeout: 5) { skipOnboarding.tap() }
 
         app.buttons["addTaskButton"].tap()
         let title = app.textFields["editor.title"]
