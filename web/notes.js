@@ -38,8 +38,8 @@
   const ni = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (NP[n] || '') + '</svg>';
   EXT.icon = n => ni(n);
 
-  const COLORS = [['', 'بدون'], ['#0E7C66', 'أخضر'], ['#C8932F', 'ذهبي'], ['#EC5B42', 'مرجاني'], ['#3F84B8', 'أزرق'], ['#8A6BC9', 'بنفسجي']];
-  const DEFAULT_FOLDERS = [{ id: 'work', name: 'العمل', color: '#3F84B8' }, { id: 'personal', name: 'شخصي', color: '#0E7C66' }, { id: 'ideas', name: 'أفكار', color: '#C8932F' }];
+  const COLORS = [['', 'بدون'], ['#0B6B57', 'أخضر'], ['#96650F', 'كهرماني'], ['#C23B22', 'مرجاني'], ['#5E756C', 'رمادي مخضر'], ['#7A6FA0', 'بنفسجي هادئ']];
+  const DEFAULT_FOLDERS = [{ id: 'work', name: 'العمل', color: '#5E756C' }, { id: 'personal', name: 'شخصي', color: '#0B6B57' }, { id: 'ideas', name: 'أفكار', color: '#96650F' }];
   const TEMPLATES = [
     { id: 'meeting', name: 'محضر اجتماع', icon: 'note', title: () => 'اجتماع ' + F.short(new Date()),
       html: '<h2>الحضور</h2><p><br></p><h2>النقاط</h2><ul><li><br></li></ul><h2>القرارات</h2><p><br></p><h2>المهام</h2><ul class="chk"><li><br></li></ul>' },
