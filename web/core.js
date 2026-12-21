@@ -536,6 +536,41 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus };
+
+  // ---------- Task grouping + dictation text insertion (pure) ----------
+  const Tasks = {
+    group(list, now) {
+      const rank = { low: 0, normal: 1, high: 2, urgent: 3 };
+      const open = (list || []).filter(t => t && !t.completed)
+        .sort((a, b) => (new Date(a.due) - new Date(b.due)) || ((rank[b.priority] || 1) - (rank[a.priority] || 1)));
+      const done = (list || []).filter(t => t && t.completed)
+        .sort((a, b) => new Date(b.completedAt || b.updatedAt || 0) - new Date(a.completedAt || a.updatedAt || 0));
+      const endToday = D.addDays(D.startOfDay(now), 1);
+      return {
+        overdue: open.filter(t => new Date(t.due) < now),
+        today: open.filter(t => new Date(t.due) >= now && new Date(t.due) < endToday),
+        upcoming: open.filter(t => new Date(t.due) >= endToday),
+        completed: done
+      };
+    }
+  };
+  const Dictation = {
+    // Insert a transcript at [start,end) without wiping existing text;
+    // adds a separating space only where needed. Returns {text, cursor}.
+    insert(existing, transcript, start, end) {
+      const cur = String(existing ?? '');
+      const said = String(transcript ?? '').replace(/\s+/g, ' ').trim();
+      let a = start == null ? cur.length : Math.max(0, Math.min(start, cur.length));
+      let b = end == null ? a : Math.max(a, Math.min(end, cur.length));
+      if (!said) return { text: cur, cursor: a };
+      const before = cur.slice(0, a), after = cur.slice(b);
+      const lead = before && !/\s$/.test(before) && !/^[،.!؟؛:]/.test(said) ? ' ' : '';
+      const tail = after && !/^\s/.test(after) && !/[،.!؟؛:]$/.test(said) ? ' ' : '';
+      const text = before + lead + said + tail + after;
+      return { text, cursor: (before + lead + said).length };
+    }
+  };
+
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Dictation };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

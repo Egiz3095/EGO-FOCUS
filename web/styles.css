@@ -413,3 +413,10 @@ input, select, textarea { font-size: 16px; } /* stops iOS auto-zoom on focus */
 @media (display-mode: standalone) {
   .view { padding-top: calc(env(safe-area-inset-top) + 6px); }
 }
+
+/* Tasks tab badge + dictation buttons */
+.tabbar button { position: relative; }
+.tab-badge { position: absolute; top: 5px; inset-inline-end: calc(50% - 24px); min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--coral); color: #fff; font-size: 11px; font-weight: 700; font-style: normal; display: grid; place-items: center; }
+.mic-btn.alt { background: var(--primary-soft); color: var(--primary); }
+.mic-mini { flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 17px; }
+.mic-btn.rec, .mic-mini.rec, .circle-btn.rec, .fmt button.rec { background: var(--coral); color: #fff; animation: pulse 1s infinite; }

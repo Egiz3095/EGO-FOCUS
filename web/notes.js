@@ -228,9 +228,9 @@
     return `<div class="page ${anim}" role="dialog" aria-label="${esc(displayTitle(n))}">
       <div class="page-bar"><button class="text-btn back" data-act="noteBack">${ni('back')} الملاحظات</button><span class="spacer"></span>
         ${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}
-        <button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات">${ni('more')}</button></div>
+        <button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات">${ni('more')}</button></div>
       <div class="page-body">
-        <input class="np-title" id="noteTitle" placeholder="${esc(n.title ? '' : (firstLine(body) || 'العنوان'))}" value="${esc(n.title)}" autocomplete="off" enterkeyhint="next">
+        <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="noteTitle" placeholder="${esc(n.title ? '' : (firstLine(body) || 'العنوان'))}" value="${esc(n.title)}" autocomplete="off" enterkeyhint="next" style="flex:1">${A.micBtn('noteTitle', 'إملاء عنوان الملاحظة')}</div>
         <div class="np-meta">${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}</div>
         <div class="rich" id="noteBody" contenteditable="true" data-placeholder="اكتب ملاحظتك…" spellcheck="true">${body}</div>
         ${linkedTasksHtml(n)}
@@ -240,7 +240,7 @@
         <button data-fmt="h" aria-label="عنوان فرعي">${ni('heading')}</button><button data-fmt="b" aria-label="عريض">${ni('bold')}</button>
         <button data-fmt="mark" aria-label="تمييز">${ni('mark')}</button><button data-fmt="ul" aria-label="قائمة">${ni('ul')}</button>
         <button data-fmt="chk" aria-label="قائمة مهام">${ni('chk')}</button><button data-fmt="hr" aria-label="فاصل">${ni('hr')}</button>
-        <button data-fmt="task" class="accent" aria-label="تحويل لمهمة">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
+        <button data-fmt="mic" aria-label="إملاء صوتي">${A.icon('mic')}</button><button data-fmt="task" class="accent" aria-label="تحويل لمهمة">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
       </div></div>`;
   };
   const footText = (n, html) => `آخر تعديل: ${F.full(new Date(n.updatedAt))} · ${wordCount(html)} كلمة`;
@@ -258,7 +258,7 @@
     A.render();
   }
   function closeNote() {
-    flushSave();
+    A.stopDictation(); flushSave();
     const n = ui.page && getNote(ui.page.id);
     if (n && !n.locked && !(n.title || '').trim() && !plainText(n.html)) { // discard empty notes
       db().notes = db().notes.filter(x => x !== n); A.save();
@@ -327,6 +327,7 @@
     const body = document.getElementById('noteBody'); if (!body) return;
     if (kind === 'done') { body.blur(); document.getElementById('noteTitle')?.blur(); return; }
     if (kind === 'task') { convertToTask(); return; }
+    if (kind === 'mic') { A.dictate('noteBody', document.querySelector('#fmtBar [data-fmt="mic"]')); return; }
     if (document.activeElement !== body) body.focus();
     if (kind === 'b') document.execCommand('bold');
     else if (kind === 'h') { const b = currentBlock(); document.execCommand('formatBlock', false, b && b.tagName === 'H2' ? 'p' : 'h2'); }

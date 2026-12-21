@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Dictation } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -97,6 +97,36 @@ t('focus sanitize drops junk, dedupes, one active', () => {
   assert.deepEqual(Focus.sanitize(undefined), []);
   assert.deepEqual(Focus.sanitize('junk'), []);
 });
+
+// ---------- Tasks tab grouping + dictation insertion ----------
+t('tasks group overdue/today/upcoming/completed', () => {
+  const mk = (id, due, extra) => Object.assign({ id, title: id, due: due.toISOString(), priority: 'normal', completed: false }, extra);
+  const g = Tasks.group([
+    mk('late', new Date(2026, 10, 21, 7, 0)),
+    mk('today', new Date(2026, 10, 21, 18, 0)),
+    mk('tomorrow', new Date(2026, 10, 22, 9, 0)),
+    mk('done', new Date(2026, 10, 20, 9, 0), { completed: true, completedAt: new Date(2026, 10, 21, 7, 30).toISOString() }),
+    mk('urgent-today', new Date(2026, 10, 21, 18, 0), { priority: 'urgent' })
+  ], NOW);
+  assert.deepEqual(g.overdue.map(x => x.id), ['late']);
+  assert.deepEqual(g.today.map(x => x.id), ['urgent-today', 'today']); // same time: priority first
+  assert.deepEqual(g.upcoming.map(x => x.id), ['tomorrow']);
+  assert.deepEqual(g.completed.map(x => x.id), ['done']);
+  assert.deepEqual(Tasks.group(null, NOW), { overdue: [], today: [], upcoming: [], completed: [] });
+});
+t('dictation appends without wiping, with spacing', () => {
+  assert.equal(Dictation.insert('', 'اجتماع بكرة').text, 'اجتماع بكرة');
+  assert.equal(Dictation.insert('اجتماع', 'بكرة الساعة 10').text, 'اجتماع بكرة الساعة 10');
+  assert.equal(Dictation.insert('اجتماع ', 'بكرة').text, 'اجتماع بكرة');
+  assert.equal(Dictation.insert('ملاحظة مهمة', '  ').text, 'ملاحظة مهمة');
+});
+t('dictation inserts at cursor and replaces selection', () => {
+  const mid = Dictation.insert('اشتري خبز ولبن', 'جبنة', 5, 5);
+  assert.equal(mid.text, 'اشتري جبنة خبز ولبن'); assert.equal(mid.cursor, 10);
+  assert.equal(Dictation.insert('اشتري خبز', 'لبن', 6, 9).text, 'اشتري لبن');
+  assert.equal(Dictation.insert('تمام', '، شكراً').text, 'تمام، شكراً');
+});
+
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
