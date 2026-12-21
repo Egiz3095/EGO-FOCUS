@@ -584,3 +584,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .qa-actions .btn-main { padding: 14px; font-size: 16px; font-weight: 700; border-radius: 15px; }
 .qa-actions .btn-main:disabled { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--text3); }
 .qa-actions .btn-ghost { padding: 14px; font-size: 15px; font-weight: 600; }
+
+/* v2.5: postpone swipe, backup reminder, folded advanced settings */
+.swipe.left.can-postpone .swipe-bg { background: var(--blue); }
+.backup-banner { background: color-mix(in srgb, var(--primary) 10%, var(--card)); }
+.backup-banner > svg { color: var(--primary); }
+details.advanced { margin-top: 28px; }
+details.advanced > summary { list-style: none; cursor: pointer; font-weight: 650; font-size: 15px; padding: 14px 16px; background: var(--card); border-radius: var(--r); box-shadow: var(--shadow); display: flex; justify-content: space-between; align-items: center; }
+details.advanced > summary::-webkit-details-marker { display: none; }
+details.advanced > summary::after { content: '‹'; color: var(--text3); font-size: 20px; transform: rotate(-90deg); transition: transform .2s var(--ease); }
+details.advanced[open] > summary::after { transform: rotate(90deg); }

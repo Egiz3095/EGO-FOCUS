@@ -66,7 +66,7 @@
 
   // ---------- Store ----------
   const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
-    deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '' } };
+    deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
     try { db = JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { db = null; }
@@ -126,6 +126,21 @@
       const idx = db.tasks.indexOf(t), events = db.events.filter(e => e.taskId === t.id);
       db.tasks = db.tasks.filter(x => x !== t); db.events = db.events.filter(e => e.taskId !== t.id); persist();
       undoBar('حُذفت «' + t.title + '»', () => { db.tasks.splice(Math.min(idx, db.tasks.length), 0, t); db.events.push(...events); persist(); });
+    },
+    postpone(t) {
+      const from = t.due, to = window.EGOCore.Swipe.postponeDate(due(t), now());
+      t.due = to.toISOString(); t.updatedAt = now().toISOString(); persist();
+      undoBar('أُجّلت «' + t.title + '» لبكرة', () => { t.due = from; persist(); });
+    },
+    toggleUndo(t) {
+      const snap = { completed: t.completed, completedAt: t.completedAt, due: t.due };
+      const wasRecurring = t.recurrence !== 'none' && !t.completed;
+      S.toggle(t);
+      undoBar(wasRecurring ? 'أُنجزت «' + t.title + '» وانتقلت للموعد التالي' : (snap.completed ? 'أُعيد فتح «' + t.title + '»' : 'أُنجزت «' + t.title + '»'), () => {
+        const mine = db.events.filter(e => e.taskId === t.id).sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt));
+        if (!snap.completed && mine[0]) db.events = db.events.filter(e => e !== mine[0]);
+        Object.assign(t, snap); persist();
+      });
     },
     itemsOn(day) {
       const out = [];
@@ -312,7 +327,7 @@
         ${t.recurrence !== 'none' ? `<span>${icon('repeat')} ${label(RECURRENCES, t.recurrence)}</span>` : ''}
         ${t.offsets.length && !t.completed ? `<span>${icon('bell')}</span>` : ''}</div></div>${badge}${star}</div>`;
     if (opt.proj) return `<div class="swipe">${row}</div>`;
-    return `<div class="swipe" data-swipe="${t.id}"><div class="swipe-bg"><span class="done">${icon('check')} ${t.completed ? 'إعادة فتح' : 'تم'}</span><span class="del">${icon('trash')} حذف</span></div>${row}</div>`;
+    return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg"><span class="done">${icon('check')} ${t.completed ? 'إعادة فتح' : 'تم'}</span><span class="del">${t.completed ? icon('trash') + ' حذف' : icon('clock') + ' تأجيل لبكرة'}</span></div>${row}</div>`;
   }
   const empty = (art, title, msg) => `<div class="empty">${ART[art] || ART.list}<b>${title}</b><p>${msg}</p></div>`;
   const secHead = (title, count, cls = '') => `<div class="sec-head ${cls}"><h2>${title}</h2>${count != null ? `<span class="count">${count}</span>` : ''}</div>`;
@@ -399,8 +414,11 @@
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
         <button type="button" class="mic-btn" data-act="dictate" data-for="homeSearch" aria-label="إملاء صوتي للبحث">${icon('mic')}</button></div>
       <div id="homeSearchResults">${searchResultsHtml()}</div>` : ''}
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب واضغط إضافة" autocomplete="off" enterkeyhint="done">
+      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح" autocomplete="off" enterkeyhint="done">
         <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>`;
+    if (window.EGOCore.Backup.needsReminder(db.settings.lastBackupAt, db.settings.backupRemindDismissedAt, n, db.tasks.length + (db.notes || []).length > 0))
+      html += `<div class="overdue-banner backup-banner">${icon('lock')}<div><b>نسخة احتياطية؟</b><span>بياناتك على الجهاز فقط — احفظ نسخة مشفرة بضغطة.</span></div>
+        <button class="add-btn" data-act="exportEnc">حفظ نسخة</button><button class="text-btn" data-act="backupLater">لاحقاً</button></div>`;
     html += top3Html(n);
     if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
@@ -418,7 +436,7 @@
     let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
       <div class="slogan">${g.overdue.length + g.today.length ? (g.overdue.length + g.today.length) + ' تنتظرك اليوم' + (g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : '') : 'يومك خفيف، لا مهام اليوم'}</div></div>
       <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div>
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب واضغط إضافة" autocomplete="off" enterkeyhint="done">
+      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح" autocomplete="off" enterkeyhint="done">
         <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>`;
     let shown = 0;
     for (const [key, title, cls] of groups) {
@@ -487,6 +505,8 @@
   function viewSettings() {
     const s = db.settings, perm = 'Notification' in window ? Notification.permission : 'unsupported';
     const permText = { granted: 'مفعّلة', denied: 'مرفوضة', default: 'لم يُطلب الإذن', unsupported: isStandalone() ? 'غير مدعومة' : 'متاحة بعد التثبيت على الشاشة الرئيسية' }[perm];
+    const base = location.origin + location.pathname;
+    const linkRow = (action, label) => `<div class="item"><span>${label}</span><button class="text-btn" data-act="copyLink" data-v="${base}?action=${action}">نسخ الرابط</button></div>`;
     return `<div class="view"><div class="large-title">الإعدادات</div>
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
       <div class="group-title">التنبيهات</div><div class="group">
@@ -494,25 +514,32 @@
         ${perm === 'default' ? `<button class="item btn" data-act="askNotif">${icon('bell')} السماح بالإشعارات</button>` : ''}
         <label class="item"><span>تذكيرات المهام</span><span class="switch"><input type="checkbox" data-set="remindersEnabled" ${s.remindersEnabled ? 'checked' : ''}><span></span></span></label>
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
-        <button class="item btn" data-act="testNotif">${icon('bell')} تجربة تنبيه داخل التطبيق</button></div>
-      <div class="group-title">التذكير والتطبيق مغلق</div><div class="group">${pushSection()}</div>
-      <div class="group-foot">${s.pushEnabled ? 'يرسل خادم EGO FOCUS على Cloudflare التذكير في موعده عبر خدمة إشعارات Apple. يُحفظ على الخادم موعد كل تذكير' + (s.pushShowTitles ? ' ونصّه' : ' فقط، بدون أسماء المهام') + '. التوقيت يعتمد على Apple وقد يتأخر قليلاً.' : 'بدون التفعيل تظهر التنبيهات والتطبيق مفتوح فقط.'}</div>
+        ${pushSection()}</div>
+      <div class="group-title">النسخة الاحتياطية</div><div class="group">
+        <button class="item btn" data-act="exportEnc">${icon('lock')} نسخة احتياطية مشفرة بكلمة سر</button>
+        <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية عادية</button>
+        <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button>
+        <div class="item"><span>آخر نسخة</span><span class="val">${s.lastBackupAt ? F.dateTime(new Date(s.lastBackupAt)) : 'لا توجد بعد'}</span></div></div>
+      <div class="group-foot">بياناتك على هذا الجهاز فقط. النسخة المشفرة محمية بكلمة سر تختارها ولا تُحفظ عندنا؛ لو نسيتها لا يمكن فتح النسخة.</div>
+      <div class="group-title">Siri والاختصارات</div><div class="group">
+        ${linkRow('add-task', 'إضافة مهمة')}${linkRow('add-note', 'ملاحظة جديدة')}${linkRow('today', 'مهام اليوم')}</div>
+      <div class="group-foot">في تطبيق «الاختصارات» على الآيفون: اختصار جديد ← «فتح URL» ← الصق الرابط، وسمّه مثلاً «ضيف مهمة». بعدها قول: «يا Siri، ضيف مهمة» فيفتح التطبيق جاهزاً للكتابة أو الإملاء. تطبيق المتصفح لا يستطيع تسجيل أوامر Siri أصلية، فهذا هو الطريق المدعوم.</div>
+      <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
+        <div class="item"><span>الإملاء الصوتي</span><span class="val">${dictationModeLabel()}</span></div></div>
+      <details class="advanced"><summary>متقدم</summary>
       <div class="group-title">التذكير الصباحي</div><div class="group">
         <label class="item"><span>الملخص الصباحي اليومي</span><span class="switch"><input type="checkbox" data-set="briefEnabled" ${s.briefEnabled ? 'checked' : ''}><span></span></span></label>
         ${s.briefEnabled ? `<div class="item"><span>الوقت</span><input type="time" data-set="briefTime" value="${s.briefTime}"></div>` : ''}</div>
-      <div class="group-foot">يظهر عند فتح التطبيق خلال نصف ساعة من الوقت المختار.</div>
+      <div class="group-foot">يظهر عند فتح التطبيق خلال نصف ساعة من الوقت المختار. ${s.pushEnabled ? 'إشعارات التطبيق المغلق ترسلها خدمة Apple عبر خادم EGO FOCUS، ويُحفظ على الخادم موعد كل تذكير' + (s.pushShowTitles ? ' ونصّه.' : ' فقط، بدون أسماء المهام.') : ''}</div>
       <div class="group-title">البيانات والخصوصية</div><div class="group">
         <button class="item btn" data-act="privacy">${icon('lock')} بيان الخصوصية</button>
+        <button class="item btn" data-act="testNotif">${icon('bell')} تجربة تنبيه داخل التطبيق</button>
         <div class="item"><span>مكان التخزين</span><span class="val">على هذا الجهاز فقط</span></div>
         <div class="item"><span>المهام المحفوظة</span><span class="val">${db.tasks.length}</span></div>
-        <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية (تصدير)</button>
-        <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
-      <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
-      <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
-        <div class="item"><span>الإملاء الصوتي</span><span class="val">${dictationModeLabel()}</span></div>
         <div class="item"><span>التشغيل</span><span class="val">${isStandalone() ? 'من الشاشة الرئيسية' : 'داخل المتصفح'}</span></div>
         ${(() => { const d = lastDictDiag(); return d ? `<div class="item"><span>آخر حدث إملاء</span><span class="val">${esc(d.event)}${d.detail ? ' · ' + esc(d.detail) : ''}</span></div>` : ''; })()}</div>
+      </details>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -573,6 +600,8 @@
       <div class="qa-label">الأولوية</div>
       <div class="qa-prio" role="group" aria-label="الأولوية">${PRIORITIES.map(p => `<button class="p-${p[0]} ${q.priority === p[0] ? 'on' : ''}" data-act="qaPrio" data-v="${p[0]}" aria-pressed="${q.priority === p[0]}"><i></i>${p[1]}</button>`).join('')}</div>
       <button class="qa-remind ${q.remind ? 'on' : ''}" data-act="qaRemind" aria-pressed="${q.remind}">${icon('bell')}<span>${q.remind ? 'التذكير مفعّل' : 'بدون تذكير'}</span><span class="qa-switch" aria-hidden="true"></span></button>
+      <div class="qa-label">التكرار</div>
+      <div class="qa-row qa-days">${RECURRENCES.map(r => `<button class="chip ${(q.recurrence != null ? q.recurrence : (q.parsed ? q.parsed.recurrence : 'none')) === r[0] ? 'on' : ''}" data-act="qaRec" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>
       <div class="qa-actions"><button class="btn-ghost" data-act="qaMore">تفاصيل أكثر</button><button class="btn-main" data-act="qaSave" id="qaSave" ${q.title.trim() ? '' : 'disabled'}>${icon('plus')} إضافة</button></div></div>`;
   }
 
@@ -673,15 +702,15 @@
   function parseQuick(text) {
     const def = +db.settings.defaultReminder;
     const r = parse(text, now(), def >= 0 ? [def] : []);
-    return r.dateDetected && r.timeDetected && r.title ? r : null;
+    return window.EGOCore.QuickNL.accept(r);
   }
   function openQuick(day, preset) {
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
-    ui.quick = { title: '', due: d, priority: 'normal', remind: +db.settings.defaultReminder >= 0, hint: '', parsed: null, focus: true, noteId: null };
+    ui.quick = { title: '', due: d, priority: 'normal', recurrence: null, remind: +db.settings.defaultReminder >= 0, hint: '', parsed: null, focus: true, noteId: null };
     if (preset) { Object.assign(ui.quick, preset); ui.quick.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null; ui.quick.hint = hintHtml(ui.quick.parsed); }
     openSheet('quick');
   }
-  function hintHtml(r) { return r ? `<div class="qhint">${icon('calendar')} سيُضاف في ${F.dateTime(r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}: <b>${esc(r.title)}</b></div>` : ''; }
+  function hintHtml(r) { return r ? `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${Format.arabicDateTime(r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}</span></div>` : ''; }
 
   function openEditor(t, dayDefault) {
     ui.editId = t ? t.id : null;
@@ -719,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.4';
+  const WEB_VERSION = '2.5';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -954,10 +983,11 @@
       case 'qaDay': { const q = ui.quick, day = D.addDays(D.startOfDay(now()), +el.dataset.d); q.due = D.atTime(day, q.due.getHours(), q.due.getMinutes()); q.parsed = null; q.hint = ''; render(); } break;
       case 'qaPrio': ui.quick.priority = el.dataset.v; render(); break;
       case 'qaRemind': ui.quick.remind = !ui.quick.remind; render(); break;
+      case 'qaRec': ui.quick.recurrence = el.dataset.v; render(); break;
       case 'qaMore': {
         const q = ui.quick, def = +db.settings.defaultReminder, r = q.parsed;
         ui.sheet = null; openEditor(null);
-        Object.assign(ui.editDraft, { title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, recurrence: r ? r.recurrence : 'none',
+        Object.assign(ui.editDraft, { title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, recurrence: q.recurrence != null ? q.recurrence : (r ? r.recurrence : 'none'),
           offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [], remOn: q.remind });
         render();
       } break;
@@ -985,6 +1015,9 @@
       case 'pushOff': Push.disable(); break;
       case 'pushTest': Push.test(); break;
       case 'export': exportData(); break;
+      case 'exportEnc': exportEncrypted(); break;
+      case 'backupLater': db.settings.backupRemindDismissedAt = now().toISOString(); save(); render(); break;
+      case 'copyLink': { const v = el.dataset.v; if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('نُسخ الرابط.')).catch(() => prompt('انسخ الرابط:', v)); else prompt('انسخ الرابط:', v); } break;
       case 'import': document.getElementById('importFile')?.click(); break;
       case 'prio': ui.editDraft.priority = el.dataset.v; render(); break;
       case 'quickDate': { const d = ui.editDraft.due, day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, d.getHours(), d.getMinutes()); render(); } break;
@@ -1014,7 +1047,7 @@
     const q = ui.quick, r = q.parsed, def = +db.settings.defaultReminder;
     if (!q.title.trim()) return;
     ui.sheet = null;
-    S.add({ title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, category: 'personal', recurrence: r ? r.recurrence : 'none',
+    S.add({ title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, category: 'personal', recurrence: q.recurrence != null ? q.recurrence : (r ? r.recurrence : 'none'),
       offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [], noteId: q.noteId || null });
     if (q.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.');
     maybeAskNotifications({ offsets: q.remind ? [0] : [] });
@@ -1085,31 +1118,59 @@
     if ((draft.offsets || []).length && 'Notification' in window && Notification.permission === 'default') Notification.requestPermission().then(() => render());
   }
 
-  function exportData() {
-    const blob = new Blob([JSON.stringify({ app: 'EGO FOCUS', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2)], { type: 'application/json' });
-    const name = 'EGO-FOCUS-backup-' + toLocalInput(now()).slice(0, 10) + '.json';
+  function shareBackup(text, name) {
+    const blob = new Blob([text], { type: 'application/json' });
     const file = new File([blob], name, { type: 'application/json' });
     if (navigator.canShare && navigator.canShare({ files: [file] })) navigator.share({ files: [file], title: 'EGO FOCUS' }).catch(() => {});
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
+    db.settings.lastBackupAt = now().toISOString(); save();
+  }
+  function plainBackupText() {
+    return JSON.stringify({ app: 'EGO FOCUS', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2);
+  }
+  function exportData() {
+    shareBackup(plainBackupText(), 'EGO-FOCUS-backup-' + toLocalInput(now()).slice(0, 10) + '.json');
+  }
+  async function exportEncrypted() {
+    const pw = prompt('اختر كلمة سر للنسخة الاحتياطية المشفرة (لن تُحفظ عندنا):');
+    if (!pw) return;
+    if (pw.length < 6) { toast('كلمة السر قصيرة — 6 أحرف على الأقل.'); return; }
+    if (prompt('أعد كتابة كلمة السر للتأكيد:') !== pw) { toast('كلمتا السر غير متطابقتين.'); return; }
+    try {
+      const enc = await window.EGOCore.Backup.encrypt(plainBackupText(), pw);
+      shareBackup(JSON.stringify(enc, null, 2), 'EGO-FOCUS-backup-encrypted-' + toLocalInput(now()).slice(0, 10) + '.json');
+      toast('حُفظت النسخة المشفرة. احتفظ بكلمة السر في مكان آمن.');
+    } catch (e) { toast('تعذر التشفير في هذا المتصفح.'); }
+  }
+  function restoreBackup(j) {
+    const d = j.data || j;
+    if (!Array.isArray(d.tasks)) throw new Error('bad');
+    const nFocus = window.EGOCore.Focus.sanitize(d.focusSessions).length;
+    if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''} من النسخة الاحتياطية؟`)) return;
+    db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {});
+    db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
+    save(); render(); toast('تمت استعادة البيانات.');
   }
   function importData(file) {
     if (!file) return;
     const r = new FileReader();
-    r.onload = () => {
+    r.onload = async () => {
       try {
-        const j = JSON.parse(r.result), d = j.data || j;
-        if (!Array.isArray(d.tasks)) throw new Error('bad');
-        const nFocus = window.EGOCore.Focus.sanitize(d.focusSessions).length;
-        if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''} من النسخة الاحتياطية؟`)) return;
-        db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {});
-        db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
-        save(); render(); toast('تمت استعادة البيانات.');
+        const j = JSON.parse(r.result);
+        if (window.EGOCore.Backup.isEncrypted(j)) {
+          const pw = prompt('هذه النسخة مشفرة — أدخل كلمة السر:');
+          if (!pw) return;
+          let text;
+          try { text = await window.EGOCore.Backup.decrypt(j, pw); }
+          catch (e) { toast('كلمة السر غير صحيحة.'); return; }
+          restoreBackup(JSON.parse(text));
+        } else restoreBackup(j);
       } catch (e) { toast('الملف غير صالح.'); }
     };
     r.readAsText(file);
   }
 
-  // ---------- Swipe: right = complete / reopen, left = delete (with undo) ----------
+  // ---------- Swipe: right = complete / reopen, left = postpone to tomorrow (delete if done), all with undo ----------
   let sw = null, swallowClick = false;
   document.addEventListener('touchstart', e => {
     const wrap = e.target.closest('[data-swipe],[data-swipe-note]'); if (!wrap || e.target.closest('.check')) return;
@@ -1132,8 +1193,10 @@
       return;
     }
     const t = S.get(wrap.dataset.swipe);
-    if (t && dx > 90) { row.style.transform = 'translateX(110%)'; setTimeout(() => S.toggle(t), 220); }
-    else if (t && dx < -90) { row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; setTimeout(() => S.remove(t), 220); }
+    const act = t && window.EGOCore.Swipe.action(dx, t.completed);
+    if (act === 'complete' || act === 'reopen') { row.style.transform = 'translateX(110%)'; setTimeout(() => S.toggleUndo(t), 220); }
+    else if (act === 'postpone') { row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; setTimeout(() => S.postpone(t), 220); }
+    else if (act === 'delete') { row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; setTimeout(() => S.remove(t), 220); }
     else { row.style.transform = ''; setTimeout(() => wrap.classList.remove('left', 'right'), 300); }
   });
   document.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -1153,6 +1216,10 @@
   Push.sync(); updateBadge();
   const startTab = new URLSearchParams(location.search).get('tab');
   if (startTab) { ui.tab = ['home', 'tasks', 'calendar', 'notes', 'settings'].includes(startTab) ? startTab : 'tasks'; render(); } // old ?tab=focus/reports links land on tasks
+  const startAction = window.EGOCore.DeepLink.parse(location.search);
+  if (startAction === 'today') { ui.tab = 'home'; render(); }
+  else if (startAction === 'add-task') { ui.tab = 'home'; render(); openQuick(); }
+  else if (startAction === 'add-note') { ui.tab = 'notes'; render(); if (EXT.acts.noteNew) EXT.acts.noteNew(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
