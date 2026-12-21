@@ -325,7 +325,7 @@
         ${t.recurrence !== 'none' ? `<span>${icon('repeat')} ${label(RECURRENCES, t.recurrence)}</span>` : ''}
         ${t.offsets.length && !t.completed ? `<span>${icon('bell')}</span>` : ''}</div></div>${badge}${star}</div>`;
     if (opt.proj) return `<div class="swipe">${row}</div>`;
-    return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg"><span class="done">${icon('check')} ${t.completed ? 'إعادة فتح' : 'تم'}</span><span class="del">${t.completed ? icon('trash') + ' حذف' : icon('clock') + ' تأجيل لبكرة'}</span></div>${row}</div>`;
+    return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg"><span class="done">${icon('check')} ${t.completed ? 'إعادة فتح' : 'إنجاز'}</span><span class="del">${t.completed ? icon('trash') + ' حذف' : icon('clock') + ' تأجيل لبكرة'}</span></div>${row}</div>`;
   }
   const empty = (art, title, msg) => `<div class="empty">${ART[art] || ART.list}<b>${title}</b><p>${msg}</p></div>`;
   const secHead = (title, count, cls = '') => `<div class="sec-head ${cls}"><h2>${title}</h2>${count != null ? `<span class="count">${count}</span>` : ''}</div>`;
@@ -748,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.9';
+  const WEB_VERSION = '3.0';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1105,11 +1105,16 @@
     sw.dx = Math.max(-160, Math.min(160, dx));
     sw.row.style.transform = `translateX(${sw.dx}px)`;
     sw.wrap.classList.toggle('right', sw.dx > 0); sw.wrap.classList.toggle('left', sw.dx < 0);
+    const p = Math.min(1, Math.abs(sw.dx) / window.EGOCore.Swipe.THRESHOLD);
+    sw.wrap.style.setProperty('--swipe-p', p.toFixed(3));
+    const armed = Math.abs(sw.dx) > window.EGOCore.Swipe.THRESHOLD;
+    if (armed && !sw.armed) { try { navigator.vibrate && navigator.vibrate(12); } catch (err) {} }
+    sw.armed = armed; sw.wrap.classList.toggle('armed', armed);
   }, { passive: true });
   document.addEventListener('touchend', () => {
     if (!sw) return; const { wrap, row, dx, active } = sw; sw = null;
     if (!active) return; swallowClick = true; setTimeout(() => { swallowClick = false; }, 350);
-    row.classList.remove('dragging');
+    row.classList.remove('dragging'); wrap.classList.remove('armed'); wrap.style.removeProperty('--swipe-p');
     if (wrap.dataset.swipeNote && EXT.swipe.note) {
       if (Math.abs(dx) > 90) { row.style.transform = `translateX(${dx > 0 ? 110 : -110}%)`; row.style.opacity = '0'; setTimeout(() => EXT.swipe.note(wrap.dataset.swipeNote, dx > 0 ? 'right' : 'left'), 220); }
       else { row.style.transform = ''; setTimeout(() => wrap.classList.remove('left', 'right'), 300); }

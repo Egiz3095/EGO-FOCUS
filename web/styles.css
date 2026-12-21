@@ -95,13 +95,22 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .link-btn { color: var(--primary); font-weight: 600; font-size: 15px; padding: 10px; display: block; margin: 2px auto; }
 
 /* Task row + swipe */
-.swipe { position: relative; margin-bottom: 10px; border-radius: var(--r); }
-.swipe-bg { position: absolute; inset: 0; border-radius: var(--r); display: flex; align-items: center; justify-content: space-between; padding: 0 22px; font-weight: 600; font-size: 14px; opacity: 0; transition: opacity .15s; }
-.swipe-bg .done { color: var(--on-primary); display: flex; gap: 6px; align-items: center; }
-.swipe-bg .del { color: #fff; display: flex; gap: 6px; align-items: center; }
-.swipe.right .swipe-bg { background: var(--primary); opacity: 1; }
-.swipe.left .swipe-bg { background: var(--coral); opacity: 1; justify-content: flex-end; }
+.swipe { position: relative; margin-bottom: 10px; border-radius: 16px; overflow: hidden; isolation: isolate; --swipe-p: 0; }
+/* Action panel pinned to the PHYSICAL side being revealed: swiping right
+   uncovers the left edge, swiping left uncovers the right edge. (In RTL a
+   flex row starts at the right, which used to hide the label behind the row.) */
+.swipe-bg { position: absolute; inset: 0; border-radius: 16px; font-weight: 700; font-size: 15px; opacity: 0; }
+.swipe-bg .done, .swipe-bg .del { position: absolute; top: 0; bottom: 0; display: flex; gap: 7px; align-items: center; padding: 0 20px; white-space: nowrap; opacity: calc(.35 + .65 * var(--swipe-p)); transform: scale(calc(.82 + .18 * var(--swipe-p))); }
+.swipe-bg .done { left: 0; color: var(--on-primary); transform-origin: left center; }
+.swipe-bg .del { right: 0; color: #fff; transform-origin: right center; }
+.swipe-bg svg.i { font-size: 21px; }
+.swipe.right .swipe-bg { background: color-mix(in srgb, var(--primary) calc(55% + 45% * var(--swipe-p)), var(--card)); opacity: 1; }
+.swipe.left .swipe-bg { background: color-mix(in srgb, var(--coral) calc(55% + 45% * var(--swipe-p)), var(--card)); opacity: 1; }
 .swipe.right .swipe-bg .del, .swipe.left .swipe-bg .done { display: none; }
+.swipe.armed .swipe-bg .done, .swipe.armed .swipe-bg .del { opacity: 1; transform: scale(1.08); }
+.swipe.armed.right .swipe-bg { background: var(--primary); }
+.swipe.armed.left .swipe-bg { background: var(--coral); }
+.swipe.armed.left.can-postpone .swipe-bg { background: var(--gold); }
 .task { position: relative; display: flex; align-items: flex-start; gap: 12px; background: var(--card); border-radius: var(--r); padding: 14px 16px 14px 14px; box-shadow: var(--shadow); transition: transform .3s var(--ease), opacity .3s var(--ease); touch-action: pan-y; will-change: transform; }
 .task.dragging { transition: none; }
 .task::before { content: ""; position: absolute; inset-inline-start: 0; top: 16px; bottom: 16px; width: 3.5px; border-radius: 4px; background: var(--pc); }
@@ -300,7 +309,8 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .pinmark.big { font-size: 18px; margin: 0 4px; display: grid; place-items: center; }
 .faint { color: var(--text3); }
 mark.hit { background: var(--gold-soft); color: inherit; border-radius: 4px; padding: 0 2px; box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--gold) 55%, transparent); }
-.swipe.right .note-bg { background: var(--gold); }
+.swipe.right .note-bg { background: color-mix(in srgb, var(--gold) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.right .note-bg { background: var(--gold); }
 .swipe.right .note-bg .done { color: #fff; }
 
 /* Note page */
@@ -589,7 +599,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .qa-actions .btn-ghost { padding: 14px; font-size: 15px; font-weight: 600; }
 
 /* v2.5: postpone swipe, backup reminder, folded advanced settings */
-.swipe.left.can-postpone .swipe-bg { background: var(--blue); }
+.swipe.left.can-postpone .swipe-bg { background: color-mix(in srgb, var(--gold) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.left.can-postpone .swipe-bg { background: var(--gold); }
 .backup-banner { background: color-mix(in srgb, var(--primary) 10%, var(--card)); }
 .backup-banner > svg { color: var(--primary); }
 details.advanced { margin-top: 28px; }
