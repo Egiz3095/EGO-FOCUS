@@ -90,7 +90,7 @@ enum Persistence {
             UserDefaults.standard.removeObject(forKey: SettingsKey.onboarded)
         }
         do {
-            let container = try ModelContainer(for: EGOFocusSchemaV2.self,
+            let container = try ModelContainer(for: schema,
                                                migrationPlan: EGOFocusMigrationPlan.self,
                                                configurations: [configuration])
             return Bootstrap(container: container, recoveryMessage: nil)
@@ -110,7 +110,7 @@ enum Persistence {
     /// On-disk container at an explicit URL (used by persistence tests).
     static func makeContainer(storeURL: URL) throws -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, url: storeURL, allowsSave: true, cloudKitDatabase: .none)
-        return try ModelContainer(for: EGOFocusSchemaV2.self,
+        return try ModelContainer(for: schema,
                                   migrationPlan: EGOFocusMigrationPlan.self,
                                   configurations: [configuration])
     }
@@ -118,7 +118,7 @@ enum Persistence {
     /// In-memory container — only for unit tests, previews and store recovery.
     static func makeInMemoryContainer() throws -> ModelContainer {
         let configuration = ModelConfiguration(schema: schema, isStoredInMemoryOnly: true, cloudKitDatabase: .none)
-        return try ModelContainer(for: EGOFocusSchemaV2.self,
+        return try ModelContainer(for: schema,
                                   migrationPlan: EGOFocusMigrationPlan.self,
                                   configurations: [configuration])
     }
