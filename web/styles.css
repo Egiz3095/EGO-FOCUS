@@ -815,3 +815,46 @@ svg.i { stroke-width: 1.8; }
 .empty { background: transparent; box-shadow: none;
   border: 1px dashed color-mix(in srgb, var(--ink) 15%, transparent); }
 @media (max-width: 380px) { .view { padding-inline: 16px; } }
+
+/* ================= Task title wrap + calmer dark (3.3) =================
+   Muhammad: the task title showed in a narrow single-line column he had
+   to scroll sideways to read. Now it spans the full page width and wraps
+   onto as many lines as it needs, at a comfortable size, with the mic
+   below it so it steals no text width. Dark teal deepened/desaturated:
+   no bright mint on the save button or the selected date chip. */
+.task-title-wrap { min-height: 0; padding-top: 14px; }
+.task-page .np-title.task-title-input {
+  display: block; width: 100%; resize: none; overflow: hidden;
+  font-size: 23px; font-weight: 700; line-height: 1.55;
+  padding: 2px 0; white-space: pre-wrap; overflow-wrap: anywhere;
+  field-sizing: content; /* progressive: native auto-grow where supported */
+}
+.task-title-mic { display: flex; justify-content: flex-end; margin-top: 4px; }
+.task-title-mic .mic-mini { width: 40px; height: 40px; border-radius: 13px; }
+/* List rows: title wraps to two clear lines, never sideways */
+.task .title, .search-note b {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden; overflow-wrap: anywhere; line-height: 1.55;
+}
+/* Calmer dark teal — deep, desaturated, light text on filled surfaces */
+:root[data-theme="dark"] {
+  --primary: #35B894; --primary-2: #2A9C7E;
+  --primary-soft: rgba(53,184,148,.13); --on-primary: #EAF6F1;
+}
+:root[data-theme="dark"] .page-save,
+:root[data-theme="dark"] .chip.on,
+:root[data-theme="dark"] .btn-main,
+:root[data-theme="dark"] .add-btn,
+:root[data-theme="dark"] .add-page-btn,
+:root[data-theme="dark"] .day.sel,
+:root[data-theme="dark"] .now-marker span {
+  background: #0E5C4B; color: #EAF6F1;
+}
+:root[data-theme="dark"] .add-page-btn {
+  box-shadow: 0 6px 18px rgba(14,92,75,.35);
+}
+:root[data-theme="dark"] .hero .big b { color: #6FC7AC; }
+:root[data-theme="dark"] .streak { color: #8FD3BC; background: rgba(53,184,148,.12); }
+:root[data-theme="dark"] .hero::after {
+  background: radial-gradient(circle, rgba(53,184,148,.13), transparent 70%);
+}
