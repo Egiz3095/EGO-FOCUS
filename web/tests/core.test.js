@@ -130,6 +130,20 @@ t('dictation session text keeps interim-only results (iOS note body)', () => {
   assert.equal(Dictation.sessionText('', 'اكتب الملاحظة'), 'اكتب الملاحظة');
   assert.equal(Dictation.sessionText('الجزء الأول', 'والثاني'), 'الجزء الأول والثاني');
   assert.equal(Dictation.sessionText('  ', ''), '');
+  // Restart gate: stop -> start must queue until the old session ends,
+  // otherwise iOS gives a dead second session.
+  const g = Dictation.Gate.create();
+  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'start');
+  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'stop'); // user stops
+  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'queued'); // restart tap while ending
+  assert.equal(Dictation.Gate.ended(g), 'noteTitle'); // released only after onend
+  assert.equal(g.phase, 'listening');
+  assert.equal(Dictation.Gate.tap(g, 'noteBody'), 'stop'); // switch field
+  assert.equal(Dictation.Gate.ended(g), 'noteBody');
+  assert.equal(Dictation.Gate.halt(g), 'stop');
+  assert.equal(Dictation.Gate.ended(g), null);
+  assert.equal(g.phase, 'idle');
+  assert.equal(Dictation.Gate.tap(g, 'quickInput'), 'start'); // works again after error/halt
 });
 
 
