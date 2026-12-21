@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreSpotlight
 
 enum AppTab: String, CaseIterable, Hashable {
     case home, notes, calendar, reports, settings
@@ -87,14 +88,19 @@ struct RootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .egoOpenTask)) { note in
             guard let id = note.object as? UUID else { return }
-            store.refresh()
-            if let task = store.task(id: id) {
-                selectedTab = .home
-                openedTask = task
-            }
+            open(.task(id))
+        }
+        .onOpenURL { url in
+            if let link = SharedDeepLink(url: url) { open(link) }
+        }
+        .onContinueUserActivity(CSSearchableItemActionType) { activity in
+            guard let identifier = activity.userInfo?[CSSearchableItemActivityIdentifier] as? String,
+                  let link = SharedDeepLink(spotlightIdentifier: identifier) else { return }
+            open(link)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
+                store.processSharedInbox()
                 store.refresh()
                 store.syncNotifications()
             }
@@ -112,6 +118,23 @@ struct RootView: View {
             if LaunchOptions.openEditor {
                 if let first = store.pending.first { openedTask = first } else { newTask = NewTaskRequest(date: nil) }
             }
+        }
+    }
+
+    private func open(_ link: SharedDeepLink) {
+        store.processSharedInbox()
+        store.refresh()
+        switch link {
+        case .today:
+            selectedTab = .home
+        case .task(let id):
+            if let task = store.task(id: id) {
+                selectedTab = .home
+                openedTask = task
+            }
+        case .note(let id):
+            selectedTab = .notes
+            NotificationCenter.default.post(name: .egoOpenNote, object: id)
         }
     }
 }

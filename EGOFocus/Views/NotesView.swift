@@ -132,6 +132,13 @@ struct NotesView: View {
                 NoteFoldersView().environmentObject(store)
             }
             .onAppear { store.ensureDefaultNoteFolders() }
+            .onReceive(NotificationCenter.default.publisher(for: .egoOpenNote)) { notification in
+                guard let id = notification.object as? UUID else { return }
+                store.refresh()
+                if let note = store.activeNotes.first(where: { $0.id == id }) {
+                    editingNote = note
+                }
+            }
         }
     }
 
