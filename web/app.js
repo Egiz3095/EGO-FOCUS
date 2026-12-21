@@ -444,7 +444,7 @@
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
         <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
-        <div class="item"><span>الإملاء الصوتي</span><span class="val">${speechSupported() ? 'مباشر متاح في هذا المتصفح' : 'عبر ميكروفون لوحة المفاتيح'}</span></div>
+        <div class="item"><span>الإملاء الصوتي</span><span class="val">${dictationModeLabel()}</span></div>
         <div class="item"><span>التشغيل</span><span class="val">${isStandalone() ? 'من الشاشة الرئيسية' : 'داخل المتصفح'}</span></div>
         ${(() => { const d = lastDictDiag(); return d ? `<div class="item"><span>آخر حدث إملاء</span><span class="val">${esc(d.event)}${d.detail ? ' · ' + esc(d.detail) : ''}</span></div>` : ''; })()}</div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
@@ -520,7 +520,7 @@
       ['user', 'بدون حساب', 'لا تسجيل ولا تسجيل دخول، ولا نجمع اسمك أو بريدك أو أي بيانات شخصية.'],
       ['chart', 'بدون تتبع', 'لا أدوات تحليلات أو إعلانات. الصفحة لا ترسل بياناتك إلى أي مكان.'],
       ['msg', 'المساعد الذكي محلي', 'تحليل الأوامر العربية يتم داخل جهازك بقواعد محلية دون أي خدمة ذكاء اصطناعي خارجية.'],
-      ['mic', 'الإملاء الصوتي', 'يستخدم خدمة التعرف على الكلام في المتصفح (Apple على الآيفون)، وقد تُعالَج عبر خوادم Apple. لا نحتفظ بأي تسجيل.'],
+      ['mic', 'الإملاء الصوتي', 'على الآيفون يتم عبر ميكروفون لوحة المفاتيح (إملاء Apple الأصلي)، وعلى الأجهزة الأخرى عبر خدمة التعرف على الكلام في المتصفح؛ وقد تُعالَج عبر خوادم Apple أو المتصفح. لا نحتفظ بأي تسجيل.'],
       ['trash', 'الحذف', 'حذف مهمة يزيلها مع سجلها. مسح بيانات Safari أو حذف التطبيق يمسح كل شيء من الجهاز؛ احتفظ بنسخة احتياطية.']];
     return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>الخصوصية</h3><span style="min-width:56px"></span></div><div class="sheet-body">
       <h2 style="text-align:center;margin:10px 0">بياناتك على جهازك</h2>${pts.map(p => `<div class="privacy-pt"><div class="ic">${icon(p[0])}</div><div><b>${p[1]}</b><p>${p[2]}</p></div></div>`).join('')}</div>`;
@@ -550,7 +550,7 @@
           ${a.listening ? '<span class="listening">جارٍ الاستماع…</span>' : ''}<span class="spacer"></span>
           <button class="btn-main" data-act="analyze" id="analyzeBtn" ${a.command.trim() ? '' : 'disabled'}>تحليل الأمر</button></div>
         ${a.error ? `<div class="warn">${esc(a.error)}</div>` : ''}
-        ${!sr ? '<div class="subtle small">الإملاء الصوتي غير مدعوم في هذا المتصفح؛ يمكنك استخدام زر الميكروفون في لوحة مفاتيح الآيفون.</div>' : ''}</div>
+        ${isIOS() ? '<div class="subtle small">على الآيفون: اضغط «تحدّث» ثم زر الميكروفون في لوحة المفاتيح أسفل الشاشة وابدأ الإملاء.</div>' : (!sr ? '<div class="subtle small">الإملاء المباشر غير مدعوم في هذا المتصفح؛ استخدم زر الميكروفون في لوحة المفاتيح.</div>' : '')}</div>
       ${!r ? `<div class="card" style="margin-top:12px"><b>جرّب مثلاً</b>${EXAMPLES.map(e => `<button class="example" data-act="example" data-v="${esc(e)}">${icon('msg')} ${esc(e)}</button>`).join('')}</div>` : preview}
       <p class="subtle small" style="margin-top:14px">${icon('lock')} تحليل النص يتم على جهازك دون أي خدمة خارجية.</p></div>`;
   }
@@ -649,9 +649,47 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '1.7';
+  const WEB_VERSION = '1.8';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
+  // iOS direct Web Speech dictation is one-shot (writes first time, dead
+  // after stop — verified on device). On iOS/iPadOS mic buttons therefore
+  // NEVER start SpeechRecognition: they focus the field and point at the
+  // keyboard microphone (Apple's own dictation, works every time).
+  const isIOS = () => window.EGOCore.Dictation.isIOS({ userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints });
+  const dictationRoute = targetId => window.EGOCore.Dictation.route(
+    { userAgent: navigator.userAgent, platform: navigator.platform, maxTouchPoints: navigator.maxTouchPoints },
+    speechSupported(), targetId);
+  const dictationModeLabel = () => isIOS() ? 'ميكروفون لوحة المفاتيح (آيفون)'
+    : (speechSupported() ? 'مباشر متاح في هذا المتصفح' : 'عبر ميكروفون لوحة المفاتيح');
+  // Persistent keyboard-mic hint: stays until typing/dictation starts in
+  // the target field (input/composition), so it cannot vanish before the
+  // user finds the keyboard microphone. Re-tapping replaces it; no state.
+  let kbHintFor = null;
+  function placeKbHint() {
+    const bar = document.querySelector('.kb-mic-hint'); if (!bar) return;
+    const vv = window.visualViewport;
+    const kb = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
+    bar.style.bottom = (kb + (kbHintFor === 'noteBody' ? 76 : 14)) + 'px';
+  }
+  function hideKbHint() { document.querySelector('.kb-mic-hint')?.remove(); kbHintFor = null; }
+  function showKbHint(forId) {
+    hideKbHint(); kbHintFor = forId;
+    const el = document.createElement('div');
+    el.className = 'kb-mic-hint'; el.setAttribute('role', 'status');
+    el.innerHTML = `<span class="kb-mic-ic">${icon('mic')}</span><span>${KEYBOARD_MIC_HINT}</span><button type="button" aria-label="إغلاق التنبيه">✕</button>`;
+    el.querySelector('button').addEventListener('pointerdown', e => e.preventDefault());
+    el.querySelector('button').addEventListener('click', hideKbHint);
+    document.body.appendChild(el); placeKbHint();
+    setTimeout(placeKbHint, 350); // after the keyboard finishes opening
+  }
+  window.visualViewport?.addEventListener('resize', placeKbHint);
+  window.visualViewport?.addEventListener('scroll', placeKbHint);
+  ['input', 'compositionstart'].forEach(type => document.addEventListener(type, e => {
+    if (!kbHintFor) return;
+    const t = e.target;
+    if (t.id === kbHintFor || t.closest?.('#' + kbHintFor)) hideKbHint();
+  }));
+  const KEYBOARD_MIC_HINT = 'اضغط ميكروفون لوحة المفاتيح أسفل الشاشة وابدأ الإملاء — سيُكتب كلامك هنا.';
   const DIAG_KEY = 'egofocus.dictation.diag';
   function dictDiag(event, detail) {
     try { localStorage.setItem(DIAG_KEY, JSON.stringify({ event, detail: detail || '', at: new Date().toISOString(), version: WEB_VERSION })); } catch (e) {}
@@ -748,9 +786,9 @@
         } else {
           toast(state.error === 'not-allowed' || state.error === 'service-not-allowed'
             ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
-            : KEYBOARD_MIC_HINT);
+            : 'تعذر بدء الإملاء المباشر.');
           const el = state.target && document.getElementById(state.target);
-          if (el) focusField(el);
+          if (el) { focusField(el); showKbHint(state.target); }
         }
       }
       if (state.phase === 'idle') { insertCtx = null; paintRecBtns(state); }
@@ -758,17 +796,28 @@
   });
   function dictate(forId, btn) {
     const el = document.getElementById(forId);
-    if (el) focusField(el);
-    if (!speechSupported()) { dictDiag('keyboard-fallback', forId); toast(KEYBOARD_MIC_HINT); return; }
+    if (!el) return;
+    focusField(el); // inside the tap gesture: keyboard opens, caret restored
+    if (dictationRoute(forId).mode === 'keyboard') {
+      dictation.stopAll(); // never leave a direct session running on iOS
+      dictDiag('keyboard-mic', forId);
+      showKbHint(forId);
+      return;
+    }
+    hideKbHint();
     const action = dictation.tap(forId);
     if (action === 'start') { insertCtx = null; toast('جارٍ الاستماع… تكلّم، واضغط الميكروفون مرة أخرى للإيقاف.'); }
     else if (action === 'queued' || action === 'switch') toast('لحظة… إعادة تشغيل الميكروفون.');
     paintRecBtns(dictation.state());
   }
-  function stopDictation() { dictation.stopAll(); }
+  function stopDictation() { dictation.stopAll(); hideKbHint(); }
   function startListening() {
     const a = ui.assistant; a.error = null;
-    if (!speechSupported()) { const c = document.getElementById('cmd'); c && focusField(c); toast(KEYBOARD_MIC_HINT); return; }
+    if (dictationRoute('cmd').mode === 'keyboard') {
+      const c = document.getElementById('cmd'); if (c) focusField(c);
+      dictDiag('keyboard-mic', 'cmd'); showKbHint('cmd'); return;
+    }
+    hideKbHint();
     dictation.tap('__assistant');
     render();
   }

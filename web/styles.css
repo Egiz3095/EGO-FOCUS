@@ -420,3 +420,9 @@ input, select, textarea { font-size: 16px; } /* stops iOS auto-zoom on focus */
 .mic-btn.alt { background: var(--primary-soft); color: var(--primary); }
 .mic-mini { flex: none; width: 36px; height: 36px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 17px; }
 .mic-btn.rec, .mic-mini.rec, .circle-btn.rec, .fmt button.rec { background: var(--coral); color: #fff; animation: pulse 1s infinite; }
+
+/* Persistent keyboard-mic hint (iOS dictation path): sits above the
+   keyboard until typing/dictation starts in the target field. */
+.kb-mic-hint { position: fixed; inset-inline: 14px; bottom: 14px; z-index: 86; max-width: 600px; margin: 0 auto; background: var(--ink); color: var(--bg); border-radius: 16px; padding: 12px 14px; box-shadow: var(--shadow-lg); display: flex; gap: 10px; align-items: center; font-size: 14.5px; line-height: 1.55; animation: rise .35s var(--spring); }
+.kb-mic-hint .kb-mic-ic { flex: none; width: 34px; height: 34px; border-radius: 11px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 18px; }
+.kb-mic-hint button { flex: none; margin-inline-start: auto; padding: 6px 8px; opacity: .75; font-size: 15px; }
