@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import UserNotifications
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @EnvironmentObject private var store: TaskStore
@@ -15,6 +16,11 @@ struct SettingsView: View {
     @State private var status: UNAuthorizationStatus = .notDetermined
     @State private var scheduledCount = 0
     @State private var message: String?
+    @State private var exportDocument: BackupDocument?
+    @State private var showExporter = false
+    @State private var showImporter = false
+    @State private var pendingImport: (data: Data, summary: BackupService.Summary)?
+    @State private var backupMessage: String?
 
     private var briefTime: Binding<Date> {
         Binding(
@@ -65,6 +71,29 @@ struct SettingsView: View {
                     }
                     LabeledContent("مكان التخزين", value: "على هذا الآيفون فقط")
                     LabeledContent("المهام المحفوظة", value: "\(store.tasks.count)")
+                    LabeledContent("الملاحظات المحفوظة", value: "\(store.activeNotes.count)")
+                }
+
+                Section {
+                    Button {
+                        do {
+                            exportDocument = BackupDocument(data: try store.exportBackupData())
+                            showExporter = true
+                        } catch {
+                            backupMessage = "تعذر إنشاء النسخة الاحتياطية: \(error.localizedDescription)"
+                        }
+                    } label: {
+                        Label("تصدير نسخة احتياطية JSON", systemImage: "square.and.arrow.up")
+                    }
+                    .accessibilityIdentifier("settings.exportBackup")
+                    Button { showImporter = true } label: {
+                        Label("استيراد نسخة احتياطية", systemImage: "square.and.arrow.down")
+                    }
+                    .accessibilityIdentifier("settings.importBackup")
+                } header: {
+                    Text("النسخ الاحتياطي")
+                } footer: {
+                    Text("الملف متوافق مع نسخة الويب ويشمل المهام والملاحظات والإعدادات الأساسية. لا يشمل أي بيانات إشعارات أو أرقامًا سرية، والاستيراد يستبدل البيانات الحالية بعد تأكيدك.")
                 }
 
                 Section("حول التطبيق") {
@@ -86,6 +115,30 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("الإعدادات")
+            .fileExporter(isPresented: $showExporter, document: exportDocument,
+                          contentType: .json,
+                          defaultFilename: "EGO-FOCUS-backup") { result in
+                if case .failure(let error) = result {
+                    backupMessage = "تعذر تصدير النسخة الاحتياطية: \(error.localizedDescription)"
+                }
+            }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                handleImportSelection(result)
+            }
+            .confirmationDialog("استبدال البيانات الحالية؟",
+                                isPresented: Binding(
+                                    get: { pendingImport != nil },
+                                    set: { if !$0 { pendingImport = nil } }),
+                                titleVisibility: .visible) {
+                Button("استبدال واستيراد", role: .destructive) { confirmImport() }
+                Button("إلغاء", role: .cancel) { pendingImport = nil }
+            } message: {
+                Text(pendingImportMessage)
+            }
+            .alert("النسخ الاحتياطي", isPresented: Binding(
+                get: { backupMessage != nil }, set: { if !$0 { backupMessage = nil } })) {
+                Button("حسنًا", role: .cancel) {}
+            } message: { Text(backupMessage ?? "") }
             .task { await refreshStatus() }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshStatus() } }
@@ -160,6 +213,43 @@ struct SettingsView: View {
         return "\(version) (\(build))"
     }
 
+    private var pendingImportMessage: String {
+        guard let pending = pendingImport else { return "" }
+        let summary = pending.summary
+        var text = "سيتم استبدال البيانات الحالية بـ \(summary.tasks) مهمة و\(summary.notes) ملاحظة و\(summary.folders) مجلد."
+        if summary.skippedLockedNotes > 0 {
+            text += " ستُتخطى \(summary.skippedLockedNotes) ملاحظة مقفلة لأن محتواها مشفر برقم سري لا يُستورد."
+        }
+        return text
+    }
+
+    private func handleImportSelection(_ result: Result<URL, Error>) {
+        switch result {
+        case .failure(let error):
+            backupMessage = "تعذر اختيار الملف: \(error.localizedDescription)"
+        case .success(let url):
+            let scoped = url.startAccessingSecurityScopedResource()
+            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+            do {
+                let data = try Data(contentsOf: url)
+                pendingImport = (data, try BackupService.preview(data))
+            } catch {
+                backupMessage = error.localizedDescription
+            }
+        }
+    }
+
+    private func confirmImport() {
+        guard let pending = pendingImport else { return }
+        pendingImport = nil
+        do {
+            let summary = try store.importBackup(pending.data)
+            backupMessage = "تم الاستيراد: \(summary.tasks) مهمة و\(summary.notes) ملاحظة."
+        } catch {
+            backupMessage = "فشل الاستيراد ولم تتغير بياناتك: \(error.localizedDescription)"
+        }
+    }
+
     private func refreshStatus() async {
         status = await NotificationService.shared.currentAuthorizationStatus()
         try? await Task.sleep(nanoseconds: 300_000_000)
@@ -191,6 +281,8 @@ struct PrivacyView: View {
                       "يستخدم الإملاء خدمة التعرف على الكلام من Apple. إذا كان جهازك يدعم التعرف على العربية دون اتصال يطلب التطبيق المعالجة على الجهاز؛ وإلا فقد تعالج Apple الصوت عبر خوادمها وفق سياسة خصوصيتها. لا يحتفظ التطبيق بالتسجيلات الصوتية.")
                 point("bell", "التنبيهات",
                       "التذكيرات إشعارات محلية يجدولها نظام iOS على جهازك.")
+                point("externaldrive", "النسخ الاحتياطي",
+                      "يمكنك تصدير ملف JSON من الإعدادات وحفظه حيث تختار. الملف غير مشفر، فاحفظه في مكان آمن. لا يشمل بيانات الإشعارات أو أي رقم سري.")
                 point("trash", "الحذف",
                       "حذف مهمة يزيلها مع تذكيراتها وسجل إنجازها. حذف التطبيق يزيل جميع بياناته من الجهاز نهائياً، ولا توجد نسخة على أي خادم.")
             }

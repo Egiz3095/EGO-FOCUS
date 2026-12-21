@@ -1,24 +1,58 @@
 import SwiftUI
 import UIKit
 
+/// Design tokens aligned with the web v2 identity:
+/// teal (focus), sand (canvas), coral (urgency), gold (achievement), charcoal (dark).
+/// Colors live in the asset catalog with light/dark variants; text uses system
+/// fonts so Dynamic Type and Arabic shaping stay native.
 enum Brand {
     static let accent = Color("AccentColor")
     static let ink = Color("BrandInk")
-    static let canvas = Color(uiColor: .systemGroupedBackground)
+    static let sand = Color("BrandSand")
+    static let coral = Color("BrandCoral")
+    static let gold = Color("BrandGold")
+    static let charcoal = Color("BrandCharcoal")
+    static let canvas = Color("BrandSand")
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     /// Foreground on top of the accent: white in light mode, near-black in dark mode (contrast).
     static let onAccent = Color(uiColor: .systemBackground)
     static let heroGradient = LinearGradient(
-        colors: [Color(red: 0.06, green: 0.10, blue: 0.17), Color(red: 0.07, green: 0.29, blue: 0.32)],
+        colors: [Color(red: 0.067, green: 0.137, blue: 0.169),
+                 Color(red: 0.043, green: 0.400, blue: 0.329)],
         startPoint: .topTrailing, endPoint: .bottomLeading)
 
     static func color(for priority: TaskPriority) -> Color {
         switch priority {
         case .low: return .gray
-        case .normal: return .blue
-        case .high: return .orange
-        case .urgent: return .red
+        case .normal: return accent
+        case .high: return gold
+        case .urgent: return coral
         }
+    }
+
+    /// Folder colors are stored as web hex strings; unknown values fall back to teal.
+    static func color(hex: String) -> Color {
+        switch hex.uppercased() {
+        case "#C8932F", "#E0BB72": return gold
+        case "#EC5B42", "#FF7A5F": return coral
+        case "#3F84B8", "#7DB3DE": return Color(red: 0.247, green: 0.518, blue: 0.722)
+        case "#8A6BC9": return Color(red: 0.541, green: 0.420, blue: 0.788)
+        default: return accent
+        }
+    }
+}
+
+/// Lightweight haptic feedback for completion, addition and deletion.
+@MainActor
+enum Haptics {
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+    static func added() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+    static func deleted() {
+        UIImpactFeedbackGenerator(style: .medium).impactOccurred()
     }
 }
 
@@ -245,6 +279,9 @@ struct TaskRow: View {
                 }
             }
             Button { onEdit?() } label: { Label("تعديل", systemImage: "pencil") }
+            Button { UIPasteboard.general.string = task.title } label: {
+                Label("نسخ العنوان", systemImage: "doc.on.doc")
+            }
             Button(role: .destructive) { store.delete(task) } label: {
                 Label("حذف المهمة", systemImage: "trash")
             }
@@ -257,7 +294,7 @@ struct TaskRow: View {
             ? AppFormat.dateTimeShort(date) : AppFormat.time(date)
         return HStack(spacing: 10) {
             Label(dateText, systemImage: overdue ? "exclamationmark.circle" : "clock")
-                .foregroundStyle(overdue ? Color.red : Color.secondary)
+                .foregroundStyle(overdue ? Brand.coral : Color.secondary)
             Label(task.category.rawValue, systemImage: task.category.symbol)
             if task.recurrence != .none {
                 Label(task.recurrence.rawValue, systemImage: "repeat")
