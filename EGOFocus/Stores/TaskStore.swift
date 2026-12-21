@@ -136,14 +136,20 @@ final class TaskStore: ObservableObject {
     let container: ModelContainer
     let context: ModelContext
     let syncsNotifications: Bool
+    /// Widget snapshot + Spotlight publishing. Off in unit tests.
+    let syncsIntegrations: Bool
+    let sharedStore: SharedDataStore?
     var clock: () -> Date = { Date() }
     var calendar: Calendar { AppCalendar.calendar }
     private var observer: NSObjectProtocol?
 
-    init(container: ModelContainer, syncsNotifications: Bool = true) {
+    init(container: ModelContainer, syncsNotifications: Bool = true,
+         sharedStore: SharedDataStore? = nil) {
         self.container = container
         self.context = container.mainContext
         self.syncsNotifications = syncsNotifications
+        self.syncsIntegrations = syncsNotifications && !LaunchOptions.isRunningUnitTests
+        self.sharedStore = sharedStore ?? SharedDataStore.appDefault()
         refresh()
         observer = NotificationCenter.default.addObserver(forName: .egoTasksDidChange, object: nil, queue: .main) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
@@ -171,6 +177,7 @@ final class TaskStore: ObservableObject {
     }
 
     func onLaunch() async {
+        processSharedInbox()
         if LaunchOptions.seedDemoData && tasks.isEmpty {
             DemoData.seed(into: context, now: now, calendar: calendar)
             persist()
@@ -481,6 +488,7 @@ final class TaskStore: ObservableObject {
         pendingUndo = nil
         refresh()
         syncNotifications()
+        syncIntegrations()
         NotificationService.shared.scheduleDailyBrief()
         return summary
     }
@@ -501,6 +509,61 @@ final class TaskStore: ObservableObject {
         }
         refresh()
         syncNotifications()
+        syncIntegrations()
+    }
+
+    func syncIntegrations() {
+        guard syncsIntegrations else { return }
+        IntegrationSync.sync(tasks: tasks, notes: notes, sharedStore: sharedStore, now: now)
+    }
+
+    /// Applies widget completions and share-extension items queued in the
+    /// App Group. Idempotent: processed share ids are recorded and queue
+    /// entries are removed, so re-running never duplicates content.
+    func processSharedInbox() {
+        guard let sharedStore else { return }
+        var changed = false
+
+        let completions = sharedStore.readCompletions()
+        if !completions.isEmpty {
+            for item in completions {
+                if let task = tasks.first(where: { $0.id == item.taskID }), !task.isCompleted {
+                    TaskOperations.complete(task, in: context, now: now, calendar: calendar)
+                    changed = true
+                }
+            }
+            sharedStore.removeCompletions(ids: Set(completions.map(\.id)))
+        }
+
+        let shareItems = sharedStore.readShareInbox()
+        if !shareItems.isEmpty {
+            let processed = sharedStore.processedShareIDs()
+            for item in shareItems where !processed.contains(item.id) {
+                switch item.kind {
+                case .task:
+                    var draft = TaskDraft(dueDate: TaskDraft.suggestedDueDate(now: now, calendar: calendar))
+                    draft.title = item.suggestedTitle
+                    draft.details = item.bodyText
+                    let task = TaskRecord(title: draft.trimmedTitle, details: draft.details,
+                                          dueDate: draft.dueDate,
+                                          reminderOffsets: draft.reminderOffsets, createdAt: now)
+                    context.insert(task)
+                case .note:
+                    let note = NoteRecord(title: item.suggestedTitle, body: item.bodyText,
+                                          createdAt: now)
+                    context.insert(note)
+                }
+                sharedStore.markShareProcessed(item.id)
+                changed = true
+            }
+            sharedStore.removeShareItems(ids: Set(shareItems.map(\.id)))
+        }
+
+        if changed {
+            persist()
+        } else {
+            refresh()
+        }
     }
 
     private func endOfDay(_ date: Date) -> Date {

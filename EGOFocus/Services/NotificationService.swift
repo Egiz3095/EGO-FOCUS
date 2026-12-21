@@ -219,7 +219,10 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
             TaskOperations.complete(task, in: context, now: .now)
             try? context.save()
             NotificationCenter.default.post(name: .egoTasksDidChange, object: nil)
-            await syncNow(tasks: TaskOperations.fetchAllTasks(in: context))
+            let tasks = TaskOperations.fetchAllTasks(in: context)
+            let notes = (try? context.fetch(FetchDescriptor<NoteRecord>())) ?? []
+            IntegrationSync.sync(tasks: tasks, notes: notes)
+            await syncNow(tasks: tasks)
         case Self.openAction, UNNotificationDefaultActionIdentifier:
             NotificationCenter.default.post(name: .egoOpenTask, object: id)
         default:
