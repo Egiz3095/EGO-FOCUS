@@ -554,6 +554,34 @@
       };
     }
   };
+  // ---------- Home page (pure): next task, week strip, overdue rescue ----------
+  const Home = {
+    // Most important next task: overdue first (earliest, then priority),
+    // then today's by time/priority, then the nearest upcoming.
+    nextTask(list, now) {
+      const g = Tasks.group(list, now);
+      return g.overdue[0] || g.today[0] || g.upcoming[0] || null;
+    },
+    // The 7 days of the current week (Sunday first), today flagged.
+    weekStrip(now) {
+      const start = D.startOfWeek(now);
+      return Array.from({ length: 7 }, (_, i) => {
+        const day = D.addDays(start, i);
+        return { day, isToday: D.sameDay(day, now) };
+      });
+    },
+    // Plan moving every overdue open task to today: keep its time of day
+    // when still ahead, otherwise the next suggested hour. Pure: returns
+    // [{id, from, to}] and never mutates the list (undo keeps `from`).
+    rescheduleOverdue(list, now) {
+      return Tasks.group(list, now).overdue.map(t => {
+        const old = new Date(t.due);
+        let to = D.atTime(now, old.getHours(), old.getMinutes());
+        if (to <= now) to = D.suggestedDue(now);
+        return { id: t.id, from: t.due, to: to.toISOString() };
+      });
+    }
+  };
   const Dictation = {
     // iOS/iPadOS detection, including iPadOS desktop-class Safari (Mac UA
     // with multi-touch). Direct Web Speech dictation on iOS is a one-shot:
@@ -743,6 +771,6 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Dictation };
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
