@@ -63,7 +63,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -189,6 +189,14 @@
       let occ = due(t);
       if (t.recurrence !== 'none' && occ <= n) occ = Recurrence.nextOccurrence(occ, n, t.recurrence, t.anchorDay);
       for (const o of t.offsets) out.push({ id: `${t.id}|${o}|${occ.getTime()}`, t, offset: o, occ, fire: D.addMinutes(occ, -o) });
+      // Overdue chain (3.5): +1h after the due time, then daily at the
+      // original time until done. Anchored on the current occurrence;
+      // for recurring tasks it stops at the next occurrence.
+      if (db.settings.overdueReminders) {
+        const stopAt = t.recurrence !== 'none' ? Recurrence.next(due(t), t.recurrence, t.anchorDay) : null;
+        for (const c of window.EGOCore.Overdue.chain(due(t), D.addMinutes(n, -10), D.addDays(n, 1), stopAt))
+          out.push({ id: `${t.id}|overdue|${c.kind}|${c.fire.getTime()}`, t, offset: null, kind: c.kind, occ: due(t), fire: c.fire });
+      }
     }
     return out;
   }
@@ -209,7 +217,7 @@
     for (const r of plannedReminders()) {
       if (r.fire <= n && r.fire >= windowStart && !db.fired.includes(r.id)) {
         db.fired.push(r.id); changed = true;
-        notify('EGO FOCUS', reminderText(r.t, r.offset, r.occ), db.settings.pushEnabled);
+        notify('EGO FOCUS', r.kind ? window.EGOCore.Overdue.text(r.kind, r.t.title) : reminderText(r.t, r.offset, r.occ), db.settings.pushEnabled);
       }
     }
     const s = db.settings;
@@ -265,6 +273,16 @@
           if (t.recurrence === 'none') break;
           occ = Recurrence.next(occ, t.recurrence, t.anchorDay);
         }
+        // Overdue chain scheduled 30 days ahead on the server; every sync
+        // replaces the server list, so completing/deleting/postponing the
+        // task (or turning this off) cancels the rest of the chain.
+        if (s.overdueReminders) {
+          const stopAt = t.recurrence !== 'none' ? Recurrence.next(due(t), t.recurrence, t.anchorDay) : null;
+          for (const c of window.EGOCore.Overdue.chain(due(t), n, horizon, stopAt))
+            out.push({ id: `${t.id}|overdue|${c.kind}|${c.fire.getTime()}`, at: c.fire.getTime(), title: 'EGO FOCUS',
+              body: s.pushShowTitles ? window.EGOCore.Overdue.text(c.kind, t.title)
+                : (c.kind === 'daily' ? 'لم يتم إنجاز مهمة — افتح EGO FOCUS' : 'لسه ما اتعملتش مهمة — افتح EGO FOCUS') });
+        }
       }
       if (s.briefEnabled) {
         const [h, m] = s.briefTime.split(':').map(Number);
@@ -289,7 +307,7 @@
   };
   function reminderText(t, o, occ) {
     const span = { 15: '15 دقيقة', 30: '30 دقيقة', 60: 'ساعة' }[o] || (o + ' دقيقة');
-    return o === 0 ? 'حان الآن موعد: ' + t.title : o === 1440 ? 'غداً الساعة ' + F.time(occ) + ': ' + t.title : 'بعد ' + span + ' (' + F.time(occ) + '): ' + t.title;
+    return o === 0 ? window.EGOCore.Overdue.text('due', t.title) : o === 1440 ? 'غداً الساعة ' + F.time(occ) + ': ' + t.title : 'بعد ' + span + ' (' + F.time(occ) + '): ' + t.title;
   }
 
   // ---------- Extension hooks (used by notes.js) ----------
@@ -515,8 +533,10 @@
         <div class="item"><span>حالة الإشعارات</span><span class="val">${permText}</span></div>
         ${perm === 'default' ? `<button class="item btn" data-act="askNotif">${icon('bell')} السماح بالإشعارات</button>` : ''}
         <label class="item"><span>تذكيرات المهام</span><span class="switch"><input type="checkbox" data-set="remindersEnabled" ${s.remindersEnabled ? 'checked' : ''}><span></span></span></label>
+        <label class="item"><span>تذكير بالمهام الفائتة</span><span class="switch"><input type="checkbox" data-set="overdueReminders" ${s.overdueReminders ? 'checked' : ''}><span></span></span></label>
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         ${pushSection()}</div>
+      <div class="group-foot">المهمة اللي يعدي وقتها وما تتعملش: يوصلك تذكير بعد ساعة، ولو لسه ما اتعملتش يوصلك كل يوم في نفس معادها «لم يتم إنجاز هذه المهمة» لحد ما تنجزها أو تأجلها أو تحذفها.</div>
       <div class="group-title">النسخة الاحتياطية</div><div class="group">
         <button class="item btn" data-act="exportEnc">${icon('lock')} نسخة احتياطية مشفرة بكلمة سر</button>
         <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية عادية</button>
@@ -767,7 +787,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.4';
+  const WEB_VERSION = '3.5';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

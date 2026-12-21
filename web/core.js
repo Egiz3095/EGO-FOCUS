@@ -993,6 +993,40 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink };
+  // ---------- Overdue re-reminders (3.5) ----------
+  // Muhammad's rule: a task due 9:00 that is not done reminds again after
+  // 1 hour (10:00); still not done, it reminds next day at the original
+  // time (9:00), then every day at that time until completed. The chain is
+  // computed from the due date alone, so scheduling is idempotent: every
+  // sync replaces the server's whole list, and completing / deleting /
+  // postponing / turning the reminder off drops the chain on next sync.
+  // Daily steps use local calendar days (setDate), so the wall-clock time
+  // stays the same across DST changes; Asia/Riyadh has no DST.
+  const Overdue = {
+    HORIZON_DAYS: 30,
+    // All chain fires in (from, until]; stopAt (exclusive) caps the chain,
+    // e.g. at a recurring task's next occurrence, whose own reminders then
+    // take over — completing it resets the chain for the new occurrence.
+    chain(due, from, until, stopAt) {
+      const out = [];
+      const plus1h = D.addMinutes(due, 60);
+      if (plus1h > from && plus1h <= until && (!stopAt || plus1h < stopAt))
+        out.push({ kind: 'plus1h', fire: plus1h });
+      for (let k = 1; k <= Overdue.HORIZON_DAYS + 1; k++) {
+        const fire = D.addDays(due, k);
+        if (fire > until) break;
+        if (stopAt && fire >= stopAt) break;
+        if (fire > from) out.push({ kind: 'daily', fire });
+      }
+      return out;
+    },
+    text(kind, title) {
+      if (kind === 'plus1h') return 'لسه ما اتعملتش: ' + title;
+      if (kind === 'daily') return 'لم يتم إنجاز هذه المهمة: ' + title;
+      return 'حان وقت: ' + title;
+    }
+  };
+
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
