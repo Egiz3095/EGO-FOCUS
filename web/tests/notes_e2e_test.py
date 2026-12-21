@@ -26,7 +26,7 @@ DB = "JSON.parse(localStorage.getItem('egofocus.data.v1'))"
 async def main():
     async with async_playwright() as p:
         b = await p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox"])
-        ctx = await b.new_context(viewport={"width": 393, "height": 852}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="ar", timezone_id="Asia/Riyadh")
+        ctx = await b.new_context(viewport={"width": 393, "height": 852}, device_scale_factor=3, is_mobile=True, has_touch=True, locale="ar", timezone_id="Asia/Riyadh", permissions=["clipboard-read", "clipboard-write"])
         await ctx.add_init_script("window.__printed = 0; window.print = () => { window.__printed++; }; navigator.share = async (d) => { window.__shared = d; };")
         pg = await ctx.new_page()
         pg.on("pageerror", lambda e: errors.append(str(e)))
@@ -191,6 +191,21 @@ async def main():
         await pg.screenshot(path=f"{OUT}/n7-list-dark.png")
         await pg.click(".note-row .nr-title >> text=أفكار المشروع"); await pg.wait_for_timeout(450); await pg.click("#noteBody"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=f"{OUT}/n8-page-dark.png")
+
+        # 15) Clipboard: paste strips foreign colours, copy gives clean text, copy button
+        await pg.evaluate("""() => { const b = document.getElementById('noteBody'); b.focus(); const s = getSelection(); s.selectAllChildren(b); s.collapseToEnd();
+          const dt = new DataTransfer(); dt.setData('text/html', '<meta charset=utf-8><span style="color:rgb(0,0,0);background:white">نص ملصوق</span>'); dt.setData('text/plain', 'نص ملصوق');
+          b.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dt, bubbles: true, cancelable: true })); }""")
+        await pg.wait_for_timeout(300)
+        body_html = await pg.inner_html("#noteBody")
+        ok("paste inserts text without inline colours", "نص ملصوق" in body_html and "style=" not in body_html)
+        copied = await pg.evaluate("""() => { const b = document.getElementById('noteBody'); const s = getSelection(); s.selectAllChildren(b);
+          const dt = new DataTransfer(); b.dispatchEvent(new ClipboardEvent('copy', { clipboardData: dt, bubbles: true, cancelable: true }));
+          return { text: dt.getData('text/plain'), html: dt.getData('text/html') }; }""")
+        ok("copy from dark mode gives clean text (no colours)", "مراجعة التصميم" in copied["text"] and "style" not in copied["html"] and "color" not in copied["html"])
+        await pg.click("[data-act=noteMenu]"); await pg.click("[data-act=noteCopy]"); await pg.wait_for_timeout(300)
+        clip = await pg.evaluate("navigator.clipboard.readText()")
+        ok("copy button puts title + text on clipboard", clip.startswith("أفكار المشروع") and "تطوير لوحة التقارير" in clip)
 
         ok("sanitizer strips scripts/attrs", await pg.evaluate("__egoNotes.sanitize('<p onclick=x>hi<script>alert(1)</script><img src=x onerror=y><b style=\"c\">b</b></p>')") == "<p>hi<b>b</b></p>")
         ok("no JS errors " + str(errors[:3]), not errors)

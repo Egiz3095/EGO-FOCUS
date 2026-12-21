@@ -32,6 +32,7 @@
     kbd: '<rect x="2" y="5" width="20" height="12" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h10M9 21l3-3 3 3"/>',
     cal: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12l5 5L20 7"/>',
+    copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/>',
     restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'
   };
   const ni = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (NP[n] || '') + '</svg>';
@@ -367,6 +368,7 @@
       <div class="group" style="margin-top:12px">
         <button class="item btn" data-act="noteLockToggle">${ni(n.locked ? 'unlock' : 'lock')} ${n.locked ? 'إزالة القفل' : 'قفل برقم سري'}</button>
         <button class="item btn" data-act="noteHistory" ${n.locked ? 'disabled' : ''}>${ni('history')} سجل التعديلات <span class="val">${n.locked ? 'غير متاح للمقفلة' : (n.versions || []).length}</span></button>
+        <button class="item btn" data-act="noteCopy">${ni('copy')} نسخ النص</button>
         <button class="item btn" data-act="noteShare">${ni('share')} مشاركة كنص</button>
         <button class="item btn" data-act="notePrint">${ni('print')} تصدير PDF / طباعة</button>
       </div>
@@ -493,6 +495,7 @@
     noteColor: el => { const n = getNote(ui.page?.id); if (n) { n.color = el.dataset.v; A.persist(); } },
     noteClearDate: () => { const n = getNote(ui.page?.id); if (n) { n.date = null; A.persist(); } },
     noteGoDay: () => { const n = getNote(ui.page?.id); if (!n || !n.date) return; flushSave(); const d = new Date(n.date + 'T00:00'); ui.page = null; ui.tab = 'calendar'; ui.calMonth = D.startOfMonth(d); ui.calSel = D.startOfDay(d); A.render(); },
+    noteCopy: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); copyNoteText(n); ui.sheet = null; A.render(); } },
     noteShare: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); shareNote(n); } },
     notePrint: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); ui.sheet = null; A.render(); printNote(n); } },
     noteDelete: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); ui.sheet = null; trashNote(n); } },
@@ -571,16 +574,61 @@
     el.innerHTML = `<div class="peek-card"><div class="nr-title" style="font-size:18px">${esc(displayTitle(n))}</div><div class="nr-date" style="margin:2px 0 10px">${F.full(new Date(n.updatedAt))}</div>
       <div class="rich peek-body">${n.locked ? `<p class="faint">${ni('lock')} المحتوى مقفل</p>` : (n.html || '<p class="faint">لا يوجد محتوى</p>')}</div></div>
       <div class="peek-actions"><button data-pk="open">${ni('note')} فتح</button><button data-pk="pin">${ni('pin')} ${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</button>
-        <button data-pk="share">${ni('share')} مشاركة</button><button data-pk="del" class="danger">${ni('trash')} حذف</button></div>`;
+        <button data-pk="copy">${ni('copy')} نسخ النص</button><button data-pk="share">${ni('share')} مشاركة</button><button data-pk="del" class="danger">${ni('trash')} حذف</button></div>`;
     el.addEventListener('click', ev => {
       const b = ev.target.closest('[data-pk]'); ev.stopPropagation();
       if (b && b.dataset.pk === 'open') { el.remove(); openNote(id); return; }
       if (b && b.dataset.pk === 'pin') { n.pinned = !n.pinned; A.persist(); }
       if (b && b.dataset.pk === 'share') shareNote(n);
+      if (b && b.dataset.pk === 'copy') { copyNoteText(n); el.remove(); return; }
       if (b && b.dataset.pk === 'del') trashNote(n);
       if (!ev.target.closest('.peek-card')) el.remove();
     });
     document.body.appendChild(el);
+  }
+
+  // ---------- Clipboard ----------
+  // iOS copies/pastes inline colours (e.g. white text from dark mode). Notes always copy and paste clean content.
+  const textToHtml = t => esc(t || '').replace(/\r\n?/g, '\n').split('\n').join('<br>');
+  function selectionFragment() {
+    const sel = getSelection(); if (!sel.rangeCount) return '';
+    const box = document.createElement('div'); box.appendChild(sel.getRangeAt(0).cloneContents()); return box.innerHTML;
+  }
+  function onCopyCut(e) {
+    if (!e.target.closest?.('#noteBody')) return;
+    const sel = getSelection(); if (!sel || sel.isCollapsed) return;
+    const html = sanitize(selectionFragment()), text = plainText(html) || sel.toString();
+    e.clipboardData.setData('text/plain', text);
+    e.clipboardData.setData('text/html', html);
+    e.preventDefault();
+    if (e.type === 'cut') { document.execCommand('delete'); scheduleSave(); }
+  }
+  document.addEventListener('copy', onCopyCut);
+  document.addEventListener('cut', onCopyCut);
+  document.addEventListener('paste', e => {
+    const body = e.target.closest?.('#noteBody'); if (!body || !e.clipboardData) return;
+    const html = e.clipboardData.getData('text/html'), text = e.clipboardData.getData('text/plain');
+    let clean = html ? sanitize(html.replace(/<!--[\s\S]*?-->/g, '')) : '';
+    if (!plainText(clean).trim()) clean = textToHtml(text);
+    if (!clean) return;
+    e.preventDefault();
+    if (!document.execCommand('insertHTML', false, clean)) {
+      const sel = getSelection(); if (!sel.rangeCount) return;
+      const r = sel.getRangeAt(0); r.deleteContents();
+      const tpl = document.createElement('template'); tpl.innerHTML = clean; const last = tpl.content.lastChild;
+      r.insertNode(tpl.content); if (last) { r.setStartAfter(last); r.collapse(true); sel.removeAllRanges(); sel.addRange(r); }
+    }
+    scheduleSave();
+  });
+  async function copyNoteText(n) {
+    const body = n.locked ? (ui.pageText != null ? plainText(ui.pageText) : '') : plainText(n.html);
+    const text = ((n.title || '').trim() ? n.title.trim() + '\n\n' : '') + body;
+    try { await navigator.clipboard.writeText(text); }
+    catch (err) { // older iOS fallback
+      const ta = document.createElement('textarea'); ta.value = text; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;opacity:0;top:0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length); document.execCommand('copy'); ta.remove();
+    }
+    A.toast('نُسخ نص الملاحظة. الصقه في أي مكان.');
   }
 
   // ---------- Editor events ----------
