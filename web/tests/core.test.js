@@ -130,22 +130,104 @@ t('dictation session text keeps interim-only results (iOS note body)', () => {
   assert.equal(Dictation.sessionText('', 'اكتب الملاحظة'), 'اكتب الملاحظة');
   assert.equal(Dictation.sessionText('الجزء الأول', 'والثاني'), 'الجزء الأول والثاني');
   assert.equal(Dictation.sessionText('  ', ''), '');
-  // Restart gate: stop -> start must queue until the old session ends,
-  // otherwise iOS gives a dead second session.
-  const g = Dictation.Gate.create();
-  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'start');
-  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'stop'); // user stops
-  assert.equal(Dictation.Gate.tap(g, 'noteTitle'), 'queued'); // restart tap while ending
-  assert.equal(Dictation.Gate.ended(g), 'noteTitle'); // released only after onend
-  assert.equal(g.phase, 'listening');
-  assert.equal(Dictation.Gate.tap(g, 'noteBody'), 'stop'); // switch field
-  assert.equal(Dictation.Gate.ended(g), 'noteBody');
-  assert.equal(Dictation.Gate.halt(g), 'stop');
-  assert.equal(Dictation.Gate.ended(g), null);
-  assert.equal(g.phase, 'idle');
-  assert.equal(Dictation.Gate.tap(g, 'quickInput'), 'start'); // works again after error/halt
+  assert.equal(Dictation.sessionText('  ', ''), '');
 });
 
+// Dictation manager lifecycle with fake recognition + fake timers: the exact
+// phone scenario (dictate, stop, start again) plus errors and field switch.
+function fakeClock() {
+  let now = 0, seq = 0; const timers = new Map();
+  return {
+    setTimeout(f, ms) { const id = ++seq; timers.set(id, { f, at: now + ms }); return id; },
+    clearTimeout(id) { timers.delete(id); },
+    tick(ms) { const until = now + ms;
+      for (;;) { let next = null;
+        for (const [id, t] of timers) if (t.at <= until && (!next || t.at < next.t.at)) next = { id, t };
+        if (!next) break; timers.delete(next.id); now = next.t.at; next.t.f(); }
+      now = until; }
+  };
+}
+function fakeRecogFactory(instances, opts = {}) {
+  return () => {
+    const r = { started: false, aborted: false,
+      start() { if (opts.throwStart) throw new Error('InvalidStateError'); this.started = true; if (!opts.silent) queueMicrotask(() => this.onstart && this.onstart()); },
+      stop() { queueMicrotask(() => this.onend && this.onend()); },
+      abort() { this.aborted = true; if (!opts.noEnd) queueMicrotask(() => this.onend && this.onend()); },
+      result(text, isFinal) { this.onresult({ resultIndex: 0, results: [{ isFinal: !!isFinal, 0: { transcript: text } }] }); },
+      error(e) { this.onerror({ error: e }); },
+      end() { this.onend && this.onend(); } };
+    instances.push(r); return r;
+  };
+}
+const flush = () => new Promise(r => setImmediate(r));
+t('dictation manager: stop then immediate start writes again', async () => {});
+(async () => {
+  const clock = fakeClock(), instances = [], texts = [];
+  const m = Dictation.Manager.create({ createRecognition: fakeRecogFactory(instances),
+    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+    onText: (target, said) => texts.push([target, said]) });
+  assert.equal(m.tap('noteTitle'), 'start'); await flush();
+  instances[0].result('العنوان الأول', false);
+  assert.deepEqual(texts.at(-1), ['noteTitle', 'العنوان الأول']);
+  assert.equal(m.tap('noteTitle'), 'stop');           // user stops
+  assert.equal(m.tap('noteTitle'), 'queued');         // immediate restart tap
+  await flush(); clock.tick(2000); await flush();     // settle releases queue
+  assert.equal(m.state().phase, 'listening');
+  instances.at(-1).result('تكملة العنوان', false);    // second session writes
+  assert.deepEqual(texts.at(-1), ['noteTitle', 'تكملة العنوان']);
+  // Segment auto-restart (iOS ends segments): committed text accumulates.
+  instances.at(-1).result('جملة كاملة', true); instances.at(-1).end();
+  clock.tick(1000); await flush();
+  instances.at(-1).result('وجملة ثانية', false);
+  assert.deepEqual(texts.at(-1), ['noteTitle', 'جملة كاملة وجملة ثانية']);
+  // Field switch mid-session.
+  assert.equal(m.tap('noteBody'), 'switch'); await flush(); clock.tick(2000); await flush();
+  assert.equal(m.state().target, 'noteBody');
+  instances.at(-1).result('نص الجسم', false);
+  assert.deepEqual(texts.at(-1), ['noteBody', 'نص الجسم']);
+  m.stopAll(); await flush(); clock.tick(2000);
+  assert.equal(m.state().phase, 'idle');
+  // Works again after full stop (third session).
+  assert.equal(m.tap('noteBody'), 'start'); await flush();
+  instances.at(-1).result('مرة ثالثة', false);
+  assert.deepEqual(texts.at(-1), ['noteBody', 'مرة ثالثة']);
+  m.stopAll(); await flush(); clock.tick(2000);
 
-console.log(`${pass} passed, ${fail} failed`);
-process.exit(fail ? 1 : 0);
+  // onend never fires after abort: settle timeout still exits, restart works.
+  const clock2 = fakeClock(), inst2 = [], texts2 = [];
+  const m2 = Dictation.Manager.create({ createRecognition: fakeRecogFactory(inst2, { noEnd: true }),
+    setTimeout: clock2.setTimeout, clearTimeout: clock2.clearTimeout,
+    onText: (t, s) => texts2.push([t, s]) });
+  m2.tap('noteTitle'); await flush(); inst2[0].result('أول مرة', false);
+  m2.tap('noteTitle'); assert.equal(m2.tap('noteTitle'), 'queued');
+  clock2.tick(5000); await flush();
+  assert.equal(m2.state().phase, 'listening');
+  inst2.at(-1).result('ثاني مرة', false);
+  assert.deepEqual(texts2.at(-1), ['noteTitle', 'ثاني مرة']);
+  m2.stopAll(); clock2.tick(5000); assert.equal(m2.state().phase, 'idle');
+
+  // Permission error resets cleanly; next tap starts fresh.
+  const clock3 = fakeClock(), inst3 = [], states3 = [];
+  const m3 = Dictation.Manager.create({ createRecognition: fakeRecogFactory(inst3),
+    setTimeout: clock3.setTimeout, clearTimeout: clock3.clearTimeout,
+    onState: s => states3.push(s) });
+  m3.tap('quickInput'); await flush(); inst3[0].error('not-allowed'); await flush(); clock3.tick(5000);
+  assert.equal(m3.state().phase, 'idle');
+  assert.ok(states3.some(s => s.error === 'not-allowed'));
+  assert.equal(m3.tap('quickInput'), 'start'); await flush();
+  assert.equal(m3.state().phase, 'listening');
+  m3.stopAll(); await flush(); clock3.tick(5000);
+
+  // start() throwing forever: bounded retries, then idle with error (no loop).
+  const clock4 = fakeClock(), inst4 = [], states4 = [];
+  const m4 = Dictation.Manager.create({ createRecognition: fakeRecogFactory(inst4, { throwStart: true }),
+    setTimeout: clock4.setTimeout, clearTimeout: clock4.clearTimeout,
+    onState: s => states4.push(s) });
+  m4.tap('noteBody'); clock4.tick(60000);
+  assert.equal(m4.state().phase, 'idle');
+  assert.ok(inst4.length <= 4, 'bounded retries, got ' + inst4.length);
+  assert.ok(states4.some(s => s.error === 'start-failed'));
+
+  console.log(`${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})().catch(e => { console.log('FAIL dictation manager lifecycle -', e.message); process.exit(1); });

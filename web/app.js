@@ -443,7 +443,10 @@
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">1.5 (ويب)</span></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
+        <div class="item"><span>الإملاء الصوتي</span><span class="val">${speechSupported() ? 'مباشر متاح في هذا المتصفح' : 'عبر ميكروفون لوحة المفاتيح'}</span></div>
+        <div class="item"><span>التشغيل</span><span class="val">${isStandalone() ? 'من الشاشة الرئيسية' : 'داخل المتصفح'}</span></div>
+        ${(() => { const d = lastDictDiag(); return d ? `<div class="item"><span>آخر حدث إملاء</span><span class="val">${esc(d.event)}${d.detail ? ' · ' + esc(d.detail) : ''}</span></div>` : ''; })()}</div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -638,20 +641,26 @@
   }
 
   // ---------- Speech / dictation ----------
-  // Web Speech API where the browser offers it (Arabic, Egyptian dialect).
-  // iOS Safari / Home Screen PWAs often lack SpeechRecognition: then the mic
-  // button focuses the field and points at the keyboard microphone, so
-  // dictation still works through iOS keyboard dictation. Never a dead button.
-  let recog = null, dict = null, endTimer = null, pendingAssistant = false;
-  // Restart gate: never start a new recognition while the previous is still
-  // ending — on iOS that yields a dead session (mic works once, then stop ->
-  // start writes nothing). Taps while stopping queue; onend releases them.
-  const dictGate = window.EGOCore.Dictation.Gate.create();
+  // Manager (core.js) owns the recognition lifecycle: fresh instance per
+  // segment, non-continuous segments auto-restarted while listening,
+  // abort + hard settle timeout on stop, watchdog on start, late events
+  // from dead sessions ignored. This layer only renders state and inserts
+  // text, re-resolving the target element by id on EVERY result so a
+  // re-render mid-session cannot strand dictation in a detached node.
+  // Where SpeechRecognition is absent, mic buttons focus the field and
+  // point at the iOS keyboard microphone. Never a dead button.
+  const WEB_VERSION = '1.6';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
+  const DIAG_KEY = 'egofocus.dictation.diag';
+  function dictDiag(event, detail) {
+    try { localStorage.setItem(DIAG_KEY, JSON.stringify({ event, detail: detail || '', at: new Date().toISOString(), version: WEB_VERSION })); } catch (e) {}
+  }
+  function lastDictDiag() {
+    try { const d = JSON.parse(localStorage.getItem(DIAG_KEY) || 'null'); return d && d.event ? d : null; } catch (e) { return null; }
+  }
   // Last caret inside a contenteditable, tracked continuously: tapping a mic
-  // button blurs the editor and collapses the selection on iOS, so the range
-  // must be remembered before the tap, not read after it.
+  // button can blur the editor and collapse the selection on iOS.
   let savedRange = null, savedRangeFor = null;
   document.addEventListener('selectionchange', () => {
     const sel = getSelection();
@@ -673,141 +682,100 @@
       sel.removeAllRanges(); sel.addRange(r);
     } else if (el.setSelectionRange) { const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} }
   }
-  // Keep the editor focused (and the iOS keyboard open) when a mic is tapped:
-  // without this the tap blurs the field first and programmatic refocus of a
-  // contenteditable on iOS often fails to reopen the keyboard.
+  // Keep focus (and the iOS keyboard) when a mic is tapped.
   document.addEventListener('pointerdown', e => {
     if (e.target.closest?.('[data-act="dictate"]')) e.preventDefault();
   });
-  function clearRecBtns() { document.querySelectorAll('[data-act="dictate"].rec').forEach(b => b.classList.remove('rec')); }
-  function finishSession(session) {
-    if (session && session.done) return;
-    if (session) session.done = true;
-    clearTimeout(endTimer);
-    if (session && recog === session.recog) recog = null;
-    if (dict === session) dict = null;
-    clearRecBtns();
-    const next = window.EGOCore.Dictation.Gate.ended(dictGate);
-    if (next) { setTimeout(() => startDictation(next), 250); return; }
-    if (pendingAssistant) { pendingAssistant = false; setTimeout(startListening, 250); }
-  }
-  function requestStop() {
-    clearRecBtns();
-    if (recog) {
-      const r = recog, session = dict;
-      try { r.stop(); } catch (e) {}
-      clearTimeout(endTimer);
-      endTimer = setTimeout(() => finishSession(session), 2000); // onend may never fire
-    } else finishSession(dict);
-  }
-  function stopDictation() {
-    window.EGOCore.Dictation.Gate.halt(dictGate);
-    pendingAssistant = false;
-    requestStop();
-    if (ui.assistant) ui.assistant.listening = false;
-  }
-  // Dictate into an input/textarea/contenteditable by id, appending at the cursor.
-  function dictate(forId, btn) {
-    const decision = window.EGOCore.Dictation.Gate.tap(dictGate, forId);
-    if (decision === 'stop') { requestStop(); return; } // tap again = stop
-    if (decision === 'queued') { // previous session still ending: start on its onend
-      btn && btn.classList.add('rec');
-      toast('لحظة… إعادة تشغيل الميكروفون.');
+  // Insertion context per target, recaptured if the element is replaced.
+  let insertCtx = null;
+  function applyDictation(forId, said) {
+    if (forId === '__assistant') {
+      const a = ui.assistant; a.command = said; a.result = null;
+      const c = document.getElementById('cmd'); if (c) c.value = said;
+      const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !said.trim();
       return;
     }
-    startDictation(forId, btn);
-  }
-  function startDictation(forId, btn) {
-    btn = btn || document.querySelector('[data-act="dictate"][data-for="' + forId + '"]');
     const el = document.getElementById(forId);
-    if (!el) { window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate); return; }
-    focusField(el);
-    if (!speechSupported()) {
-      window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate);
-      toast(KEYBOARD_MIC_HINT); return;
+    if (!el || !said) return;
+    if (!insertCtx || insertCtx.forId !== forId || insertCtx.el !== el) {
+      insertCtx = { forId, el, node: null,
+        base: el.isContentEditable ? null : el.value,
+        start: el.isContentEditable ? null : (el.selectionStart ?? el.value.length),
+        end: el.isContentEditable ? null : (el.selectionEnd ?? el.value.length) };
     }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    const session = { forId, btn, el, base: el.isContentEditable ? null : el.value,
-      start: el.isContentEditable ? null : (el.selectionStart ?? el.value.length),
-      end: el.isContentEditable ? null : (el.selectionEnd ?? el.value.length), finalText: '' };
-    dict = session;
-    try {
-      recog = new SR(); session.recog = recog; recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = true;
-      recog.onresult = e => {
-        let interim = '';
-        for (let i = e.resultIndex; i < e.results.length; i++) {
-          const r = e.results[i];
-          if (r.isFinal) session.finalText += (session.finalText ? ' ' : '') + r[0].transcript.trim();
-          else interim += r[0].transcript;
-        }
-        const said = window.EGOCore.Dictation.sessionText(session.finalText, interim);
-        if (!said) return;
-        if (el.isContentEditable) {
-          // iOS webkitSpeechRecognition often delivers interim results only
-          // (no isFinal), so interim text must be inserted too — final-only
-          // insertion left the note body empty while the title worked.
-          // One dedicated text node holds the whole session transcript and is
-          // rewritten as recognition refines it; formatting around it stays.
-          if (!session.node || !el.contains(session.node)) {
-            const r = caretRange(el);
-            r.deleteContents();
-            session.node = document.createTextNode('');
-            r.insertNode(session.node);
-          }
-          const prev = session.node.previousSibling;
-          const lead = prev && prev.textContent && !/\s$/.test(prev.textContent) && !/^[،.!؟؛:]/.test(said) ? ' ' : '';
-          session.node.nodeValue = lead + said + ' ';
-          const sel = getSelection(), r = document.createRange();
-          r.setStartAfter(session.node); r.collapse(true);
-          sel.removeAllRanges(); sel.addRange(r);
-          savedRange = r.cloneRange(); savedRangeFor = el.id;
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        } else {
-          const out = window.EGOCore.Dictation.insert(session.base, said, session.start, session.end);
-          el.value = out.text; try { el.setSelectionRange(out.cursor, out.cursor); } catch (err) {}
-          el.dispatchEvent(new Event('input', { bubbles: true }));
-        }
-      };
-      recog.onerror = e => {
-        if (e.error === 'aborted') return; // our own stop(); onend releases the gate
-        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') dictGate.pending = null;
-        focusField(el); // permission prompt may have closed the keyboard
-        toast(e.error === 'not-allowed' || e.error === 'service-not-allowed'
-          ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
-          : e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى.'
-          : 'تعذر التعرف على الكلام. جرّب ميكروفون لوحة المفاتيح.');
-        requestStop(); // onend (or the safety timer) resets state for the next tap
-      };
-      recog.onend = () => finishSession(session);
-      recog.start();
-      btn && btn.classList.add('rec');
-      toast('جارٍ الاستماع… تكلّم، واضغط الميكروفون مرة أخرى للإيقاف.');
-    } catch (err) {
-      // InvalidStateError if iOS has not released the mic yet: retry once.
-      if (!session.retried && dictGate.phase === 'listening' && dictGate.target === forId) {
-        session.retried = true; dict = null; recog = null;
-        setTimeout(() => { if (dictGate.phase === 'listening' && dictGate.target === forId) startDictation(forId, btn); }, 450);
-      } else {
-        window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate);
-        dict = null; recog = null; clearRecBtns(); toast(KEYBOARD_MIC_HINT);
+    if (el.isContentEditable) {
+      if (!insertCtx.node || !el.contains(insertCtx.node)) {
+        const r = caretRange(el); r.deleteContents();
+        insertCtx.node = document.createTextNode('');
+        r.insertNode(insertCtx.node);
       }
+      const prev = insertCtx.node.previousSibling;
+      const lead = prev && prev.textContent && !/\s$/.test(prev.textContent) && !/^[،.!؟؛:]/.test(said) ? ' ' : '';
+      insertCtx.node.nodeValue = lead + said + ' ';
+      const sel = getSelection(), r = document.createRange();
+      r.setStartAfter(insertCtx.node); r.collapse(true);
+      sel.removeAllRanges(); sel.addRange(r);
+      savedRange = r.cloneRange(); savedRangeFor = el.id;
+    } else {
+      const out = window.EGOCore.Dictation.insert(insertCtx.base, said, insertCtx.start, insertCtx.end);
+      el.value = out.text; try { el.setSelectionRange(out.cursor, out.cursor); } catch (err) {}
     }
+    el.dispatchEvent(new Event('input', { bubbles: true }));
   }
+  function paintRecBtns(state) {
+    document.querySelectorAll('[data-act="dictate"]').forEach(b => {
+      const active = (state.phase === 'listening' || state.phase === 'starting') && b.dataset.for === state.target;
+      const queued = state.phase === 'stopping' && b.dataset.for === state.pending;
+      b.classList.toggle('rec', !!(active || queued));
+    });
+    const fmtMic = document.querySelector('#fmtBar [data-fmt="mic"]');
+    if (fmtMic) fmtMic.classList.toggle('rec', state.target === 'noteBody' && state.phase !== 'idle' && state.phase !== 'stopping');
+  }
+  const dictation = window.EGOCore.Dictation.Manager.create({
+    createRecognition: () => new (window.SpeechRecognition || window.webkitSpeechRecognition)(),
+    onText: applyDictation,
+    onState: state => {
+      paintRecBtns(state);
+      if (ui.assistant) ui.assistant.listening = state.target === '__assistant' && (state.phase === 'listening' || state.phase === 'starting');
+      if (state.event) dictDiag(state.event, state.target || '');
+      if (state.error && !state.transient) {
+        dictDiag('error', state.error);
+        if (state.target === '__assistant' && ui.assistant) {
+          ui.assistant.error = state.error === 'not-allowed' || state.error === 'service-not-allowed'
+            ? 'تم رفض إذن الميكروفون أو التعرف على الكلام. فعّله من إعدادات Safari ثم حاول مجدداً.'
+            : 'تعذر بدء الإملاء الصوتي. جرّب ميكروفون لوحة المفاتيح.';
+          if (ui.sheet === 'assistant') render();
+        } else {
+          toast(state.error === 'not-allowed' || state.error === 'service-not-allowed'
+            ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
+            : KEYBOARD_MIC_HINT);
+          const el = state.target && document.getElementById(state.target);
+          if (el) focusField(el);
+        }
+      }
+      if (state.phase === 'idle') { insertCtx = null; paintRecBtns(state); }
+    }
+  });
+  function dictate(forId, btn) {
+    const el = document.getElementById(forId);
+    if (el) focusField(el);
+    if (!speechSupported()) { dictDiag('keyboard-fallback', forId); toast(KEYBOARD_MIC_HINT); return; }
+    const action = dictation.tap(forId);
+    if (action === 'start') { insertCtx = null; toast('جارٍ الاستماع… تكلّم، واضغط الميكروفون مرة أخرى للإيقاف.'); }
+    else if (action === 'queued' || action === 'switch') toast('لحظة… إعادة تشغيل الميكروفون.');
+    paintRecBtns(dictation.state());
+  }
+  function stopDictation() { dictation.stopAll(); }
   function startListening() {
     const a = ui.assistant; a.error = null;
     if (!speechSupported()) { const c = document.getElementById('cmd'); c && focusField(c); toast(KEYBOARD_MIC_HINT); return; }
-    if (dictGate.phase !== 'idle' || recog) { pendingAssistant = true; window.EGOCore.Dictation.Gate.halt(dictGate); requestStop(); return; }
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    try {
-      recog = new SR(); const aSession = { recog }; recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = false;
-      recog.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; a.command = txt; a.result = null; const c = document.getElementById('cmd'); if (c) c.value = txt; const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !txt.trim(); };
-      recog.onerror = e => { a.error = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'تم رفض إذن الميكروفون أو التعرف على الكلام. فعّله من إعدادات Safari ثم حاول مجدداً.' : (e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى أو اكتب المهمة.' : 'تعذر التعرف على الكلام: ' + e.error); };
-      recog.onend = () => { a.listening = false; finishSession(aSession); if (ui.sheet === 'assistant') render(); };
-      recog.start(); a.listening = true;
-    } catch (err) { a.error = 'تعذر بدء الإملاء الصوتي.'; a.listening = false; }
+    dictation.tap('__assistant');
     render();
   }
-  function stopListening() { if (recog && !dict) { try { recog.stop(); } catch (e) {} recog = null; } if (ui.assistant) ui.assistant.listening = false; }
+  function stopListening() {
+    if (dictation.state().target === '__assistant') dictation.stopAll();
+    if (ui.assistant) ui.assistant.listening = false;
+  }
   function analyze() {
     const a = ui.assistant; stopListening();
     const def = +db.settings.defaultReminder;
@@ -1038,7 +1006,7 @@
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
-    navigator.serviceWorker.register('sw.js').then(reg => {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       const offer = worker => {
         if (!worker || !navigator.serviceWorker.controller) return;
         const el = document.createElement('div'); el.className = 'undo update-bar';
@@ -1047,6 +1015,7 @@
         document.body.appendChild(el);
       };
       if (reg.waiting) offer(reg.waiting);
+      reg.update().catch(() => {});
       reg.addEventListener('updatefound', () => {
         const w = reg.installing;
         w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });

@@ -574,33 +574,139 @@
     sessionText(finalText, interim) {
       return [finalText, interim].map(s => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
     },
-    // Session gate: a new recognition must never start while the previous
-    // one is still ending. On iOS, start() during that window fails or
-    // silently produces a dead session (mic works once, then never again
-    // after stop -> start). Taps while stopping queue the next target;
-    // ended() releases it. Pure state machine, unit-tested.
-    Gate: {
-      create() { return { phase: 'idle', target: null, pending: null }; },
-      tap(g, target) {
-        if (g.phase === 'idle') { g.phase = 'listening'; g.target = target; g.pending = null; return 'start'; }
-        if (g.phase === 'listening') {
-          g.phase = 'stopping';
-          g.pending = g.target === target ? null : target;
-          return 'stop';
+    // Dictation manager: single source of truth for recognition sessions.
+    // iOS WebKit realities this is built around:
+    //  - continuous=true is unreliable; use short non-continuous segments and
+    //    auto-restart with a FRESH instance while the user wants to listen.
+    //  - stop() can take long to release the mic and onend may never fire;
+    //    abort() + a hard settle timeout guarantees every state exits.
+    //  - start() during teardown, or outside a user gesture after a long
+    //    queue, can yield a dead session; queued starts therefore settle
+    //    fast (<=1.2s) and every start is watchdogged for onstart/onresult.
+    //  - Late events from a dead session must never touch the new one:
+    //    every callback is checked against the live session id.
+    // Pure/injected (recognition factory + timers) so it is unit-tested
+    // with fakes simulating stop->immediate-start, errors and field switches.
+    Manager: {
+      create(opts) {
+        const o = Object.assign({ lang: 'ar-EG', settleMs: 1200, startWatchdogMs: 5000,
+          restartDelayMs: 350, maxSegments: 60,
+          setTimeout: (f, ms) => setTimeout(f, ms), clearTimeout: id => clearTimeout(id),
+          onText: () => {}, onState: () => {} }, opts || {});
+        let phase = 'idle'; // idle | starting | listening | stopping
+        let target = null, pending = null, want = false;
+        let seq = 0, session = null, settleTimer = null, watchTimer = null, restartTimer = null;
+        let committed = '', segmentFinal = '', segments = 0, failures = 0;
+        const emit = extra => o.onState(Object.assign({ phase, target, pending }, extra || {}));
+        const said = interim => Dictation.sessionText(committed, Dictation.sessionText(segmentFinal, interim || ''));
+        function clearTimers() {
+          [settleTimer, watchTimer, restartTimer].forEach(t => { if (t != null) o.clearTimeout(t); });
+          settleTimer = watchTimer = restartTimer = null;
         }
-        g.pending = g.pending === target ? null : target; // toggle queued start
-        return 'queued';
-      },
-      // External stop (tab switch, error): end current, drop any queue.
-      halt(g) {
-        if (g.phase === 'idle') return 'idle';
-        g.phase = 'stopping'; g.pending = null; return 'stop';
-      },
-      ended(g) {
-        const next = g.pending;
-        g.pending = null;
-        if (next) { g.phase = 'listening'; g.target = next; return next; }
-        g.phase = 'idle'; g.target = null; return null;
+        function toIdle(error) {
+          clearTimers(); session = null; phase = 'idle'; target = null; pending = null; want = false;
+          emit(error ? { error } : {});
+        }
+        function settle() { // previous recognition is finished (or timed out)
+          if (phase !== 'stopping') return;
+          clearTimers(); session = null;
+          if (pending) { const next = pending; pending = null; begin(next); }
+          else toIdle();
+        }
+        function begin(nextTarget) {
+          target = nextTarget; want = true; committed = ''; segmentFinal = ''; segments = 0; failures = 0;
+          startSegment();
+        }
+        function startSegment() {
+          if (!want) return;
+          phase = 'starting'; segmentFinal = '';
+          const id = ++seq;
+          let recog;
+          try { recog = o.createRecognition(); } catch (e) { return startFailed(id, e); }
+          session = { id, recog };
+          recog.lang = o.lang; recog.interimResults = true; recog.continuous = false; recog.maxAlternatives = 1;
+          const live = () => session && session.id === id;
+          recog.onstart = () => { if (!live()) return; phase = 'listening'; failures = 0; emit({ event: 'start' }); };
+          recog.onresult = e => {
+            if (!live()) return;
+            phase = 'listening'; failures = 0;
+            let interim = '';
+            for (let i = e.resultIndex || 0; i < e.results.length; i++) {
+              const r = e.results[i], text = (r[0] && r[0].transcript || '').trim();
+              if (!text) continue;
+              if (r.isFinal) segmentFinal = Dictation.sessionText(segmentFinal, text);
+              else interim = Dictation.sessionText(interim, text);
+            }
+            const full = said(interim);
+            if (full) o.onText(target, full);
+            emit({ event: 'result' });
+          };
+          recog.onerror = e => {
+            if (!live()) return;
+            const err = (e && e.error) || 'unknown';
+            if (err === 'aborted') return; // our own abort; onend/settle follows
+            if (err === 'not-allowed' || err === 'service-not-allowed') { want = false; pending = null; phase = 'stopping'; emit({ error: err }); armSettle(); return; }
+            // no-speech / network / audio-capture: segment ends; onend decides.
+            session.error = err; emit({ error: err, transient: true });
+          };
+          recog.onend = () => {
+            if (!live()) return;
+            if (segmentFinal) { committed = Dictation.sessionText(committed, segmentFinal); segmentFinal = ''; }
+            session = null;
+            if (phase === 'stopping' || !want) { settle(); return; }
+            segments++;
+            if (segments >= o.maxSegments) { want = false; phase = 'stopping'; armSettle(); emit({ event: 'max-segments' }); return; }
+            // iOS ends segments on its own: restart fresh while user listens.
+            phase = 'starting'; emit({ event: 'restart' });
+            restartTimer = o.setTimeout(() => { restartTimer = null; if (want && phase === 'starting') startSegment(); }, o.restartDelayMs);
+          };
+          clearTimeout(watchTimer);
+          watchTimer = o.setTimeout(() => { // start() accepted but nothing ever happened: dead session
+            if (!live() || phase !== 'starting') return;
+            try { recog.abort(); } catch (e) {}
+            startFailed(id, new Error('start-timeout'));
+          }, o.startWatchdogMs);
+          try { recog.start(); } catch (e) { startFailed(id, e); return; }
+          emit({ event: 'starting' });
+        }
+        function startFailed(id, err) {
+          if (session && session.id !== id) return;
+          session = null; failures++;
+          if (want && failures <= 2) { // mic may not be released yet: bounded retries, never a loop
+            phase = 'starting'; emit({ event: 'retry', error: String(err && err.message || err) });
+            restartTimer = o.setTimeout(() => { restartTimer = null; if (want) startSegment(); }, 450 * failures);
+            return;
+          }
+          const next = pending; pending = null;
+          if (next && next !== target) { begin(next); return; }
+          toIdle('start-failed');
+        }
+        function armSettle() {
+          clearTimeout(settleTimer);
+          settleTimer = o.setTimeout(() => { settleTimer = null; settle(); }, o.settleMs);
+        }
+        function requestStop(nextPending) {
+          want = false; pending = nextPending || null;
+          if (restartTimer != null) { o.clearTimeout(restartTimer); restartTimer = null; }
+          if (!session) { phase = 'stopping'; settle(); return; }
+          phase = 'stopping'; emit({ event: 'stopping' });
+          const recog = session.recog;
+          try { recog.abort(); } catch (e) { try { recog.stop(); } catch (e2) {} }
+          armSettle(); // onend releases sooner; this guarantees exit
+        }
+        return {
+          tap(nextTarget) {
+            if (phase === 'idle') { begin(nextTarget); return 'start'; }
+            if (phase === 'stopping') {
+              pending = pending === nextTarget ? null : nextTarget;
+              emit({ event: 'queued' }); return pending ? 'queued' : 'cancelled';
+            }
+            if (target === nextTarget) { requestStop(null); return 'stop'; }
+            requestStop(nextTarget); return 'switch';
+          },
+          stopAll() { if (phase !== 'idle') requestStop(null); },
+          state() { return { phase, target, pending, want, segments }; }
+        };
       }
     }
   };
