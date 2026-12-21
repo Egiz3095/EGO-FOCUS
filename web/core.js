@@ -555,6 +555,22 @@
     }
   };
   const Dictation = {
+    // iOS/iPadOS detection, including iPadOS desktop-class Safari (Mac UA
+    // with multi-touch). Direct Web Speech dictation on iOS is a one-shot:
+    // it writes the first time and is dead after stop (verified on device
+    // across four fixes), so iOS always routes to the keyboard microphone.
+    isIOS(env) {
+      const e = env || {}, ua = String(e.userAgent || ''), platform = String(e.platform || '');
+      return /iPhone|iPad|iPod/i.test(ua) || /iPhone|iPad|iPod/i.test(platform) ||
+        (/Macintosh|MacIntel/i.test(ua + ' ' + platform) && (e.maxTouchPoints || 0) > 1);
+    },
+    // Route a mic tap: 'keyboard' (focus field + keyboard-mic hint) or
+    // 'direct' (SpeechRecognition). iOS always keyboard, even when
+    // SpeechRecognition exists; non-iOS direct only when supported.
+    route(env, speechSupported, targetId) {
+      const ios = Dictation.isIOS(env);
+      return { mode: ios || !speechSupported ? 'keyboard' : 'direct', ios, targetId: targetId || null };
+    },
     // Insert a transcript at [start,end) without wiping existing text;
     // adds a separating space only where needed. Returns {text, cursor}.
     insert(existing, transcript, start, end) {

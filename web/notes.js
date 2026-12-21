@@ -638,6 +638,11 @@
     if (el.id === 'notesSearch') { ui.notes.q = el.value; const l = document.getElementById('notesList'); if (l) l.innerHTML = listHtml(); return; }
     if (el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody')) scheduleSave();
   });
+  // Keyboard dictation (iOS) may end with compositionend; autosave then too.
+  document.addEventListener('compositionend', e => {
+    const el = e.target;
+    if (el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody')) scheduleSave();
+  });
   document.addEventListener('change', e => {
     const el = e.target; if (!el.dataset.nset) return;
     const n = getNote(ui.page?.id); if (!n) return;
