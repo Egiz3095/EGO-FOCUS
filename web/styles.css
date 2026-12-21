@@ -556,3 +556,52 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   border-radius: 999px; padding: 3px 10px; font-variant-numeric: tabular-nums; }
 .now-marker::after { content: ""; flex: 1; height: 2px; border-radius: 2px; background: var(--primary); opacity: .55; }
 .tl-untimed { color: var(--text2); font-size: 12.5px; font-weight: 600; margin: 6px 0 8px; padding-inline-start: 64px; }
+
+/* New-task sheet redesign (2.3): compact, hugs keyboard, Arabic date,
+   labelled priority, full-contrast primary action. */
+.sheet.mini { max-height: min(86dvh, 640px); overflow-y: auto; overscroll-behavior: contain; }
+.qa { padding: 2px 18px calc(env(safe-area-inset-bottom) + 16px); }
+.qa-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+.qa-head h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.qa-head .text-btn { color: var(--primary); font-size: 15.5px; font-weight: 600; padding: 6px 2px; }
+.qa-title { display: flex; align-items: center; gap: 6px; height: 54px; padding-inline: 14px 6px;
+  background: var(--card-2); border: var(--border); border-radius: 16px; transition: box-shadow .15s, border-color .15s; }
+.qa-title:focus-within { border-color: color-mix(in srgb, var(--primary) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--primary-soft); }
+.qa-input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent;
+  font-family: var(--f-head); font-size: 17px; font-weight: 500; padding: 0; text-align: start; }
+.qa-input:focus-visible { outline: 0; }
+.qa-title .mic-mini { width: 40px; height: 40px; border-radius: 12px; }
+.qa-days { margin-top: 14px; }
+.qa-days .chip { padding: 8px 16px; font-size: 14px; font-weight: 600; }
+.qa-date { position: relative; display: flex; align-items: center; gap: 9px; margin-top: 10px;
+  padding: 13px 14px; background: var(--card-2); border: var(--border); border-radius: 14px;
+  color: var(--ink); font-size: 15px; font-weight: 600; cursor: pointer; }
+.qa-date > svg:first-child { color: var(--primary); font-size: 18px; }
+.qa-date > svg:last-of-type { margin-inline-start: auto; color: var(--text3); font-size: 15px; transform: scaleX(-1); }
+.qa-date input[type="datetime-local"] { position: absolute; inset: 0; width: 100%; height: 100%;
+  opacity: 0; border: 0; padding: 0; margin: 0; cursor: pointer; }
+.qa-date.editor-date { margin-top: 0; border: 0; background: transparent; border-radius: 0; }
+.qa-label { margin: 16px 2px 8px; font-size: 13px; font-weight: 600; color: var(--text2); }
+.qa-prio { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; padding: 4px;
+  background: var(--card-2); border: var(--border); border-radius: 14px; }
+.qa-prio button { display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 9px 2px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--text2); }
+.qa-prio button i { width: 9px; height: 9px; border-radius: 50%; background: var(--pc); flex: none; }
+.qa-prio button.on { background: var(--card); color: var(--ink); box-shadow: var(--shadow); }
+.qa-remind { display: flex; align-items: center; gap: 9px; width: 100%; margin-top: 12px;
+  padding: 13px 14px; background: var(--card-2); border: var(--border); border-radius: 14px;
+  font-size: 15px; font-weight: 600; color: var(--text2); text-align: start; }
+.qa-remind > svg { font-size: 18px; }
+.qa-remind.on { color: var(--ink); }
+.qa-remind.on > svg { color: var(--primary); }
+.qa-switch { margin-inline-start: auto; width: 46px; height: 28px; border-radius: 999px; flex: none;
+  background: color-mix(in srgb, var(--ink) 16%, transparent); position: relative; transition: background .2s; }
+.qa-switch::after { content: ""; position: absolute; top: 3px; inset-inline-start: 3px; width: 22px; height: 22px;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0,0,0,.25); transition: transform .2s var(--ease); }
+.qa-remind.on .qa-switch { background: var(--primary); }
+.qa-remind.on .qa-switch::after { transform: translateX(-18px); }
+.qa-actions { margin-top: 16px; }
+.qa-actions .btn-main { padding: 14px; font-size: 16px; font-weight: 700; border-radius: 15px; }
+.qa-actions .btn-main:disabled { opacity: 1; background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--text3); }
+.qa-actions .btn-ghost { padding: 14px; font-size: 15px; font-weight: 600; }

@@ -1,7 +1,7 @@
 /* EGO FOCUS — web app (PWA). All data stays in this browser's local storage on the device. */
 (function () {
   'use strict';
-  const { D, Recurrence, parse, reminderLabel, ALLOWED_OFFSETS } = window.EGOCore;
+  const { D, Recurrence, parse, reminderLabel, ALLOWED_OFFSETS, Format } = window.EGOCore;
 
   // ---------- Constants ----------
   const PRIORITIES = [['low', 'منخفضة'], ['normal', 'عادية'], ['high', 'مرتفعة'], ['urgent', 'عاجلة']];
@@ -574,7 +574,7 @@
         <div class="item"><input type="text" id="editTitle" data-f="title" placeholder="عنوان المهمة" value="${esc(d.title)}" style="font-weight:650">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
         <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div></div>
       <div class="group-title">الموعد</div><div class="group">
-        <div class="item"><span>التاريخ والوقت</span><input type="datetime-local" data-f="due" value="${toLocalInput(d.due)}"></div>
+        <label class="item qa-date editor-date">${icon('calendar')}<span>${Format.arabicDateTime(d.due)}</span>${icon('next')}<input type="datetime-local" data-f="due" value="${toLocalInput(d.due)}" aria-label="التاريخ والوقت"></label>
         <div class="item chips"><button class="chip" data-act="quickDate" data-d="0">اليوم</button><button class="chip" data-act="quickDate" data-d="1">غداً</button><button class="chip" data-act="quickDate" data-d="7">بعد أسبوع</button></div></div>
       <div class="group-title">التصنيف والأولوية</div><div class="group">
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div>
@@ -597,13 +597,15 @@
     const q = ui.quick, d = q.due, n = now();
     const tomorrow = D.addDays(D.startOfDay(n), 1), nextWeek = D.addDays(D.startOfDay(n), 7);
     const which = D.sameDay(d, n) ? 0 : D.sameDay(d, tomorrow) ? 1 : D.sameDay(d, nextWeek) ? 7 : -1;
-    return `<div class="qa"><div class="row"><h3 class="head" style="margin:6px 0 0;font-size:17px">مهمة جديدة</h3><span class="spacer"></span><button class="text-btn" data-act="close">إلغاء</button></div>
-      <div class="row" style="align-items:center"><input class="qa-input" id="qaTitle" placeholder="ماذا تريد أن تنجز؟" value="${esc(q.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('qaTitle', 'إملاء صوتي للمهمة')}</div>
+    return `<div class="qa">
+      <div class="qa-head"><h3>مهمة جديدة</h3><button class="text-btn" data-act="close">إلغاء</button></div>
+      <div class="qa-title"><input class="qa-input" id="qaTitle" placeholder="ماذا تريد أن تنجز؟" value="${esc(q.title)}" autocomplete="off" enterkeyhint="done">${micBtn('qaTitle', 'إملاء صوتي للمهمة')}</div>
       <div id="qaHint">${q.hint || ''}</div>
-      <div class="qa-row">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="qaDay" data-d="${o[0]}">${o[1]}</button>`).join('')}
-        <input type="datetime-local" class="qa-date" data-q="due" value="${toLocalInput(d)}" aria-label="التاريخ والوقت"></div>
-      <div class="qa-row"><span class="subtle small">الأولوية</span>${PRIORITIES.map(p => `<button class="pdot p-${p[0]} ${q.priority === p[0] ? 'on' : ''}" data-act="qaPrio" data-v="${p[0]}" aria-label="${p[1]}"><i></i></button>`).join('')}
-        <span class="spacer"></span><button class="chip ${q.remind ? 'on' : ''}" data-act="qaRemind">${icon('bell')} ${q.remind ? 'تذكير' : 'بدون تذكير'}</button></div>
+      <div class="qa-row qa-days">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="qaDay" data-d="${o[0]}">${o[1]}</button>`).join('')}</div>
+      <label class="qa-date">${icon('calendar')}<span>${Format.arabicDateTime(d)}</span>${icon('next')}<input type="datetime-local" data-q="due" value="${toLocalInput(d)}" aria-label="التاريخ والوقت"></label>
+      <div class="qa-label">الأولوية</div>
+      <div class="qa-prio" role="group" aria-label="الأولوية">${PRIORITIES.map(p => `<button class="p-${p[0]} ${q.priority === p[0] ? 'on' : ''}" data-act="qaPrio" data-v="${p[0]}" aria-pressed="${q.priority === p[0]}"><i></i>${p[1]}</button>`).join('')}</div>
+      <button class="qa-remind ${q.remind ? 'on' : ''}" data-act="qaRemind" aria-pressed="${q.remind}">${icon('bell')}<span>${q.remind ? 'التذكير مفعّل' : 'بدون تذكير'}</span><span class="qa-switch" aria-hidden="true"></span></button>
       <div class="qa-actions"><button class="btn-ghost" data-act="qaMore">تفاصيل أكثر</button><button class="btn-main" data-act="qaSave" id="qaSave" ${q.title.trim() ? '' : 'disabled'}>${icon('plus')} إضافة</button></div></div>`;
   }
 
@@ -675,7 +677,7 @@
       html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
       $app().innerHTML = html;
       const sb = document.querySelector('.sheet-body'); if (sb) sb.scrollTop = prevScroll;
-      if (ui.sheet === 'quick' && ui.quick.focus) { ui.quick.focus = false; const el = document.getElementById('qaTitle'); el && el.focus(); }
+      if (ui.sheet === 'quick') { placeSheet(); setTimeout(placeSheet, 350); if (ui.quick.focus) { ui.quick.focus = false; const el = document.getElementById('qaTitle'); el && el.focus({ preventScroll: true }); } }
       document.body.style.overflow = 'hidden';
     } else {
       $app().innerHTML = html; document.body.style.overflow = ui.page ? 'hidden' : '';
@@ -750,7 +752,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.2';
+  const WEB_VERSION = '2.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -783,8 +785,17 @@
     document.body.appendChild(el); placeKbHint();
     setTimeout(placeKbHint, 350); // after the keyboard finishes opening
   }
-  window.visualViewport?.addEventListener('resize', placeKbHint);
-  window.visualViewport?.addEventListener('scroll', placeKbHint);
+  // Keep the quick-add sheet hugging the keyboard: iOS shrinks the visual
+  // viewport but fixed bottom:0 stays under the keyboard, leaving a dead gap.
+  function placeSheet() {
+    const sheet = document.querySelector('.sheet.mini'); if (!sheet) return;
+    const vv = window.visualViewport;
+    const kb = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
+    sheet.style.bottom = kb + 'px';
+    sheet.style.maxHeight = vv ? Math.max(280, vv.height - 12) + 'px' : '';
+  }
+  window.visualViewport?.addEventListener('resize', () => { placeKbHint(); placeSheet(); });
+  window.visualViewport?.addEventListener('scroll', () => { placeKbHint(); placeSheet(); });
   ['input', 'compositionstart'].forEach(type => document.addEventListener(type, e => {
     if (!kbHintFor) return;
     const t = e.target;
