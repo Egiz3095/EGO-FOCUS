@@ -233,7 +233,7 @@
       <div class="page-body">
         <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="noteTitle" placeholder="${esc(n.title ? '' : (firstLine(body) || 'العنوان'))}" value="${esc(n.title)}" autocomplete="off" enterkeyhint="next" style="flex:1">${A.micBtn('noteTitle', 'إملاء عنوان الملاحظة')}</div>
         <div class="np-meta">${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}<span class="spacer"></span><button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في متن الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات الملاحظة">${ni('more')}</button></div>
-        <div class="rich" id="noteBody" contenteditable="true" data-placeholder="اكتب ملاحظتك…" spellcheck="true">${body}</div>
+        <div class="rich" id="noteBody" contenteditable="true" data-placeholder="اكتب ملاحظتك…" data-empty="${plainText(body).trim() ? '0' : '1'}" spellcheck="true">${body}</div>
         ${linkedTasksHtml(n)}
         <div class="np-foot" id="noteFoot">${footText(n, body)}</div>
       </div>
@@ -241,7 +241,7 @@
         <button data-fmt="h" aria-label="عنوان فرعي">${ni('heading')}</button><button data-fmt="b" aria-label="عريض">${ni('bold')}</button>
         <button data-fmt="mark" aria-label="تمييز">${ni('mark')}</button><button data-fmt="ul" aria-label="قائمة">${ni('ul')}</button>
         <button data-fmt="chk" aria-label="قائمة مهام">${ni('chk')}</button><button data-fmt="hr" aria-label="فاصل">${ni('hr')}</button>
-        <button data-fmt="mic" aria-label="إملاء صوتي">${A.icon('mic')}</button><button data-fmt="task" class="accent" aria-label="تحويل لمهمة">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
+        <button data-fmt="task" class="accent" aria-label="تحويل لمهمة">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
       </div></div>`;
   };
   const footText = (n, html) => `آخر تعديل: ${F.full(new Date(n.updatedAt))} · ${wordCount(html)} كلمة`;
@@ -259,6 +259,7 @@
     A.render();
   }
   function closeNote() {
+    if (composing) { pendingClose = true; document.activeElement?.blur(); return; }
     A.stopDictation(); flushSave();
     const n = ui.page && getNote(ui.page.id);
     if (n && !n.locked && !(n.title || '').trim() && !plainText(n.html)) { // discard empty notes
@@ -279,11 +280,21 @@
   }
 
   // ---------- Autosave + versions ----------
-  let saveTimer = null;
-  function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 450); }
-  function flushSave() { if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveNow(); } }
+  let saveTimer = null, composing = false, flushAfterCompose = false, pendingClose = false;
+  // iOS keyboard dictation composes text inside the contenteditable.
+  // Never read/replace/save the DOM mid-composition: autosave waits for
+  // compositionend, so dictated text cannot be lost or re-rendered away.
+  function scheduleSave() {
+    if (composing) { flushAfterCompose = true; return; }
+    clearTimeout(saveTimer); saveTimer = setTimeout(saveNow, 450);
+  }
+  function flushSave() {
+    if (composing) { flushAfterCompose = true; return; }
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; saveNow(); }
+  }
   async function saveNow() {
     saveTimer = null;
+    if (composing) { flushAfterCompose = true; return; }
     const p = ui.page; if (!p || p.type !== 'note') return;
     const n = getNote(p.id), bodyEl = document.getElementById('noteBody'), titleEl = document.getElementById('noteTitle');
     if (!n || !bodyEl || !titleEl) return;
@@ -330,7 +341,6 @@
     const body = document.getElementById('noteBody'); if (!body) return;
     if (kind === 'done') { body.blur(); document.getElementById('noteTitle')?.blur(); return; }
     if (kind === 'task') { convertToTask(); return; }
-    if (kind === 'mic') { A.dictate('noteBody', document.querySelector('#fmtBar [data-fmt="mic"]')); return; }
     if (document.activeElement !== body) body.focus();
     if (kind === 'b') document.execCommand('bold');
     else if (kind === 'h') { const b = currentBlock(); document.execCommand('formatBlock', false, b && b.tagName === 'H2' ? 'p' : 'h2'); }
@@ -348,15 +358,36 @@
     flushSave(); document.getElementById('noteBody')?.blur();
     A.openTaskPage(null, { title: text, noteId: ui.page.id, focus: false });
   }
-  // Keep the toolbar just above the iOS keyboard.
-  function placeToolbar() {
-    const bar = document.getElementById('fmtBar'); if (!bar || bar.hidden) return;
-    const vv = window.visualViewport;
-    const bottom = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
-    bar.style.bottom = bottom + 'px';
+  // The toolbar is a flex child at the bottom of the full page (which
+  // app.js shrinks to the visual viewport), so it always sits directly
+  // above the keyboard and can never float over the text being dictated.
+  // (Previously it was position:fixed with bottom = keyboard height;
+  // when that height was stale the bar hovered mid-screen and the
+  // dictated line landed hidden beneath it.)
+  function placeToolbar() { const bar = document.getElementById('fmtBar'); if (bar) bar.style.bottom = ''; }
+  // Keep the caret line visible above the toolbar while typing/dictating.
+  function scrollCaretIntoView() {
+    const body = document.getElementById('noteBody'); if (!body) return;
+    const scroller = body.closest('.page-body'); if (!scroller) return;
+    const sel = getSelection(); if (!sel.rangeCount || !body.contains(sel.anchorNode)) return;
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    const view = scroller.getBoundingClientRect();
+    if (!rect.height && !rect.top) return;
+    if (rect.bottom > view.bottom - 12) scroller.scrollTop += rect.bottom - (view.bottom - 12);
+    else if (rect.top < view.top + 8) scroller.scrollTop -= (view.top + 8) - rect.top;
   }
-  window.visualViewport?.addEventListener('resize', placeToolbar);
-  window.visualViewport?.addEventListener('scroll', placeToolbar);
+  function syncEmpty(body) {
+    if (!body) return;
+    const empty = !body.textContent.replace(/\u00a0/g, ' ').trim();
+    body.dataset.empty = empty ? '1' : '0';
+    // Browsers leave <br>/<p><br></p> behind; that residue kept the
+    // placeholder and the caret in different places. Clear it only when
+    // truly empty and not composing.
+    if (empty && !composing && /^(\s|<br\s*\/?>|<p><br\s*\/?><\/p>|<div><br\s*\/?><\/div>)+$/i.test(body.innerHTML)) {
+      body.innerHTML = '';
+      if (document.activeElement === body) getSelection().collapse(body, 0);
+    }
+  }
 
   // ---------- Sheets ----------
   EXT.miniSheets.push('noteMenu', 'pin', 'noteTemplatesSheet', 'notesMenuSheet', 'folders');
@@ -637,15 +668,33 @@
   }
 
   // ---------- Editor events ----------
+  const inNoteField = el => el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody');
+  document.addEventListener('compositionstart', e => { if (inNoteField(e.target)) composing = true; });
+  document.addEventListener('compositionupdate', e => {
+    if (!inNoteField(e.target)) return;
+    composing = true;
+    syncEmpty(document.getElementById('noteBody'));
+    requestAnimationFrame(scrollCaretIntoView);
+  });
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'notesSearch') { ui.notes.q = el.value; const l = document.getElementById('notesList'); if (l) l.innerHTML = listHtml(); return; }
-    if (el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody')) scheduleSave();
+    if (inNoteField(el)) {
+      if (e.isComposing) composing = true;
+      syncEmpty(document.getElementById('noteBody'));
+      scheduleSave();
+      requestAnimationFrame(scrollCaretIntoView);
+    }
   });
-  // Keyboard dictation (iOS) may end with compositionend; autosave then too.
+  // Keyboard dictation (iOS) ends with compositionend: only then autosave,
+  // so the dictated text is saved whole and persists on reopening.
   document.addEventListener('compositionend', e => {
-    const el = e.target;
-    if (el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody')) scheduleSave();
+    if (!inNoteField(e.target)) return;
+    composing = false;
+    syncEmpty(document.getElementById('noteBody'));
+    requestAnimationFrame(scrollCaretIntoView);
+    if (flushAfterCompose) { flushAfterCompose = false; flushSave(); } else scheduleSave();
+    if (pendingClose) { pendingClose = false; closeNote(); }
   });
   document.addEventListener('change', e => {
     const el = e.target; if (!el.dataset.nset) return;
@@ -677,7 +726,7 @@
     e.preventDefault(); applyFmt(b.dataset.fmt);
   });
   document.addEventListener('focusin', e => {
-    if (e.target.id === 'noteBody') { const bar = document.getElementById('fmtBar'); if (bar) { bar.hidden = false; placeToolbar(); } }
+    if (e.target.id === 'noteBody') { const bar = document.getElementById('fmtBar'); if (bar) { bar.hidden = false; placeToolbar(); } syncEmpty(e.target); setTimeout(scrollCaretIntoView, 350); }
   });
   document.addEventListener('focusout', e => {
     if (e.target.id === 'noteBody') setTimeout(() => { const bar = document.getElementById('fmtBar'); if (bar && document.activeElement?.id !== 'noteBody') bar.hidden = true; }, 120);
