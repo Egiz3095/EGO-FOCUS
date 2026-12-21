@@ -12,22 +12,34 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="EGO FOCUS">
 <meta name="format-detection" content="telephone=no">
+<script>
+/* Apply saved appearance + colour theme before first paint (no flash). */
+try {
+  var _s = (JSON.parse(localStorage.getItem('egofocus.data.v1') || '{}').settings) || {};
+  var _dark = _s.appearance === 'dark' || ((_s.appearance || 'system') === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
+  var _meta = { calm: ['#F7F8F7', '#141716'], blue: ['#EEF2F8', '#0D1522'], sand: ['#F6F0E6', '#171310'], violet: ['#F3F0FA', '#14101F'], black: ['#F7F2E7', '#101010'] };
+  var _pal = _meta[_s.colorTheme] ? _s.colorTheme : 'calm';
+  document.documentElement.dataset.theme = _dark ? 'dark' : 'light';
+  document.documentElement.dataset.palette = _pal;
+  document.querySelectorAll('meta[name=theme-color]').forEach(function (m) { m.setAttribute('content', _meta[_pal][_dark ? 1 : 0]); });
+} catch (e) {}
+</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icons/icon-180.png">
 <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="preload" href="fonts/readex-pro-arabic-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=33">
-<link rel="stylesheet" href="styles.css?v=33">
+<link rel="stylesheet" href="fonts.css?v=34">
+<link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
-<div id="splash" aria-hidden="true"><div><svg class="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#1F2A27"/><path d="M392 196a150 150 0 1 1-74-64" fill="none" stroke="#45C9A7" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="266" r="42" fill="#F4F7F5"/><circle cx="352" cy="140" r="20" fill="#F4F7F5"/></svg><div class="name">EGO FOCUS</div><div class="sub">ركّز على ما يهمك</div></div></div>
+<div id="splash" aria-hidden="true"><div><svg class="mark" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" style="fill:var(--hero)"/><path d="M392 196a150 150 0 1 1-74-64" fill="none" style="stroke:var(--hero-accent,#8FE3C8)" stroke-width="46" stroke-linecap="round"/><circle cx="256" cy="266" r="42" style="fill:var(--hero-ink)"/><circle cx="352" cy="140" r="20" style="fill:var(--hero-ink)"/></svg><div class="name">EGO FOCUS</div><div class="sub">ركّز على ما يهمك</div></div></div>
 <div id="app"></div>
 <noscript>يحتاج EGO FOCUS إلى تفعيل JavaScript.</noscript>
-<script src="push-config.js?v=33"></script>
-<script src="core.js?v=33"></script>
-<script src="notes.js?v=33"></script>
-<script src="app.js?v=33"></script>
+<script src="push-config.js?v=34"></script>
+<script src="core.js?v=34"></script>
+<script src="notes.js?v=34"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>

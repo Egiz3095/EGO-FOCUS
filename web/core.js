@@ -1240,6 +1240,23 @@
   };
   function cleanMinuteMs(d) { const x = new Date(d); x.setSeconds(0, 0); return x.getTime(); }
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+
+  // ---------- Colour themes (3.9): five palettes, light + dark ----------
+  // CSS variables live in styles.css under [data-palette]; this is the
+  // catalogue for the Settings picker, meta theme-color and sanitising.
+  const Themes = {
+    list: [
+      { id: 'calm',   name: 'هادئ احترافي', bg: '#F7F8F7', card: '#FFFFFF', primary: '#0B6B57', alert: '#C23B22', metaLight: '#F7F8F7', metaDark: '#141716' },
+      { id: 'blue',   name: 'أزرق ليلي',    bg: '#EEF2F8', card: '#FFFFFF', primary: '#1D4E89', alert: '#C23B22', metaLight: '#EEF2F8', metaDark: '#0D1522' },
+      { id: 'sand',   name: 'دافئ رملي',    bg: '#F6F0E6', card: '#FFFCF5', primary: '#8A5A2B', alert: '#C75146', metaLight: '#F6F0E6', metaDark: '#171310' },
+      { id: 'violet', name: 'بنفسجي هادئ',  bg: '#F3F0FA', card: '#FFFFFF', primary: '#5B4B9E', alert: '#C23B22', metaLight: '#F3F0FA', metaDark: '#14101F' },
+      { id: 'black',  name: 'أسود فاخر',    bg: '#101010', card: '#1C1C1C', primary: '#C9A227', alert: '#E4572E', metaLight: '#F7F2E7', metaDark: '#101010' }
+    ],
+    sanitize(id) { return Themes.list.some(t => t.id === id) ? id : 'calm'; },
+    get(id) { return Themes.list.find(t => t.id === Themes.sanitize(id)); },
+    meta(id, dark) { const t = Themes.get(id); return dark ? t.metaDark : t.metaLight; }
+  };
+
+  const api = { Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

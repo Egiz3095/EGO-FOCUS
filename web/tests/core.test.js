@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas, Themes } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -683,3 +683,14 @@ t('arabic due label: RTL order, Arabic month, no English', () => {
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL dictation manager lifecycle -', e.message); process.exit(1); });
+
+t('themesList', () => { assert.equal(Themes.list.length, 5);
+  assert.deepEqual(Themes.list.map(x => x.id), ['calm', 'blue', 'sand', 'violet', 'black']);
+  assert.equal(Themes.list[0].primary, '#0B6B57'); assert.equal(Themes.list[4].primary, '#C9A227'); });
+t('themesSanitize', () => { assert.equal(Themes.sanitize('blue'), 'blue');
+  assert.equal(Themes.sanitize('nope'), 'calm'); assert.equal(Themes.sanitize(undefined), 'calm');
+  assert.equal(Themes.sanitize(null), 'calm'); });
+t('themesMeta', () => { assert.equal(Themes.meta('blue', false), '#EEF2F8');
+  assert.equal(Themes.meta('blue', true), '#0D1522');
+  assert.equal(Themes.meta('black', true), '#101010');
+  assert.equal(Themes.meta('junk', false), '#F7F8F7'); });
