@@ -748,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.0';
+  const WEB_VERSION = '3.1';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -768,7 +768,9 @@
     const bar = document.querySelector('.kb-mic-hint'); if (!bar) return;
     const vv = window.visualViewport;
     const kb = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
-    bar.style.bottom = (kb + (kbHintFor === 'noteBody' ? 76 : 14)) + 'px';
+    const fmt = document.getElementById('fmtBar');
+    const fmtH = kbHintFor === 'noteBody' && fmt && !fmt.hidden ? fmt.offsetHeight + 10 : 14;
+    bar.style.bottom = (kb + fmtH) + 'px';
   }
   function hideKbHint() { document.querySelector('.kb-mic-hint')?.remove(); kbHintFor = null; }
   function showKbHint(forId) {
@@ -867,8 +869,6 @@
       const queued = state.phase === 'stopping' && b.dataset.for === state.pending;
       b.classList.toggle('rec', !!(active || queued));
     });
-    const fmtMic = document.querySelector('#fmtBar [data-fmt="mic"]');
-    if (fmtMic) fmtMic.classList.toggle('rec', state.target === 'noteBody' && state.phase !== 'idle' && state.phase !== 'stopping');
   }
   const dictation = window.EGOCore.Dictation.Manager.create({
     createRecognition: () => new (window.SpeechRecognition || window.webkitSpeechRecognition)(),
@@ -893,6 +893,7 @@
     const el = document.getElementById(forId);
     if (!el) return;
     focusField(el); // inside the tap gesture: keyboard opens, caret restored
+    setTimeout(() => el.scrollIntoView({ block: 'center', behavior: 'smooth' }), 350);
     if (dictationRoute(forId).mode === 'keyboard') {
       dictation.stopAll(); // never leave a direct session running on iOS
       dictDiag('keyboard-mic', forId);
