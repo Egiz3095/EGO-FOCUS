@@ -111,10 +111,13 @@ final class EGOFocusUITests: XCTestCase {
         XCTAssertEqual(app.staticTexts["calendar.monthTitle"].label, before)
         attachScreenshot("11-calendar")
 
-        app.tabBars.buttons["التقارير"].tap()
+        app.tabBars.buttons["التركيز"].tap()
+        XCTAssertTrue(app.buttons["focus.start"].waitForExistence(timeout: 5))
+        attachScreenshot("12-focus")
+        app.buttons["focus.reports"].tap()
         XCTAssertTrue(app.otherElements["reports.completion"].waitForExistence(timeout: 5)
                       || app.staticTexts["نسبة الإنجاز"].waitForExistence(timeout: 5))
-        attachScreenshot("12-reports")
+        attachScreenshot("12b-reports")
 
         app.tabBars.buttons["الإعدادات"].tap()
         XCTAssertTrue(app.navigationBars["الإعدادات"].waitForExistence(timeout: 5))

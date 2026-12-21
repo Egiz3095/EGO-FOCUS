@@ -216,7 +216,10 @@ struct SettingsView: View {
     private var pendingImportMessage: String {
         guard let pending = pendingImport else { return "" }
         let summary = pending.summary
-        var text = "سيتم استبدال البيانات الحالية بـ \(summary.tasks) مهمة و\(summary.notes) ملاحظة و\(summary.folders) مجلد."
+        var text = "سيتم استبدال البيانات الحالية بـ \(summary.tasks) مهمة و\(summary.notes) ملاحظة و\(summary.folders) مجلد و\(summary.focusSessions) جلسة تركيز."
+        if summary.skippedFocusSessions > 0 {
+            text += " ستُتخطى \(summary.skippedFocusSessions) جلسة تركيز غير صالحة."
+        }
         if summary.skippedLockedNotes > 0 {
             text += " ستُتخطى \(summary.skippedLockedNotes) ملاحظة مقفلة لأن محتواها مشفر برقم سري لا يُستورد."
         }
@@ -244,7 +247,7 @@ struct SettingsView: View {
         pendingImport = nil
         do {
             let summary = try store.importBackup(pending.data)
-            backupMessage = "تم الاستيراد: \(summary.tasks) مهمة و\(summary.notes) ملاحظة."
+            backupMessage = "تم الاستيراد: \(summary.tasks) مهمة و\(summary.notes) ملاحظة و\(summary.focusSessions) جلسة تركيز."
         } catch {
             backupMessage = "فشل الاستيراد ولم تتغير بياناتك: \(error.localizedDescription)"
         }

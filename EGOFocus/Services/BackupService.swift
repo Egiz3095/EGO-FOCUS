@@ -4,7 +4,9 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// JSON backup compatible with the web PWA envelope:
-/// `{ app, version, exportedAt, data: { tasks, events, settings, notes, noteTrash, noteFolders } }`.
+/// `{ app, version, exportedAt, data: { tasks, events, settings, notes, noteTrash, noteFolders, focusSessions } }`.
+/// `focusSessions` is additive: older/web backups without it import as-is,
+/// and malformed session entries are skipped without failing the import.
 /// Secrets and device-bound values (push subscription state, deviceId, notes PIN)
 /// are never exported and are ignored on import.
 enum BackupService {
@@ -15,6 +17,8 @@ enum BackupService {
         var trashedNotes: Int
         var folders: Int
         var skippedLockedNotes: Int
+        var focusSessions: Int = 0
+        var skippedFocusSessions: Int = 0
     }
 
     enum BackupError: LocalizedError {
@@ -48,6 +52,9 @@ enum BackupService {
         var notes: [NoteDTO]?
         var noteTrash: [NoteDTO]?
         var noteFolders: [FolderDTO]?
+        /// Optional + lossy: absent in web/old backups, and a malformed
+        /// entry decodes to nil instead of failing the whole import.
+        var focusSessions: [LossyFocusSessionDTO]?
     }
 
     struct TaskDTO: Codable {
@@ -114,6 +121,51 @@ enum BackupService {
         var deletedAt: String?
     }
 
+    struct FocusSessionDTO: Codable {
+        var id: String
+        var taskId: String?
+        var title: String?
+        var plannedSeconds: Int
+        var startedAt: String
+        var accumulatedSeconds: Double?
+        var runningSince: String?
+        var endedAt: String?
+        var status: String
+        var createdAt: String?
+        var updatedAt: String?
+    }
+
+    struct LossyFocusSessionDTO: Codable {
+        var value: FocusSessionDTO?
+        init(value: FocusSessionDTO?) { self.value = value }
+        init(from decoder: Decoder) throws {
+            value = try? FocusSessionDTO(from: decoder)
+        }
+        func encode(to encoder: Encoder) throws {
+            try value.encode(to: encoder)
+        }
+    }
+
+    /// Valid, de-duplicated focus sessions from a payload. Invalid entries
+    /// are dropped here so they can never fail or corrupt the import.
+    static func validFocusSessions(_ payload: DataPayload) -> [FocusSessionDTO] {
+        var seen: Set<String> = []
+        var result: [FocusSessionDTO] = []
+        for dto in (payload.focusSessions ?? []).compactMap(\.value) {
+            guard !dto.id.isEmpty, seen.insert(dto.id).inserted,
+                  dto.plannedSeconds > 0, dto.plannedSeconds <= 24 * 3600,
+                  FocusSessionStatus(rawValue: dto.status) != nil,
+                  parseDate(dto.startedAt) != nil,
+                  (dto.accumulatedSeconds ?? 0) >= 0,
+                  (dto.accumulatedSeconds ?? 0) <= Double(dto.plannedSeconds)
+            else { continue }
+            if dto.status == FocusSessionStatus.running.rawValue,
+               parseDate(dto.runningSince) == nil { continue }
+            result.append(dto)
+        }
+        return result
+    }
+
     // MARK: Dates
 
     private static let isoFormatter: ISO8601DateFormatter = {
@@ -157,6 +209,7 @@ enum BackupService {
     @MainActor
     static func exportData(tasks: [TaskRecord], events: [CompletionEvent],
                            notes: [NoteRecord], folders: [NoteFolderRecord],
+                           focusSessions: [FocusSessionRecord] = [],
                            defaults: UserDefaults = .standard, now: Date = .now) throws -> Data {
         let active = notes.filter { $0.deletedAt == nil }
         let trashed = notes.filter { $0.deletedAt != nil }
@@ -186,7 +239,8 @@ enum BackupService {
                 noteTrash: trashed.map(noteDTO),
                 noteFolders: folders.map {
                     FolderDTO(id: $0.id.uuidString, name: $0.name, color: $0.colorHex)
-                }
+                },
+                focusSessions: focusSessions.map { LossyFocusSessionDTO(value: focusDTO($0)) }
             )
         )
         let encoder = JSONEncoder()
@@ -221,6 +275,19 @@ enum BackupService {
                 updatedAt: iso(note.updatedAt), deletedAt: note.deletedAt.map(iso))
     }
 
+    private static func focusDTO(_ session: FocusSessionRecord) -> FocusSessionDTO {
+        FocusSessionDTO(id: session.id.uuidString, taskId: session.taskID?.uuidString,
+                        title: session.titleSnapshot,
+                        plannedSeconds: session.plannedSeconds,
+                        startedAt: iso(session.startedAt),
+                        accumulatedSeconds: session.accumulatedSeconds,
+                        runningSince: session.runningSince.map(iso),
+                        endedAt: session.endedAt.map(iso),
+                        status: session.statusRaw,
+                        createdAt: iso(session.createdAt),
+                        updatedAt: iso(session.updatedAt))
+    }
+
     // MARK: Import
 
     static func preview(_ data: Data) throws -> Summary {
@@ -228,11 +295,14 @@ enum BackupService {
         let notes = payload.notes ?? []
         let trash = payload.noteTrash ?? []
         let locked = (notes + trash).filter { $0.locked == true }.count
+        let validFocus = validFocusSessions(payload)
         return Summary(tasks: payload.tasks.count, events: payload.events.count,
                        notes: notes.filter { $0.locked != true }.count,
                        trashedNotes: trash.filter { $0.locked != true }.count,
                        folders: payload.noteFolders?.count ?? 0,
-                       skippedLockedNotes: locked)
+                       skippedLockedNotes: locked,
+                       focusSessions: validFocus.count,
+                       skippedFocusSessions: (payload.focusSessions?.count ?? 0) - validFocus.count)
     }
 
     /// Validates the whole payload before touching the store, then replaces all
@@ -323,15 +393,47 @@ enum BackupService {
             events.append(event)
         }
 
+        var sessions: [FocusSessionRecord] = []
+        var activeSeen = false
+        for dto in validFocusSessions(payload) {
+            let started = parseDate(dto.startedAt) ?? now
+            var status = FocusSessionStatus(rawValue: dto.status) ?? .cancelled
+            var ended = parseDate(dto.endedAt)
+            var runningSince = parseDate(dto.runningSince)
+            // At most one active session survives an import.
+            if status.isActive {
+                if activeSeen {
+                    status = .cancelled
+                    runningSince = nil
+                    ended = ended ?? parseDate(dto.updatedAt) ?? started
+                } else {
+                    activeSeen = true
+                }
+            }
+            if status == .paused { runningSince = nil }
+            if !status.isActive { runningSince = nil }
+            sessions.append(FocusSessionRecord(
+                id: UUID(uuidString: dto.id) ?? UUID(),
+                taskID: dto.taskId.flatMap { taskIDs[$0] ?? UUID(uuidString: $0) },
+                titleSnapshot: dto.title ?? "تركيز حر",
+                plannedSeconds: dto.plannedSeconds, startedAt: started,
+                accumulatedSeconds: dto.accumulatedSeconds ?? 0,
+                runningSince: runningSince, endedAt: ended, status: status,
+                createdAt: parseDate(dto.createdAt) ?? started,
+                updatedAt: parseDate(dto.updatedAt) ?? started))
+        }
+
         do {
             for task in try context.fetch(FetchDescriptor<TaskRecord>()) { context.delete(task) }
             for event in try context.fetch(FetchDescriptor<CompletionEvent>()) { context.delete(event) }
             for note in try context.fetch(FetchDescriptor<NoteRecord>()) { context.delete(note) }
             for folder in try context.fetch(FetchDescriptor<NoteFolderRecord>()) { context.delete(folder) }
+            for session in try context.fetch(FetchDescriptor<FocusSessionRecord>()) { context.delete(session) }
             folders.forEach(context.insert)
             notes.forEach(context.insert)
             tasks.forEach(context.insert)
             events.forEach(context.insert)
+            sessions.forEach(context.insert)
             try context.save()
         } catch {
             context.rollback()

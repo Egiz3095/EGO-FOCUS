@@ -1,6 +1,7 @@
 import SwiftUI
 import WidgetKit
 import AppIntents
+import ActivityKit
 
 /// Interactive completion from the widget. The extension does not write the
 /// SwiftData store: it queues the completion in the App Group and the app
@@ -161,9 +162,115 @@ struct EGOFocusTodayWidget: Widget {
     }
 }
 
+// MARK: - Focus Live Activity
+
+struct FocusLiveActivityView: View {
+    let context: ActivityViewContext<FocusActivityAttributes>
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: context.state.isPaused ? "pause.circle.fill" : "timer")
+                .font(.title2)
+                .foregroundStyle(.teal)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(context.attributes.title)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(context.state.isPaused ? "تركيز متوقف مؤقتًا" : "جلسة تركيز جارية")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                if !context.state.isPaused,
+                   let start = context.state.timerStart, let end = context.state.timerEnd {
+                    ProgressView(timerInterval: start...end, countsDown: true)
+                        .tint(.teal)
+                } else {
+                    ProgressView(value: context.state.progress)
+                        .tint(.teal)
+                }
+            }
+            Spacer(minLength: 0)
+            countdown
+                .font(.title3.weight(.bold).monospacedDigit())
+        }
+        .padding(14)
+        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.locale, Locale(identifier: "ar@numbers=latn"))
+    }
+
+    @ViewBuilder private var countdown: some View {
+        if !context.state.isPaused,
+           let start = context.state.timerStart, let end = context.state.timerEnd {
+            Text(timerInterval: start...end, countsDown: true)
+        } else {
+            Text(context.state.remainingClockText)
+        }
+    }
+}
+
+struct FocusLiveActivity: Widget {
+    var body: some WidgetConfiguration {
+        ActivityConfiguration(for: FocusActivityAttributes.self) { context in
+            FocusLiveActivityView(context: context)
+                .activityBackgroundTint(Color.black.opacity(0.85))
+                .activitySystemActionForegroundColor(.teal)
+                .widgetURL(SharedDeepLink.focus.url)
+        } dynamicIsland: { context in
+            DynamicIsland {
+                DynamicIslandExpandedRegion(.leading) {
+                    Image(systemName: context.state.isPaused ? "pause.circle.fill" : "timer")
+                        .foregroundStyle(.teal)
+                }
+                DynamicIslandExpandedRegion(.center) {
+                    Text(context.attributes.title)
+                        .font(.headline)
+                        .lineLimit(1)
+                }
+                DynamicIslandExpandedRegion(.trailing) {
+                    islandCountdown(context)
+                        .font(.headline.monospacedDigit())
+                        .foregroundStyle(.teal)
+                }
+                DynamicIslandExpandedRegion(.bottom) {
+                    if !context.state.isPaused,
+                       let start = context.state.timerStart, let end = context.state.timerEnd {
+                        ProgressView(timerInterval: start...end, countsDown: true)
+                            .tint(.teal)
+                    } else {
+                        ProgressView(value: context.state.progress)
+                            .tint(.teal)
+                    }
+                }
+            } compactLeading: {
+                Image(systemName: context.state.isPaused ? "pause.fill" : "timer")
+                    .foregroundStyle(.teal)
+            } compactTrailing: {
+                islandCountdown(context)
+                    .font(.caption.weight(.bold).monospacedDigit())
+                    .foregroundStyle(.teal)
+            } minimal: {
+                Image(systemName: context.state.isPaused ? "pause.fill" : "timer")
+                    .foregroundStyle(.teal)
+            }
+            .widgetURL(SharedDeepLink.focus.url)
+            .keylineTint(.teal)
+        }
+    }
+
+    @ViewBuilder
+    private func islandCountdown(_ context: ActivityViewContext<FocusActivityAttributes>) -> some View {
+        if !context.state.isPaused,
+           let start = context.state.timerStart, let end = context.state.timerEnd {
+            Text(timerInterval: start...end, countsDown: true)
+        } else {
+            Text(context.state.remainingClockText)
+        }
+    }
+}
+
 @main
 struct EGOFocusWidgets: WidgetBundle {
     var body: some Widget {
         EGOFocusTodayWidget()
+        FocusLiveActivity()
     }
 }
