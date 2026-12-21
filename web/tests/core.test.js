@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -237,6 +237,60 @@ t('dictation session text keeps interim-only results (iOS note body)', () => {
   assert.equal(Dictation.sessionText('  ', ''), '');
 });
 
+
+// ---------- v2.5: natural-language quick add ----------
+t('quick NL: tomorrow 9 morning (the example)', () => {
+  const r = QuickNL.accept(P('اتصال بأحمد بكرة 9 الصبح'));
+  assert.ok(r); assert.equal(r.title, 'اتصال بأحمد'); assert.deepEqual(ymdhm(r.date), [2026,11,22,9,0]);
+});
+t('quick NL: date only and time only are accepted with preview', () => {
+  const d = QuickNL.accept(P('شراء مستلزمات بكرة'));
+  assert.ok(d); assert.equal(d.title, 'شراء مستلزمات'); assert.deepEqual(ymd(d.date), [2026,11,22]);
+  const tm = QuickNL.accept(P('مكالمة الساعة 9 مساء'));
+  assert.ok(tm); assert.deepEqual(ymdhm(tm.date), [2026,11,21,21,0]);
+  const wk = QuickNL.accept(P('اجتماع يوم الأحد 21:00'));
+  assert.ok(wk); assert.deepEqual(ymdhm(wk.date), [2026,11,22,21,0]);
+  const nw = QuickNL.accept(P('مراجعة الأسبوع القادم'));
+  assert.ok(nw); assert.deepEqual(ymd(nw.date), [2026,11,28]);
+});
+t('quick NL: no date/time or past stays plain title', () => {
+  assert.equal(QuickNL.accept(P('شراء هدية')), null);
+  assert.equal(QuickNL.accept(P('اجتماع اليوم الساعة 7 صباحا')), null); // past
+});
+
+// ---------- v2.5: swipe ----------
+t('swipe actions + postpone date', () => {
+  assert.equal(Swipe.action(120, false), 'complete');
+  assert.equal(Swipe.action(120, true), 'reopen');
+  assert.equal(Swipe.action(-120, false), 'postpone');
+  assert.equal(Swipe.action(-120, true), 'delete');
+  assert.equal(Swipe.action(40, false), null);
+  assert.deepEqual(ymdhm(Swipe.postponeDate(new Date(2026,10,20,9,30), NOW)), [2026,11,22,9,30]); // overdue -> tomorrow same time
+});
+
+// ---------- v2.5: deep links + backup reminder + recurrence next ----------
+t('deep link parsing', () => {
+  assert.equal(DeepLink.parse('?action=add-task'), 'add-task');
+  assert.equal(DeepLink.parse('?action=add-note'), 'add-note');
+  assert.equal(DeepLink.parse('?action=today'), 'today');
+  assert.equal(DeepLink.parse('?action=nope'), null);
+  assert.equal(DeepLink.parse(''), null);
+});
+t('backup reminder logic', () => {
+  const day = 86400000;
+  assert.equal(Backup.needsReminder('', '', NOW, true), true);
+  assert.equal(Backup.needsReminder(new Date(NOW - day).toISOString(), '', NOW, true), false);
+  assert.equal(Backup.needsReminder('', new Date(NOW - day).toISOString(), NOW, true), false);
+  assert.equal(Backup.needsReminder('', '', NOW, false), false);
+  assert.equal(Backup.isEncrypted({ encrypted: true, data: 'x', salt: 'y', iv: 'z' }), true);
+  assert.equal(Backup.isEncrypted({ data: {} }), false);
+});
+t('recurrence: completing advances to next occurrence', () => {
+  assert.deepEqual(ymdhm(Recurrence.nextOccurrence(new Date(2026,10,21,9,0), NOW, 'daily', 0)), [2026,11,22,9,0]);
+  assert.deepEqual(ymdhm(Recurrence.nextOccurrence(new Date(2026,10,21,9,0), NOW, 'weekly', 0)), [2026,11,28,9,0]);
+  assert.deepEqual(ymdhm(Recurrence.nextOccurrence(new Date(2026,10,21,9,0), NOW, 'monthly', 21)), [2026,12,21,9,0]);
+});
+
 // Dictation manager lifecycle with fake recognition + fake timers: the exact
 // phone scenario (dictate, stop, start again) plus errors and field switch.
 function fakeClock() {
@@ -277,6 +331,19 @@ t('arabic due label: RTL order, Arabic month, no English', () => {
 });
 
 (async () => {
+  // Encrypted backup round-trip with Node WebCrypto; wrong password fails.
+  try {
+    const subtle = require('crypto').webcrypto.subtle;
+    const plain = JSON.stringify({ app: 'EGO FOCUS', data: { tasks: [{ title: 'مهمة سرية' }] } });
+    const enc = await Backup.encrypt(plain, 'correct horse', subtle);
+    assert.equal(Backup.isEncrypted(enc), true);
+    assert.ok(!JSON.stringify(enc).includes('مهمة سرية'));
+    assert.equal(await Backup.decrypt(enc, 'correct horse', subtle), plain);
+    let threw = false;
+    try { await Backup.decrypt(enc, 'wrong password', subtle); } catch (e) { threw = true; }
+    assert.ok(threw);
+    pass++;
+  } catch (e) { fail++; console.log('FAIL backup crypto round-trip -', e.message); }
   const clock = fakeClock(), instances = [], texts = [];
   const m = Dictation.Manager.create({ createRecognition: fakeRecogFactory(instances),
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,

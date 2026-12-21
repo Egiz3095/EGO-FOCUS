@@ -38,9 +38,9 @@
   ],
   "shortcuts": [
     {
-      "name": "مهامي",
-      "short_name": "المهام",
-      "url": "./?tab=tasks",
+      "name": "مهمة جديدة",
+      "short_name": "مهمة جديدة",
+      "url": "./?action=add-task",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -50,9 +50,21 @@
       ]
     },
     {
-      "name": "الملاحظات",
-      "short_name": "الملاحظات",
-      "url": "./?tab=notes",
+      "name": "ملاحظة جديدة",
+      "short_name": "ملاحظة جديدة",
+      "url": "./?action=add-note",
+      "icons": [
+        {
+          "src": "icons/icon-192.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "مهام اليوم",
+      "short_name": "اليوم",
+      "url": "./?action=today",
       "icons": [
         {
           "src": "icons/icon-192.png",

@@ -848,6 +848,101 @@
     }
   };
 
+
+  // ---------- Quick natural-language acceptance ----------
+  // The full parser above already understands Arabic dates/times/recurrence.
+  // Quick-add accepts a parse when something concrete was understood (a date,
+  // a time, or a recurrence) and the title survives; the preview chip shows
+  // exactly what will be added, so soft issues (no time given, approximate
+  // period) are visible before saving. Hard problems (past/invalid) reject.
+  const QuickNL = {
+    accept(r) {
+      if (!r || !r.title || !r.title.trim()) return null;
+      if (!(r.dateDetected || r.timeDetected || r.recurrence !== 'none')) return null;
+      const hard = (r.issues || []).some(x => x.includes('الماضي') || x.includes('غير صالح') || x.includes('غير موجود') || x.includes('لم أفهم'));
+      return hard ? null : r;
+    }
+  };
+
+  // ---------- Swipe actions ----------
+  // RTL rows: swipe right (dx>0) completes/reopens, swipe left (dx<0)
+  // postpones an open task to tomorrow; a completed task swiped left is
+  // deleted (postponing a done task means nothing). Threshold in px.
+  const Swipe = {
+    THRESHOLD: 90,
+    action(dx, completed) {
+      if (dx > Swipe.THRESHOLD) return completed ? 'reopen' : 'complete';
+      if (dx < -Swipe.THRESHOLD) return completed ? 'delete' : 'postpone';
+      return null;
+    },
+    // Tomorrow at the same clock time; an overdue task lands tomorrow, never
+    // in the past.
+    postponeDate(dueDate, now) {
+      const t = D.addDays(D.startOfDay(now), 1);
+      return D.atTime(t, dueDate.getHours(), dueDate.getMinutes());
+    }
+  };
+
+  // ---------- Encrypted backup ----------
+  // File format (JSON): {app:'EGO FOCUS', encrypted:true, version:1,
+  // kdf:'PBKDF2-SHA256', iterations:150000, cipher:'AES-GCM',
+  // salt:<b64 16B>, iv:<b64 12B>, data:<b64 ciphertext of the plain backup
+  // JSON>}. The password is never stored anywhere.
+  const Backup = {
+    ITERATIONS: 150000,
+    REMIND_DAYS: 14,
+    isEncrypted(j) { return !!j && j.encrypted === true && typeof j.data === 'string' && typeof j.salt === 'string' && typeof j.iv === 'string'; },
+    // Gentle reminder: only when there is data worth protecting, no export
+    // in REMIND_DAYS, and not dismissed within the last REMIND_DAYS either.
+    needsReminder(lastExportAt, dismissedAt, now, hasData) {
+      if (!hasData) return false;
+      const ms = Backup.REMIND_DAYS * 86400000;
+      const last = lastExportAt ? new Date(lastExportAt).getTime() : 0;
+      const dis = dismissedAt ? new Date(dismissedAt).getTime() : 0;
+      return now.getTime() - last > ms && now.getTime() - dis > ms;
+    },
+    _b64(bytes) { let s = ''; bytes.forEach(b => { s += String.fromCharCode(b); }); return btoa(s); },
+    _unb64(s) { const bin = atob(s), out = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i); return out; },
+    async _key(password, salt, iterations, subtle) {
+      const base = await subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveKey']);
+      return subtle.deriveKey({ name: 'PBKDF2', salt, iterations, hash: 'SHA-256' }, base,
+        { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    },
+    async encrypt(plainText, password, subtle) {
+      subtle = subtle || (root.crypto && root.crypto.subtle);
+      if (!subtle) throw new Error('crypto unavailable');
+      const rand = n => { const a = new Uint8Array(n); (root.crypto || globalThis.crypto).getRandomValues(a); return a; };
+      const salt = rand(16), iv = rand(12);
+      const key = await Backup._key(password, salt, Backup.ITERATIONS, subtle);
+      const ct = await subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(plainText));
+      return { app: 'EGO FOCUS', encrypted: true, version: 1, kdf: 'PBKDF2-SHA256',
+        iterations: Backup.ITERATIONS, cipher: 'AES-GCM', exportedAt: new Date().toISOString(),
+        salt: Backup._b64(salt), iv: Backup._b64(iv), data: Backup._b64(new Uint8Array(ct)) };
+    },
+    async decrypt(obj, password, subtle) {
+      subtle = subtle || (root.crypto && root.crypto.subtle);
+      if (!subtle || !Backup.isEncrypted(obj)) throw new Error('not encrypted backup');
+      const key = await Backup._key(password, Backup._unb64(obj.salt), obj.iterations || Backup.ITERATIONS, subtle);
+      const pt = await subtle.decrypt({ name: 'AES-GCM', iv: Backup._unb64(obj.iv) }, key, Backup._unb64(obj.data));
+      return new TextDecoder().decode(pt);
+    }
+  };
+
+  // ---------- Deep links (Siri / iOS Shortcuts) ----------
+  // A PWA cannot register native Siri intents; an iOS Shortcut that opens
+  // one of these URLs is the supported path. ?action=add-task opens the
+  // quick sheet focused, add-note opens a fresh note, today opens Home.
+  const DeepLink = {
+    ACTIONS: ['add-task', 'add-note', 'today'],
+    parse(search) {
+      try {
+        const q = new URLSearchParams(search || '');
+        const a = q.get('action');
+        return DeepLink.ACTIONS.includes(a) ? a : null;
+      } catch (e) { return null; }
+    }
+  };
+
   // Arabic due-date label for pickers: «الاثنين 21 ديسمبر · 9:00 م».
   // Built from parts so RTL order is correct and no English month leaks in
   // (the native datetime-local rendering showed «Dec 2026 at 21:00 21»).
@@ -861,6 +956,6 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format };
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
