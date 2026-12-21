@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -34,6 +34,44 @@ t('rec leap', () => assert.deepEqual(ymdhm(Recurrence.next(new Date(2028,0,31,8,
 t('rec dec', () => assert.deepEqual(ymdhm(Recurrence.next(new Date(2026,11,15,8,0),'monthly',15)),[2027,1,15,8,0]));
 t('rec skip', () => assert.deepEqual(ymdhm(Recurrence.nextOccurrence(new Date(2026,10,18,7,0), NOW,'daily',0)),[2026,11,22,7,0]));
 t('rec occurs', () => { const s = new Date(2027,0,31,9,0); assert.ok(Recurrence.occursOn(new Date(2027,1,28),s,'monthly',31)); assert.ok(!Recurrence.occursOn(new Date(2027,1,27),s,'monthly',31)); assert.ok(!Recurrence.occursOn(new Date(2027,0,30),s,'daily',0)); assert.ok(Recurrence.occursOn(new Date(2027,1,7),s,'weekly',0)); });
+
+// ---------- Overdue re-reminders (3.5) ----------
+// Rule: due 9:00 not done -> 10:00 same day, then daily 9:00 until done.
+t('overdue chain', () => {
+  const due = new Date(2026, 11, 21, 9, 0), from = new Date(2026, 11, 21, 8, 0), until = new Date(2026, 11, 25, 23, 59);
+  const c = Overdue.chain(due, from, until);
+  assert.deepEqual(c.map(x => x.kind), ['plus1h', 'daily', 'daily', 'daily', 'daily']);
+  assert.deepEqual(c.map(x => ymdhm(x.fire)), [[2026,12,21,10,0],[2026,12,22,9,0],[2026,12,23,9,0],[2026,12,24,9,0],[2026,12,25,9,0]]);
+});
+t('overdue chain future only + horizon', () => {
+  const due = new Date(2026, 11, 21, 9, 0);
+  // Already past +1h and two dailies: only future fires are scheduled.
+  const c = Overdue.chain(due, new Date(2026, 11, 23, 12, 0), new Date(2027, 0, 20, 9, 0));
+  assert.deepEqual(ymdhm(c[0].fire), [2026,12,24,9,0]);
+  assert.ok(c.every(x => x.kind === 'daily' && x.fire.getHours() === 9 && x.fire.getMinutes() === 0));
+  assert.deepEqual(ymdhm(c.at(-1).fire), [2027,1,20,9,0]); // 30 days after due
+});
+t('overdue late-night due', () => {
+  const due = new Date(2026, 11, 21, 23, 30);
+  const c = Overdue.chain(due, new Date(2026, 11, 21, 22, 0), new Date(2026, 11, 24, 0, 0));
+  assert.deepEqual(c.map(x => ymdhm(x.fire)), [[2026,12,22,0,30],[2026,12,22,23,30],[2026,12,23,23,30]]);
+});
+t('overdue recurring stops at next occurrence', () => {
+  const due = new Date(2026, 11, 21, 9, 0), next = Recurrence.next(due, 'daily', 0);
+  const c = Overdue.chain(due, new Date(2026, 11, 21, 8, 0), new Date(2026, 11, 28, 9, 0), next);
+  assert.deepEqual(c.map(x => x.kind), ['plus1h']); // next occurrence's own reminder is the daily one
+  const weekly = Overdue.chain(due, new Date(2026, 11, 21, 8, 0), new Date(2026, 11, 28, 9, 0), Recurrence.next(due, 'weekly', 0));
+  assert.equal(weekly.length, 7); // +1h and 6 dailies before next week
+});
+t('overdue texts + idempotent ids', () => {
+  assert.equal(Overdue.text('due', 'جرد'), 'حان وقت: جرد');
+  assert.equal(Overdue.text('plus1h', 'جرد'), 'لسه ما اتعملتش: جرد');
+  assert.equal(Overdue.text('daily', 'جرد'), 'لم يتم إنجاز هذه المهمة: جرد');
+  const due = new Date(2026, 11, 21, 9, 0), from = new Date(2026, 11, 21, 8, 0), until = new Date(2026, 11, 28, 9, 0);
+  const ids = () => Overdue.chain(due, from, until).map(c => `t1|overdue|${c.kind}|${c.fire.getTime()}`);
+  assert.deepEqual(ids(), ids()); // same chain every sync: no duplicates
+  assert.equal(new Set(ids()).size, ids().length);
+});
 
 
 // ---------- Focus sessions ----------
