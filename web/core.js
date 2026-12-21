@@ -136,6 +136,10 @@
       this.dayOffset = null; this.explicitDay = null; this.weekdayTarget = null; this.relativeDate = null;
       this.hour = null; this.minute = 0; this.period = null; this.timeIsApproximate = false;
       this.recurrence = 'none'; this.monthlyDay = null; this.reminderOffsets = []; this.hasReminderVerb = false;
+      // Voice keywords (3.6): priority/difficulty, category, top-3,
+      // explicit no-recurrence and reminder-off, all stripped from title.
+      this.priority = null; this.category = null; this.top3 = false;
+      this.reminderOff = false; this.recurrenceExplicit = false;
       this.issues = []; this.hints = []; this.nextWeekRequested = false; this.weekdayNext = false;
     }
 
@@ -150,6 +154,7 @@
     }
 
     run(defaultOffsets) {
+      this.parseKeywords();
       this.parseRelativeTime();
       this.parseReminderOffsets();
       this.parseClockTime();
@@ -160,7 +165,7 @@
       let title = this.buildTitle();
       if (!title) this.issues.push('لم أتمكن من تحديد عنوان المهمة، اكتبه بنفسك.');
       const [date, dateDetected, timeDetected] = this.resolveDate();
-      let offsets = this.reminderOffsets.length ? this.reminderOffsets : (this.hasReminderVerb ? [0] : defaultOffsets);
+      let offsets = this.reminderOff ? [] : (this.reminderOffsets.length ? this.reminderOffsets : (this.hasReminderVerb ? [0] : defaultOffsets));
       if (dateDetected && timeDetected && date < this.now && !this.relativeDate) {
         this.issues.push('الموعد المفهوم في الماضي، راجع التاريخ والوقت.');
       }
@@ -172,8 +177,60 @@
         title, date, recurrence: this.recurrence,
         reminderOffsets: [...new Set(offsets)].sort((a, b) => a - b),
         dateDetected, timeDetected, issues: this.issues, hints: this.hints,
-        needsClarification: this.issues.length > 0
+        needsClarification: this.issues.length > 0,
+        priority: this.priority, category: this.category, top3: this.top3,
+        reminderOff: this.reminderOff,
+        recurrenceExplicit: this.recurrenceExplicit || this.recurrence !== 'none',
+        reminderExplicit: this.reminderOff || this.reminderOffsets.length > 0 || this.hasReminderVerb,
+        keywordDetected: !!(this.priority || this.category || this.top3 || this.reminderOff || this.recurrenceExplicit)
       };
+    }
+
+    // Spoken keywords for a complete task (3.6). Runs first so phrases
+    // like «مش مستعجلة» (low) win over «مستعجلة» (urgent), «ما تتكررش»
+    // wins over recurrence, and «أهم مهمة» is taken whole. Every matched
+    // phrase is blanked out of the title; the preview chip shows all of it.
+    parseKeywords() {
+      // Reminder off: «بدون تذكير», «ما تذكرنيش», «من غير تذكير».
+      if (this.take(w('بدون\\s*تذكير|من\\s*غير\\s*تذكير|ما\\s*تذكرنيش|لا\\s*تذكرني|مش\\s*عايز\\s*تذكير')))
+        this.reminderOff = true;
+      // Explicit no recurrence: «مرة واحدة», «بدون تكرار», «ما تتكررش».
+      if (this.take(w('مره\\s*واحده|بدون\\s*تكرار|ما\\s*تتكررش|لا\\s*تتكرر|مش\\s*متكرره|غير\\s*متكرره'))) {
+        this.recurrence = 'none'; this.recurrenceExplicit = true;
+      }
+      // «تتكرر كل شهر» — the verb itself is a keyword, not title text.
+      this.take(w('تتكرر|يكرر') + '(?=\\s*كل)');
+      // Top-3 star: «أهم مهمة», «من أهم 3».
+      if (this.take(w('من\\s*اهم\\s*(?:3|ثلاثه|تلاته)|اهم\\s*مهمه|اهم\\s*(?:3|ثلاثه|تلاته)')))
+        this.top3 = true;
+      // Category only when clearly phrased: «تصنيف شغل», «تصنيفها صحة»…
+      const cat = this.take(w('تصنيف(?:ها|ه)?\\s*(شغل|عمل|شخصي|بيت|صحه|ماليه|فلوس|تعلم|دراسه|اخري)'));
+      if (cat) this.category = { 'شغل': 'work', 'عمل': 'work', 'شخصي': 'personal', 'بيت': 'personal',
+        'صحه': 'health', 'ماليه': 'finance', 'فلوس': 'finance', 'تعلم': 'learning', 'دراسه': 'learning', 'اخري': 'other' }[cat[1]];
+      // Priority / difficulty. Low phrases first («مش مستعجلة» contains
+      // «مستعجلة»); «مهمة/مهم» alone counts only next to another keyword
+      // or at the end, so «مهمة الجرد» keeps its title word.
+      if (this.take(w('مش\\s*مستعجله|مش\\s*مستعجل|غير\\s*مستعجله|اولويه\\s*منخفضه|اولويه\\s*قليله|بسيطه|بسيط|سهله|سهل|مش\\s*مهمه|مش\\s*مهم')))
+        this.priority = 'low';
+      else if (this.take(w('عاجله|عاجل|ضروري\\s*جدا|ضروريه\\s*جدا|مستعجله\\s*جدا|مستعجل\\s*جدا|اولويه\\s*قصوي|طارئه|طارئ')))
+        this.priority = 'urgent';
+      else if (this.take(w('اولويه\\s*عاليه|اولويه\\s*مرتفعه|مهمه\\s*جدا|مهم\\s*جدا|صعبه|صعب')))
+        this.priority = 'high';
+      else if (this.take('(?<![\\p{L}\\p{N}])(?:مهمه|مهم)(?=\\s+(?:تتكرر|كل|ذكرني|تصنيف|بدون|مره)|\\s*$)'))
+        this.priority = 'high';
+      else if (this.take(w('اولويه\\s*عاديه|عاديه|عادي')))
+        this.priority = 'normal';
+      // «مهمة صعبة تتكرر…»: once a priority keyword matched, a neighbouring
+      // «مهمة/مهم» or a second difficulty word is keyword filler, not title.
+      if (this.priority) {
+        this.take('(?<![\\p{L}\\p{N}])(?:مهمه|مهم)(?=\\s+(?:تتكرر|كل|ذكرني|تصنيف|بدون|مره)|\\s*$)');
+        this.take(w('صعبه|صعب|سهله|سهل|بسيطه|بسيط|عاجله|عاجل'));
+        this.take(w('مش\\s*مستعجله|مش\\s*مستعجل|غير\\s*مستعجله|مش\\s*مهمه|مش\\s*مهم'));
+      }
+      if (this.recurrenceExplicit)
+        this.take(w('مره\\s*واحده|بدون\\s*تكرار|ما\\s*تتكررش|لا\\s*تتكرر|مش\\s*متكرره|غير\\s*متكرره'));
+      if (this.reminderOff)
+        this.take(w('بدون\\s*تذكير|من\\s*غير\\s*تذكير|ما\\s*تذكرنيش|لا\\s*تذكرني'));
     }
 
     parseRelativeTime() {
@@ -895,8 +952,8 @@
   const QuickNL = {
     accept(r) {
       if (!r || !r.title || !r.title.trim()) return null;
-      if (!(r.dateDetected || r.timeDetected || r.recurrence !== 'none')) return null;
-      const hard = (r.issues || []).some(x => x.includes('الماضي') || x.includes('غير صالح') || x.includes('غير موجود') || x.includes('لم أفهم'));
+      if (!(r.dateDetected || r.timeDetected || r.recurrence !== 'none' || r.keywordDetected)) return null;
+      const hard = (r.issues || []).some(x => x.includes('الماضي') || x.includes('غير صالح') || x.includes('غير موجود') || x.includes('لم أفهم التاريخ'));
       return hard ? null : r;
     }
   };
@@ -993,6 +1050,23 @@
     }
   };
 
+
+  // ---------- Auto-add after dictation (3.6) ----------
+  // Muhammad: dictate the whole task with keywords and it is created
+  // «من دون ما اضغط اي حاجة». Eligible only in add mode, with the setting
+  // on, a surviving title, and something concrete understood (date/time
+  // or a keyword). The UI counts down 3s with a cancel chip; any further
+  // typing/dictation resets the timer, cancel stops it for that entry,
+  // and the manual Add button always works instantly. Edit mode never
+  // auto-saves — keywords there only fill the fields.
+  const AutoAdd = {
+    DELAY_MS: 3000,
+    eligible(state) {
+      return !!(state && state.enabled && !state.editing && !state.cancelled && !state.composing &&
+        state.title && state.title.trim() && state.parsed && state.parsed.title && state.parsed.title.trim());
+    }
+  };
+
   // ---------- Overdue re-reminders (3.5) ----------
   // Muhammad's rule: a task due 9:00 that is not done reminds again after
   // 1 hour (10:00); still not done, it reminds next day at the original
@@ -1027,6 +1101,6 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue };
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

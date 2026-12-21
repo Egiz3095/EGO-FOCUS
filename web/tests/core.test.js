@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -71,6 +71,74 @@ t('overdue texts + idempotent ids', () => {
   const ids = () => Overdue.chain(due, from, until).map(c => `t1|overdue|${c.kind}|${c.fire.getTime()}`);
   assert.deepEqual(ids(), ids()); // same chain every sync: no duplicates
   assert.equal(new Set(ids()).size, ids().length);
+});
+
+
+// ---------- Voice keywords + auto-add (3.6) ----------
+// Dictate the complete task: date, time, recurrence, difficulty/priority,
+// reminder, category, top-3 — keywords stripped, preview shows all.
+t('voice kw: his full example in one sentence', () => {
+  const now = new Date(2026, 11, 21, 22, 12);
+  const r = QuickNL.accept(parse('جرد مصنع بلجرشي 27/12 الساعة 10 الصبح مهمة صعبة تتكرر كل شهر ذكرني قبلها بيوم', now, [0]));
+  assert.ok(r); assert.equal(r.title, 'جرد مصنع بلجرشي');
+  assert.deepEqual(ymdhm(r.date), [2026,12,27,10,0]);
+  assert.equal(r.priority, 'high'); assert.equal(r.recurrence, 'monthly');
+  assert.deepEqual(r.reminderOffsets, [1440]); assert.ok(r.keywordDetected);
+});
+t('voice kw: priority and difficulty words', () => {
+  const now = new Date(2026, 11, 21, 22, 12);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.equal(q('اتصال بأحمد بكرة 9 الصبح عاجلة').priority, 'urgent');
+  assert.equal(q('اتصال بكرة ضروري جداً').priority, 'urgent');
+  assert.equal(q('اجتماع بكرة 10 مهم').priority, 'high');
+  assert.equal(q('مراجعة أولوية عالية بكرة').priority, 'high');
+  assert.equal(q('مذاكرة عادية بعد بكرة').priority, 'normal');
+  const low = q('شراء هدية بسيطة مش مستعجلة بدون تذكير');
+  assert.equal(low.title, 'شراء هدية'); assert.equal(low.priority, 'low');
+  assert.equal(low.reminderOff, true); assert.deepEqual(low.reminderOffsets, []);
+  assert.equal(q('مشوار سهل بكرة').priority, 'low');
+  // «مهمة» as a title noun is not eaten.
+  const noun = q('مهمة الجرد بكرة');
+  assert.equal(noun.title, 'الجرد'); assert.equal(noun.priority, null);
+});
+t('voice kw: recurrence, no-recurrence, reminder, category, top3', () => {
+  const now = new Date(2026, 11, 21, 22, 12);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.equal(q('تمرين كل يوم 7 الصبح').recurrence, 'daily');
+  assert.equal(q('مراجعة الحسابات كل خميس تصنيف شغل').category, 'work');
+  assert.equal(q('مراجعة الحسابات كل خميس تصنيف شغل').recurrence, 'weekly');
+  const once = q('دفع الفاتورة مرة واحدة ما تتكررش');
+  assert.equal(once.title, 'دفع الفاتورة'); assert.equal(once.recurrence, 'none');
+  assert.ok(once.recurrenceExplicit);
+  assert.deepEqual(q('اجتماع بكرة ذكرني قبلها بساعة').reminderOffsets, [60]);
+  assert.deepEqual(q('اجتماع بكرة ذكرني قبلها بنص ساعة').reminderOffsets, [30]);
+  assert.deepEqual(q('اجتماع بكرة ذكرني قبلها بربع ساعة').reminderOffsets, [15]);
+  assert.equal(q('زيارة الطبيب تصنيف صحة يوم الأحد 11 الصبح').category, 'health');
+  assert.equal(q('دفع الإيجار تصنيف مالية يوم 1').category, 'finance');
+  const top = q('تمرين كل يوم 7 الصبح أهم مهمة');
+  assert.equal(top.top3, true); assert.equal(top.title, 'تمرين');
+  assert.equal(q('مراجعة من أهم 3 بكرة').top3, true);
+  // Bare category words stay in the title (only «تصنيف …» counts).
+  assert.equal(q('اجتماع شغل بكرة').category, null);
+});
+t('voice kw: keyword-only task accepted, plain title still not', () => {
+  const now = new Date(2026, 11, 21, 22, 12);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.ok(q('شراء هدية بسيطة'));
+  assert.equal(q('شراء هدية'), null);
+  assert.equal(q('جرد 31/2 مهمة صعبة'), null); // impossible date still rejected
+});
+t('auto-add eligibility: add mode only, cancel/compose/setting stop it', () => {
+  const base = { enabled: true, editing: false, cancelled: false, composing: false,
+    title: 'جرد بكرة', parsed: { title: 'جرد' } };
+  assert.equal(AutoAdd.DELAY_MS, 3000);
+  assert.ok(AutoAdd.eligible(base));
+  assert.ok(!AutoAdd.eligible({ ...base, editing: true }));   // edit never auto-saves
+  assert.ok(!AutoAdd.eligible({ ...base, enabled: false }));
+  assert.ok(!AutoAdd.eligible({ ...base, cancelled: true }));
+  assert.ok(!AutoAdd.eligible({ ...base, composing: true })); // still dictating
+  assert.ok(!AutoAdd.eligible({ ...base, parsed: null }));    // nothing understood
+  assert.ok(!AutoAdd.eligible({ ...base, title: '  ' }));
 });
 
 

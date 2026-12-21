@@ -63,7 +63,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -534,8 +534,10 @@
         ${perm === 'default' ? `<button class="item btn" data-act="askNotif">${icon('bell')} السماح بالإشعارات</button>` : ''}
         <label class="item"><span>تذكيرات المهام</span><span class="switch"><input type="checkbox" data-set="remindersEnabled" ${s.remindersEnabled ? 'checked' : ''}><span></span></span></label>
         <label class="item"><span>تذكير بالمهام الفائتة</span><span class="switch"><input type="checkbox" data-set="overdueReminders" ${s.overdueReminders ? 'checked' : ''}><span></span></span></label>
+        <label class="item"><span>إضافة تلقائية بعد الإملاء</span><span class="switch"><input type="checkbox" data-set="autoAddAfterDictation" ${s.autoAddAfterDictation ? 'checked' : ''}><span></span></span></label>
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         ${pushSection()}</div>
+      <div class="group-foot">املِ المهمة كاملة بكلمات مفتاحية: «جرد مصنع بلجرشي 27/12 الساعة 10 الصبح مهمة صعبة تتكرر كل شهر ذكرني قبلها بيوم» — وبعد ما تسكت 3 ثواني هتتضاف لوحدها من غير ما تضغط حاجة (تقدر تلغي من الشريحة، وفيه تراجع بعد الإضافة). الكلمات: عاجلة/صعبة/بسيطة/مش مستعجلة، كل يوم/كل أسبوع/كل شهر/مرة واحدة، ذكرني قبلها بساعة/بيوم/بدون تذكير، تصنيف شغل/صحة/مالية، أهم مهمة.</div>
       <div class="group-foot">المهمة اللي يعدي وقتها وما تتعملش: يوصلك تذكير بعد ساعة، ولو لسه ما اتعملتش يوصلك كل يوم في نفس معادها «لم يتم إنجاز هذه المهمة» لحد ما تنجزها أو تأجلها أو تحذفها.</div>
       <div class="group-title">النسخة الاحتياطية</div><div class="group">
         <button class="item btn" data-act="exportEnc">${icon('lock')} نسخة احتياطية مشفرة بكلمة سر</button>
@@ -613,7 +615,7 @@
       <div class="page-body">
       <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
       <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
-      <div id="taskHint">${hintHtml(d.parsed, effDue)}</div></div>
+      <div id="taskHint">${hintHtml(d.parsed, effDue)}</div><div id="autoAddChip"></div></div>
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
@@ -712,7 +714,17 @@
     const r = parse(text, now(), def >= 0 ? [def] : []);
     return window.EGOCore.QuickNL.accept(r);
   }
-  function hintHtml(r, effDue) { return r ? `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${Format.arabicDateTime(effDue || r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}</span></div>` : ''; }
+  function hintHtml(r, effDue) {
+    if (!r) return '';
+    const parts = [Format.arabicDateTime(effDue || r.date)];
+    if (r.priority) parts.push('أولوية ' + label(PRIORITIES, r.priority));
+    if (r.category) parts.push(label(CATEGORIES, r.category));
+    if (r.recurrenceExplicit) parts.push(label(RECURRENCES, r.recurrence));
+    if (r.reminderOff) parts.push('بدون تذكير');
+    else if (r.reminderExplicit && r.reminderOffsets.length) parts.push(r.reminderOffsets.map(o => reminderLabel(o)).join('، '));
+    if (r.top3) parts.push('أهم 3 اليوم');
+    return `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${esc(parts.join(' · '))}</span></div>`;
+  }
   const effDueOf = d => (d.parsed && !d.manualDue ? d.parsed.date : d.due);
   // Reflect a newly understood (or manually chosen) date in the due row
   // in place, so the title field keeps focus while typing/dictating.
@@ -734,13 +746,13 @@
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
     const def = +db.settings.defaultReminder;
     ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'personal', recurrence: 'none',
-      offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, manualDue: !!day, manualRec: false, manualRemind: false, noteId: null };
+      offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, manualDue: !!day, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: null };
     if (preset) {
       if (preset.title) ui.editDraft.title = preset.title;
       if (preset.noteId) ui.editDraft.noteId = preset.noteId;
       ui.editDraft.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null;
     }
-    ui.taskDetailsOpen = false;
+    ui.taskDetailsOpen = false; autoCancelled = false;
     ui.page = { type: 'task', focusId: !preset || preset.focus !== false ? 'editTitle' : null };
     ui.editSnap = draftSnap();
     render();
@@ -750,17 +762,73 @@
     stopDictation();
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
-      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: false, manualRec: true, manualRemind: true, noteId: t.noteId || null };
+      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: false, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: t.noteId || null };
     ui.taskDetailsOpen = false;
     ui.page = { type: 'task', focusId: null };
     ui.editSnap = draftSnap();
     render();
   }
   const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.offsets, d.remOn]) : ''; };
-  function closeTaskPage() { stopDictation(); ui.page = null; ui.editId = null; ui.editDraft = null; }
+  function closeTaskPage() { stopDictation(); cancelAutoAdd(); ui.page = null; ui.editId = null; ui.editDraft = null; }
   function taskBack() {
     if (draftSnap() !== ui.editSnap && !confirm('تجاهل التغييرات؟')) return;
     closeTaskPage(); render();
+  }
+
+
+  // ---------- Auto-add after dictation (3.6) ----------
+  // Dictate the complete task with keywords; after ~3s of silence it is
+  // added by itself («من دون ما اضغط اي حاجة») with a countdown chip to
+  // cancel and an undo bar after. Further typing/dictation resets the
+  // timer; cancelling stops it for that entry; manual Add is instant.
+  // Edit mode never auto-saves — keywords there only fill the fields.
+  let autoTimer = null, autoTick = null, autoCancelled = false, composingTitle = false;
+  function cancelAutoAdd() {
+    clearTimeout(autoTimer); clearInterval(autoTick); autoTimer = autoTick = null;
+    const chip = document.getElementById('autoAddChip'); if (chip) chip.innerHTML = '';
+  }
+  function scheduleAutoAdd() {
+    cancelAutoAdd();
+    const d = ui.editDraft;
+    const ok = window.EGOCore.AutoAdd.eligible({ enabled: db.settings.autoAddAfterDictation,
+      editing: !!ui.editId, cancelled: autoCancelled, composing: composingTitle,
+      title: d && d.title, parsed: d && d.parsed });
+    if (!ok) return;
+    let left = Math.round(window.EGOCore.AutoAdd.DELAY_MS / 1000);
+    const paint = () => {
+      const chip = document.getElementById('autoAddChip');
+      if (chip) chip.innerHTML = `<button type="button" class="auto-chip" data-act="autoCancel">هتتضاف خلال ${left} ثواني — اضغط للإلغاء</button>`;
+    };
+    paint();
+    autoTick = setInterval(() => { left -= 1; if (left > 0) paint(); }, 1000);
+    autoTimer = setTimeout(() => { cancelAutoAdd(); saveCurrentTask(true); }, window.EGOCore.AutoAdd.DELAY_MS);
+  }
+  function saveCurrentTask(auto) {
+    const d = ui.editDraft; if (!d || !d.title.trim()) return;
+    const r = d.parsed;
+    const draft = { title: r ? r.title : d.title, details: d.details, notes: d.notes,
+      due: r && !d.manualDue ? r.date : d.due,
+      priority: r && r.priority && !d.manualPrio ? r.priority : d.priority,
+      category: r && r.category && !d.manualCat ? r.category : d.category,
+      recurrence: r && r.recurrenceExplicit && !d.manualRec ? r.recurrence : d.recurrence,
+      offsets: r && r.reminderOff && !d.manualRemind ? []
+        : (d.remOn || (r && r.reminderExplicit && !d.manualRemind))
+          ? (r && !d.manualRemind && r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : d.offsets) : [],
+      noteId: d.noteId || null };
+    const t = ui.editId && S.get(ui.editId);
+    closeTaskPage();
+    if (t) { S.update(t, draft); return; }
+    const added = S.add(draft);
+    if (added && r && r.top3 && D.sameDay(due(added), now())) {
+      const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, added.id, now());
+      if (tr.ok) { db.settings.top3 = tr.state; save(); render(); }
+      else toast('اخترت أهم 3 بالفعل — المهمة اتضافت من غير نجمة.');
+    }
+    if (auto && added) undoBar('اتضافت «' + added.title + '»', () => {
+      db.tasks = db.tasks.filter(x => x.id !== added.id); persist();
+    });
+    else if (draft.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.');
+    maybeAskNotifications(draft);
   }
 
   let undoTimer = null;
@@ -787,7 +855,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.5';
+  const WEB_VERSION = '3.6';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -984,8 +1052,8 @@
       } break;
       case 'addTask': openTaskPage(); break;
       case 'taskBack': taskBack(); break;
-      case 'taskDetails': ui.taskDetailsOpen = !ui.taskDetailsOpen; render(); break;
-      case 'taskRec': ui.editDraft.recurrence = el.dataset.v; ui.editDraft.manualRec = true; render(); break;
+      case 'taskDetails': ui.taskDetailsOpen = !ui.taskDetailsOpen; render(); scheduleAutoAdd(); break;
+      case 'taskRec': ui.editDraft.recurrence = el.dataset.v; ui.editDraft.manualRec = true; render(); scheduleAutoAdd(); break;
       case 'quickAddDay': openTaskPage(ui.calSel); break;
       case 'onbNext': if ((ui.onb || 0) < ONB.length - 1) { ui.onb = (ui.onb || 0) + 1; render(); } else { db.settings.onboarded = true; save(); render(); } break;
       case 'onbSkip': db.settings.onboarded = true; save(); render(); break;
@@ -1013,20 +1081,10 @@
       case 'backupLater': db.settings.backupRemindDismissedAt = now().toISOString(); save(); render(); break;
       case 'copyLink': { const v = el.dataset.v; if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('نُسخ الرابط.')).catch(() => prompt('انسخ الرابط:', v)); else prompt('انسخ الرابط:', v); } break;
       case 'import': document.getElementById('importFile')?.click(); break;
-      case 'prio': ui.editDraft.priority = el.dataset.v; render(); break;
-      case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); } break;
-      case 'saveTask': {
-        const d = ui.editDraft, r = d.parsed;
-        if (!d.title.trim()) return;
-        const draft = { title: r ? r.title : d.title, details: d.details, notes: d.notes,
-          due: r && !d.manualDue ? r.date : d.due, priority: d.priority, category: d.category,
-          recurrence: r && !d.manualRec ? r.recurrence : d.recurrence,
-          offsets: d.remOn ? (r && !d.manualRemind && r.reminderOffsets.length ? r.reminderOffsets : d.offsets) : [],
-          noteId: d.noteId || null };
-        const t = ui.editId && S.get(ui.editId);
-        closeTaskPage();
-        if (t) S.update(t, draft); else { S.add(draft); if (draft.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.'); maybeAskNotifications(draft); }
-      } break;
+      case 'prio': ui.editDraft.priority = el.dataset.v; ui.editDraft.manualPrio = true; render(); scheduleAutoAdd(); break;
+      case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
+      case 'saveTask': saveCurrentTask(false); break;
+      case 'autoCancel': autoCancelled = true; cancelAutoAdd(); break;
       case 'sheetToggle': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.toggle(t); } } break;
       case 'delete': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.remove(t); } } break;
       default: if (EXT.acts[act]) EXT.acts[act](el, e);
@@ -1034,6 +1092,8 @@
   });
 
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'editTitle') { e.preventDefault(); document.getElementById('saveBtn')?.click(); } });
+  document.addEventListener('compositionstart', e => { if (e.target.id === 'editTitle') { composingTitle = true; cancelAutoAdd(); } });
+  document.addEventListener('compositionend', e => { if (e.target.id === 'editTitle') { composingTitle = false; scheduleAutoAdd(); } });
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'homeSearch') { ui.homeSearch = el.value; const r = document.getElementById('homeSearchResults'); if (r) r.innerHTML = searchResultsHtml(); return; }
@@ -1052,6 +1112,7 @@
           // choice (اليوم/غداً/picker) still wins over the parsed date.
           d.parsed = el.value.trim().length > 3 ? parseQuick(el.value) : null;
           updateDueRow();
+          scheduleAutoAdd();
         }
       }
       return;
@@ -1071,7 +1132,7 @@
     if (el.dataset.f && ui.editDraft) {
       const f = el.dataset.f, d = ui.editDraft;
       if (f === 'due') { const v = fromLocalInput(el.value); if (v) { d.due = v; d.manualDue = true; } render(); }
-      else if (f === 'category') { d.category = el.value; render(); }
+      else if (f === 'category') { d.category = el.value; d.manualCat = true; render(); }
       else if (f === 'remOn') { d.remOn = el.checked; d.manualRemind = true; if (d.remOn && !d.offsets.length) d.offsets = [0]; render(); }
       return;
     }

@@ -858,3 +858,8 @@ svg.i { stroke-width: 1.8; }
 :root[data-theme="dark"] .hero::after {
   background: radial-gradient(circle, rgba(53,184,148,.13), transparent 70%);
 }
+
+/* Auto-add countdown chip (3.6) */
+.auto-chip { margin: 10px 0 2px; padding: 10px 14px; border: 0; border-radius: 14px; width: 100%;
+  background: var(--primary); color: var(--on-primary, #fff); font: inherit; font-size: 13.5px; font-weight: 600;
+  cursor: pointer; animation: viewIn .2s var(--ease); }
