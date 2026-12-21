@@ -280,7 +280,7 @@
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
-    period: 'week', showAllDone: false, filter: 'open', search: '', assistant: null };
+    period: 'week', showAllDone: false, filter: 'open', search: '', taskFilter: 'all', taskSearch: '', assistant: null };
   const $app = () => document.getElementById('app');
 
   function applyTheme() {
@@ -322,22 +322,47 @@
     const st = S.stats('day'), over = S.overdue(), today = S.todayOpen(), up = S.upcoming(), done = S.completed();
     let html = `<div class="view">
       <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${greet}</h1><div class="slogan">ركّز على ما يهمك.</div></div>
-      <button class="circle-btn" data-act="all" aria-label="كل المهام">${icon('list')}</button></div>
+      <button class="circle-btn" data-act="goTasks" aria-label="كل المهام">${icon('list')}</button></div>
       ${!isStandalone() ? `<div class="install">${icon('share')}<div>لتثبيت التطبيق على الآيفون: اضغط زر <b>المشاركة</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div></div>` : ''}
       <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… مثل: اجتماع بكرة 10 الصبح" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="assistant" aria-label="المساعد الذكي">${icon('mic')}</button></form><div id="quickHint"></div>
+        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="button" class="mic-btn alt" data-act="assistant" aria-label="المساعد الذكي">${icon('msg')}</button></form><div id="quickHint"></div>
       <div class="hero"><div style="flex:1;position:relative;z-index:1"><div class="lbl">إنتاجيتك اليوم</div><div class="big">أنجزت <b class="num">${st.completed}</b> من <span class="num">${st.total}</span></div>
         <div class="pills"><div><b class="num">${today.length}</b><span>متبقية</span></div><div><b class="num">${over.length}</b><span>متأخرة</span></div><div><b class="num">${up.length}</b><span>قادمة</span></div></div>
         ${streak() > 1 ? `<div class="streak">${icon('sun')} ${streak()} أيام متتالية من الإنجاز</div>` : ''}</div>${ring(st.rate)}</div>`;
     if (over.length) html += secHead('مهام متأخرة', over.length, 'red') + over.map(t => taskRow(t)).join('');
     html += secHead('مهام اليوم', today.length) + (today.length ? today.map(t => taskRow(t, { timeOnly: true })).join('')
       : empty(st.completed ? 'done' : 'sun', st.completed ? 'أنهيت مهام اليوم' : 'يومك صفحة بيضاء', st.completed ? 'إنجاز رائع. استمتع بباقي يومك أو خطّط للغد.' : 'اكتب أول مهمة في الأعلى أو قلها بصوتك.'));
-    html += secHead('المهام القادمة', up.length) + (up.length ? up.slice(0, 6).map(t => taskRow(t)).join('') + (up.length > 6 ? `<button class="link-btn" data-act="all">عرض كل المهام القادمة (${up.length})</button>` : '')
+    html += secHead('المهام القادمة', up.length) + (up.length ? up.slice(0, 6).map(t => taskRow(t)).join('') + (up.length > 6 ? `<button class="link-btn" data-act="goTasks">عرض كل المهام القادمة (${up.length})</button>` : '')
       : empty('cal', 'لا مهام قادمة', 'جدولك القادم فارغ. خطّط لأسبوعك من التقويم.'));
     if (done.length) {
       html += secHead('المهام المكتملة', done.length) + done.slice(0, ui.showAllDone ? 30 : 3).map(t => taskRow(t)).join('');
       if (done.length > 3) html += `<button class="link-btn" data-act="moreDone">${ui.showAllDone ? 'عرض أقل' : 'عرض المزيد'}</button>`;
     }
+    return html + '</div>' + `<button class="fab" data-act="quickAdd" aria-label="إضافة مهمة">${icon('plus')}</button>`;
+  }
+
+
+  function viewTasks() {
+    const g = window.EGOCore.Tasks.group(db.tasks, now());
+    const q = ui.taskSearch.trim();
+    const match = list => q ? list.filter(t => [t.title, t.details, t.notes].some(x => (x || '').includes(q))) : list;
+    const groups = [['overdue', 'متأخرة', 'red'], ['today', 'اليوم', ''], ['upcoming', 'قادمة', ''], ['completed', 'المكتملة', '']];
+    const chips = [['all', 'الكل'], ['overdue', 'متأخرة'], ['today', 'اليوم'], ['upcoming', 'قادمة'], ['completed', 'المكتملة']];
+    let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
+      <div class="slogan">${g.overdue.length + g.today.length} تنتظرك اليوم${g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : ''}</div></div>
+      <div class="row" style="gap:8px"><button class="circle-btn" data-act="assistant" aria-label="المساعد الذكي">${icon('msg')}</button>
+      <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div></div>
+      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب أو املِ بصوتك" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button></form><div id="quickHint"></div>
+      <input class="search" type="search" placeholder="ابحث في المهام" value="${esc(ui.taskSearch)}" data-act-input="taskSearch">
+      <div class="fchips">${chips.map(c => `<button class="fchip ${ui.taskFilter === c[0] ? 'on' : ''}" data-act="taskFilter" data-v="${c[0]}">${c[1]} <b>${c[0] === 'all' ? g.overdue.length + g.today.length + g.upcoming.length : g[c[0]].length}</b></button>`).join('')}</div>`;
+    let shown = 0;
+    for (const [key, title, cls] of groups) {
+      if (ui.taskFilter !== 'all' && ui.taskFilter !== key) continue;
+      const items = match(g[key]); if (!items.length) continue; shown += items.length;
+      html += secHead(title, items.length, cls) + (key === 'completed' ? items.slice(0, 30) : items).map(t => taskRow(t)).join('');
+    }
+    if (!shown) html += empty('list', q ? 'لا نتائج' : 'لا مهام هنا', q ? 'جرّب كلمة أخرى.' : 'اكتب مهمة في الأعلى أو اضغط الميكروفون وقلها بصوتك.');
     return html + '</div>' + `<button class="fab" data-act="quickAdd" aria-label="إضافة مهمة">${icon('plus')}</button>`;
   }
 
@@ -354,7 +379,7 @@
       cells += `<button class="${cls}" data-act="pick" data-day="${day.getTime()}" aria-label="${F.fullDate(day)}">${d}<span class="dot ${top ? 'p-' + top : ''}" style="${top ? '' : 'visibility:hidden'}"></span></button>`;
     }
     const items = S.itemsOn(ui.calSel), isToday = D.sameDay(ui.calSel, n);
-    return `<div class="view"><div class="top-actions"><button class="text-btn" data-act="calToday">اليوم</button></div>
+    return `<div class="view"><div class="top-actions"><button class="text-btn" data-act="goTasks">${icon('prev')} المهام</button><span class="spacer"></span><button class="text-btn" data-act="calToday">اليوم</button></div>
       <div class="large-title">التقويم</div>
       <div class="cal-head"><button class="circle-btn" data-act="calPrev" aria-label="الشهر السابق">${icon('prev')}</button><h2>${F.monthYear(m)}</h2><button class="circle-btn" data-act="calNext" aria-label="الشهر التالي">${icon('next')}</button></div>
       <div class="card" style="padding:12px" id="calGrid"><div class="grid7">${wds.map(x => `<div class="wd">${x}</div>`).join('')}${cells}</div></div>
@@ -418,7 +443,7 @@
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">1.2 (ويب)</span></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">1.3 (ويب)</span></div></div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -434,6 +459,8 @@
       <button class="item btn red" data-act="pushOff">إيقاف الإشعارات والتطبيق مغلق</button>`;
   }
 
+  const micBtn = (forId, label) => `<button type="button" class="mic-mini" data-act="dictate" data-for="${forId}" aria-label="${label}">${icon('mic')}</button>`;
+
   // ---------- Sheets ----------
   function sheetEditor() {
     const t = ui.editId ? S.get(ui.editId) : null, d = ui.editDraft;
@@ -442,8 +469,8 @@
     return `<div class="sheet-bar"><button data-act="close">إلغاء</button><h3>${t ? 'تعديل المهمة' : 'مهمة جديدة'}</h3><button class="bold" data-act="saveTask" id="saveBtn" ${d.title.trim() ? '' : 'disabled'}>حفظ</button></div>
     <div class="sheet-body">
       <div class="group-title">المهمة</div><div class="group">
-        <div class="item"><input type="text" data-f="title" placeholder="عنوان المهمة" value="${esc(d.title)}" style="font-weight:650"></div>
-        <div class="item"><input type="text" data-f="details" placeholder="الوصف" value="${esc(d.details)}"></div></div>
+        <div class="item"><input type="text" id="editTitle" data-f="title" placeholder="عنوان المهمة" value="${esc(d.title)}" style="font-weight:650">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+        <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div></div>
       <div class="group-title">الموعد</div><div class="group">
         <div class="item"><span>التاريخ والوقت</span><input type="datetime-local" data-f="due" value="${toLocalInput(d.due)}"></div>
         <div class="item chips"><button class="chip" data-act="quickDate" data-d="0">اليوم</button><button class="chip" data-act="quickDate" data-d="1">غداً</button><button class="chip" data-act="quickDate" data-d="7">بعد أسبوع</button></div></div>
@@ -455,7 +482,7 @@
       <div class="group-title">التذكير</div><div class="group">
         <label class="item"><span>تفعيل التذكير</span><span class="switch"><input type="checkbox" data-f="remOn" ${d.remOn ? 'checked' : ''}><span></span></span></label>
         ${d.remOn ? ALLOWED_OFFSETS.map(o => `<label class="item"><span>${reminderLabel(o)}</span><span class="switch"><input type="checkbox" data-off="${o}" ${d.offsets.includes(o) ? 'checked' : ''}><span></span></span></label>`).join('') : ''}</div>
-      <div class="group-title">ملاحظات</div><div class="group"><div class="item"><textarea data-f="notes" placeholder="أضف ملاحظات">${esc(d.notes)}</textarea></div></div>
+      <div class="group-title">ملاحظات</div><div class="group"><div class="item" style="align-items:flex-start"><textarea id="editNotes" data-f="notes" placeholder="أضف ملاحظات أو املِها بصوتك">${esc(d.notes)}</textarea>${micBtn('editNotes', 'إملاء ملاحظات المهمة')}</div></div>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
       ${t ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="sheetToggle">${icon('check')} ${t.completed ? 'إعادة فتح المهمة' : (t.recurrence === 'none' ? 'تم التنفيذ' : 'تم التنفيذ (الانتقال للموعد التالي)')}</button>
         <button class="item btn red" data-act="delete">${icon('trash')} حذف المهمة</button></div>` : ''}
@@ -467,7 +494,7 @@
     const tomorrow = D.addDays(D.startOfDay(n), 1), nextWeek = D.addDays(D.startOfDay(n), 7);
     const which = D.sameDay(d, n) ? 0 : D.sameDay(d, tomorrow) ? 1 : D.sameDay(d, nextWeek) ? 7 : -1;
     return `<div class="qa"><div class="row"><h3 class="head" style="margin:6px 0 0;font-size:17px">مهمة جديدة</h3><span class="spacer"></span><button class="text-btn" data-act="close">إلغاء</button></div>
-      <input class="qa-input" id="qaTitle" placeholder="ماذا تريد أن تنجز؟" value="${esc(q.title)}" autocomplete="off" enterkeyhint="done">
+      <div class="row" style="align-items:center"><input class="qa-input" id="qaTitle" placeholder="ماذا تريد أن تنجز؟" value="${esc(q.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('qaTitle', 'إملاء صوتي للمهمة')}</div>
       <div id="qaHint">${q.hint || ''}</div>
       <div class="qa-row">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="qaDay" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <input type="datetime-local" class="qa-date" data-q="due" value="${toLocalInput(d)}" aria-label="التاريخ والوقت"></div>
@@ -516,7 +543,7 @@
     return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>المساعد الذكي</h3><span style="min-width:56px"></span></div><div class="sheet-body">
       <p class="subtle small">اكتب المهمة أو قلها كما تفكر بها، وسأجهزها لك للمراجعة قبل الحفظ.</p>
       <div class="card stack"><textarea class="cmd" id="cmd" placeholder="مثال: ذكرني بالاجتماع بكرة الساعة 9 صباحاً">${esc(a.command)}</textarea>
-        <div class="row">${sr ? `<button class="btn-tint ${a.listening ? 'rec' : ''}" data-act="mic">${icon(a.listening ? 'stop' : 'mic')} ${a.listening ? 'إيقاف' : 'تحدّث'}</button>` : ''}
+        <div class="row"><button class="btn-tint ${a.listening ? 'rec' : ''}" data-act="mic">${icon(a.listening ? 'stop' : 'mic')} ${a.listening ? 'إيقاف' : 'تحدّث'}</button>
           ${a.listening ? '<span class="listening">جارٍ الاستماع…</span>' : ''}<span class="spacer"></span>
           <button class="btn-main" data-act="analyze" id="analyzeBtn" ${a.command.trim() ? '' : 'disabled'}>تحليل الأمر</button></div>
         ${a.error ? `<div class="warn">${esc(a.error)}</div>` : ''}
@@ -529,11 +556,12 @@
   function render() {
     applyTheme();
     const scrollY = window.scrollY;
-    const views = Object.assign({ home: viewHome, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
-    const tabs = [['home', 'الرئيسية', 'home'], ['calendar', 'التقويم', 'calendar'], ['settings', 'الإعدادات', 'gear']]; // notes + focus insert via EXT.tabs; reports open from the focus header
+    const views = Object.assign({ home: viewHome, tasks: viewTasks, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
+    const tabs = [['home', 'الرئيسية', 'home'], ['tasks', 'المهام', 'list'], ['settings', 'الإعدادات', 'gear']]; // notes + focus insert via EXT.tabs; calendar opens from the tasks header, reports from the focus header
     EXT.tabs.forEach(t => tabs.splice(t.at, 0, [t.id, t.title, t.icon]));
     const tabIcon = n => P[n] ? icon(n) : (EXT.icon ? EXT.icon(n) : '');
-    let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span></button>`).join('')}</nav>`;
+    const taskBadge = S.overdue().length + S.todayOpen().length;
+    let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span>${t[0] === 'tasks' && taskBadge ? `<i class="tab-badge">${taskBadge}</i>` : ''}</button>`).join('')}</nav>`;
     const pageScroll = document.querySelector('.page-body')?.scrollTop || 0;
     if (ui.page && EXT.page) html += EXT.page();
     if (ui.sheet) {
@@ -567,7 +595,7 @@
       <button class="btn-main wide" data-act="onbNext">${i < ONB.length - 1 ? 'التالي' : 'ابدأ الآن'}</button></div>`;
   }
   function openSheet(name) { ui.sheet = name; render(); }
-  function closeSheet() { stopListening(); ui.sheet = null; ui.editId = null; render(); }
+  function closeSheet() { stopDictation(); stopListening(); ui.sheet = null; ui.editId = null; render(); }
 
   function parseQuick(text) {
     const def = +db.settings.defaultReminder;
@@ -609,14 +637,83 @@
     document.body.appendChild(el); setTimeout(() => el.remove(), 5000);
   }
 
-  // ---------- Speech ----------
-  let recog = null;
+  // ---------- Speech / dictation ----------
+  // Web Speech API where the browser offers it (Arabic, Egyptian dialect).
+  // iOS Safari / Home Screen PWAs often lack SpeechRecognition: then the mic
+  // button focuses the field and points at the keyboard microphone, so
+  // dictation still works through iOS keyboard dictation. Never a dead button.
+  let recog = null, dict = null;
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
-  function startListening() {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return;
-    const a = ui.assistant; a.error = null;
+  const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
+  function focusField(el) {
+    el.focus();
+    if (el.isContentEditable) {
+      const sel = getSelection();
+      if (!sel.rangeCount || !el.contains(sel.anchorNode)) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+    } else if (el.setSelectionRange) { const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} }
+  }
+  function stopDictation() {
+    if (dict) { dict.btn && dict.btn.classList.remove('rec'); dict = null; }
+    if (recog) { const r = recog; recog = null; try { r.stop(); } catch (e) {} }
+    if (ui.assistant) ui.assistant.listening = false;
+  }
+  // Dictate into an input/textarea/contenteditable by id, appending at the cursor.
+  function dictate(forId, btn) {
+    if (dict && dict.forId === forId) { stopDictation(); return; } // tap again = stop
+    stopDictation(); stopListening();
+    const el = document.getElementById(forId); if (!el) return;
+    focusField(el);
+    if (!speechSupported()) { toast(KEYBOARD_MIC_HINT); return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    const session = { forId, btn, el, base: el.isContentEditable ? null : el.value,
+      start: el.isContentEditable ? null : (el.selectionStart ?? el.value.length),
+      end: el.isContentEditable ? null : (el.selectionEnd ?? el.value.length), finalText: '' };
+    dict = session;
     try {
-      recog = new SR(); recog.lang = 'ar-SA'; recog.interimResults = true; recog.continuous = false;
+      recog = new SR(); recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = true;
+      recog.onresult = e => {
+        let interim = '';
+        for (let i = e.resultIndex; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) session.finalText += (session.finalText ? ' ' : '') + r[0].transcript.trim();
+          else interim += r[0].transcript;
+        }
+        const said = (session.finalText + (interim ? ' ' + interim.trim() : '')).trim();
+        if (!said) return;
+        if (el.isContentEditable) {
+          // Insert only final chunks (interim would churn the rich text).
+          if (session.finalText && session.finalText !== session.inserted) {
+            const chunk = session.finalText.slice((session.inserted || '').length).trim();
+            if (chunk) { focusField(el); document.execCommand('insertText', false, chunk + ' '); el.dispatchEvent(new Event('input', { bubbles: true })); }
+            session.inserted = session.finalText;
+          }
+        } else {
+          const out = window.EGOCore.Dictation.insert(session.base, said, session.start, session.end);
+          el.value = out.text; try { el.setSelectionRange(out.cursor, out.cursor); } catch (err) {}
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+      };
+      recog.onerror = e => {
+        if (e.error === 'aborted') return;
+        toast(e.error === 'not-allowed' || e.error === 'service-not-allowed'
+          ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
+          : e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى.'
+          : 'تعذر التعرف على الكلام. جرّب ميكروفون لوحة المفاتيح.');
+        stopDictation();
+      };
+      recog.onend = () => { if (dict === session) stopDictation(); };
+      recog.start();
+      btn && btn.classList.add('rec');
+      toast('جارٍ الاستماع… تكلّم، واضغط الميكروفون مرة أخرى للإيقاف.');
+    } catch (err) { stopDictation(); toast(KEYBOARD_MIC_HINT); }
+  }
+  function startListening() {
+    const a = ui.assistant; a.error = null;
+    if (!speechSupported()) { const c = document.getElementById('cmd'); c && focusField(c); toast(KEYBOARD_MIC_HINT); return; }
+    stopDictation();
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    try {
+      recog = new SR(); recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = false;
       recog.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; a.command = txt; a.result = null; const c = document.getElementById('cmd'); if (c) c.value = txt; const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !txt.trim(); };
       recog.onerror = e => { a.error = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'تم رفض إذن الميكروفون أو التعرف على الكلام. فعّله من إعدادات Safari ثم حاول مجدداً.' : (e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى أو اكتب المهمة.' : 'تعذر التعرف على الكلام: ' + e.error); };
       recog.onend = () => { a.listening = false; recog = null; if (ui.sheet === 'assistant') render(); };
@@ -624,7 +721,7 @@
     } catch (err) { a.error = 'تعذر بدء الإملاء الصوتي.'; a.listening = false; }
     render();
   }
-  function stopListening() { if (recog) { try { recog.stop(); } catch (e) {} } if (ui.assistant) ui.assistant.listening = false; }
+  function stopListening() { if (recog && !dict) { try { recog.stop(); } catch (e) {} recog = null; } if (ui.assistant) ui.assistant.listening = false; }
   function analyze() {
     const a = ui.assistant; stopListening();
     const def = +db.settings.defaultReminder;
@@ -639,7 +736,11 @@
     const el = e.target.closest('[data-act]'); if (!el) return;
     const act = el.dataset.act, id = el.dataset.id;
     switch (act) {
-      case 'tab': ui.tab = el.dataset.v; window.scrollTo(0, 0); render(); break;
+      case 'tab': stopDictation(); ui.tab = el.dataset.v; window.scrollTo(0, 0); render(); break;
+      case 'goTasks': stopDictation(); ui.tab = 'tasks'; window.scrollTo(0, 0); render(); break;
+      case 'goCalendar': stopDictation(); ui.tab = 'calendar'; window.scrollTo(0, 0); render(); break;
+      case 'taskFilter': ui.taskFilter = el.dataset.v; render(); break;
+      case 'dictate': dictate(el.dataset.for, el); break;
       case 'toggle': {
         const t = S.get(id); if (!t) break;
         const rowEl = el.closest('.task');
@@ -718,7 +819,7 @@
   document.addEventListener('submit', e => {
     if (e.target.dataset.form === 'quick') {
       e.preventDefault();
-      const inp = document.getElementById('quickInput'), title = inp.value.trim(); if (!title) return;
+      const inp = e.target.querySelector('input'), title = inp.value.trim(); if (!title) return;
       const def = +db.settings.defaultReminder, r = parseQuick(title);
       S.add(r ? { title: r.title, due: r.date, recurrence: r.recurrence, offsets: r.reminderOffsets } : { title, due: D.suggestedDue(now()), offsets: def >= 0 ? [def] : [] });
     }
@@ -734,6 +835,7 @@
       document.querySelector('.qa-row')?.classList.toggle('dim', !!q.parsed); return;
     }
     if (el.id === 'cmd') { ui.assistant.command = el.value; const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !el.value.trim(); if (ui.assistant.result) { ui.assistant.result = null; render(); document.getElementById('cmd')?.focus(); } return; }
+    if (el.dataset.actInput === 'taskSearch') { ui.taskSearch = el.value; const pos = el.selectionStart; render(); const n = document.querySelector('[data-act-input="taskSearch"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } return; }
     if (el.dataset.actInput === 'search') { ui.search = el.value; const list = document.getElementById('allList'); if (list) { const html = sheetAll(); const tmp = document.createElement('div'); tmp.innerHTML = html; list.innerHTML = tmp.querySelector('#allList').innerHTML; } return; }
     if (el.dataset.f && ui.editDraft) {
       const f = el.dataset.f;
@@ -834,19 +936,19 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
   checkReminders();
   setInterval(checkReminders, 20000);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { EXT.onHidden.forEach(f => f()); return; }
+    if (document.hidden) { stopDictation(); EXT.onHidden.forEach(f => f()); return; }
     EXT.onVisible.forEach(f => f()); render(); checkReminders(); Push.sync();
   });
   Push.sync(); updateBadge();
   const startTab = new URLSearchParams(location.search).get('tab');
-  if (startTab && ['home', 'calendar', 'notes', 'focus', 'reports', 'settings'].includes(startTab)) { ui.tab = startTab; render(); }
+  if (startTab && ['home', 'tasks', 'calendar', 'notes', 'focus', 'reports', 'settings'].includes(startTab)) { ui.tab = startTab; render(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });

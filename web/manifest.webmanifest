@@ -38,9 +38,9 @@
   ],
   "shortcuts": [
     {
-      "name": "ابدأ تركيزاً",
-      "short_name": "التركيز",
-      "url": "./?tab=focus",
+      "name": "مهامي",
+      "short_name": "المهام",
+      "url": "./?tab=tasks",
       "icons": [
         {
           "src": "icons/icon-192.png",
@@ -62,9 +62,9 @@
       ]
     },
     {
-      "name": "مهام اليوم",
-      "short_name": "اليوم",
-      "url": "./?tab=home",
+      "name": "ابدأ تركيزاً",
+      "short_name": "التركيز",
+      "url": "./?tab=focus",
       "icons": [
         {
           "src": "icons/icon-192.png",
