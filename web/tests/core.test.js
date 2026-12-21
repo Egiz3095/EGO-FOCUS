@@ -126,6 +126,11 @@ t('dictation inserts at cursor and replaces selection', () => {
   assert.equal(Dictation.insert('اشتري خبز', 'لبن', 6, 9).text, 'اشتري لبن');
   assert.equal(Dictation.insert('تمام', '، شكراً').text, 'تمام، شكراً');
 });
+t('dictation session text keeps interim-only results (iOS note body)', () => {
+  assert.equal(Dictation.sessionText('', 'اكتب الملاحظة'), 'اكتب الملاحظة');
+  assert.equal(Dictation.sessionText('الجزء الأول', 'والثاني'), 'الجزء الأول والثاني');
+  assert.equal(Dictation.sessionText('  ', ''), '');
+});
 
 
 console.log(`${pass} passed, ${fail} failed`);
