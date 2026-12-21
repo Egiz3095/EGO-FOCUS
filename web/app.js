@@ -558,6 +558,10 @@
   }
 
   const micBtn = (forId, label) => `<button type="button" class="mic-mini" data-act="dictate" data-for="${forId}" aria-label="${label}">${icon('mic')}</button>`;
+  // Task title is a wrapping, auto-growing textarea (3.3): the whole title
+  // is always visible across the full page width — never a single-line
+  // column he has to scroll sideways to read.
+  function autosizeTitle(el) { if (!el) return; el.style.height = 'auto'; el.style.height = el.scrollHeight + 'px'; }
 
   // ---------- Task full page (2.8, drastically simple) ----------
   // Only: header, big autofocused title with mic, one due-chip row, and a
@@ -587,7 +591,8 @@
         <h3 class="page-title">${t ? 'تعديل المهمة' : 'مهمة جديدة'}</h3>
         <button class="page-save" data-act="saveTask" id="saveBtn" ${d.title.trim() ? '' : 'disabled'}>${t ? 'حفظ' : 'إضافة'}</button></div>
       <div class="page-body">
-      <div class="task-title-wrap"><div class="row" style="align-items:flex-start;gap:6px"><input class="np-title" id="editTitle" data-f="title" placeholder="ماذا تريد أن تنجز؟" value="${esc(d.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+      <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
+      <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
       <div id="taskHint">${hintHtml(d.parsed)}</div></div>
       <div class="task-due-row">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}">${icon('calendar')}<span>${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
@@ -661,6 +666,7 @@
     }
     const pb = document.querySelector('.page-body'); if (pb) pb.scrollTop = pageScroll;
     placePage();
+    autosizeTitle(document.getElementById('editTitle'));
     if (ui.page && ui.page.focusId) { const fid = ui.page.focusId; ui.page.focusId = null; document.getElementById(fid)?.focus({ preventScroll: true }); }
     if (EXT.afterRender) EXT.afterRender();
     if (!db.settings.onboarded) { $app().insertAdjacentHTML('beforeend', onboarding()); document.body.style.overflow = 'hidden'; }
@@ -748,7 +754,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.2';
+  const WEB_VERSION = '3.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -791,7 +797,7 @@
     page.style.height = vv ? vv.height + 'px' : '';
     page.style.top = vv ? vv.offsetTop + 'px' : '';
   }
-  window.visualViewport?.addEventListener('resize', () => { placeKbHint(); placePage(); });
+  window.visualViewport?.addEventListener('resize', () => { placeKbHint(); placePage(); autosizeTitle(document.getElementById('editTitle')); });
   window.visualViewport?.addEventListener('scroll', () => { placeKbHint(); placePage(); });
   ['input', 'compositionstart'].forEach(type => document.addEventListener(type, e => {
     if (!kbHintFor) return;
@@ -1005,6 +1011,7 @@
       if (f === 'title' || f === 'details' || f === 'notes') {
         d[f] = el.value;
         if (f === 'title') {
+          autosizeTitle(el);
           document.getElementById('saveBtn').disabled = !el.value.trim();
           // Natural-language date only for a new task; editing never moves a date silently.
           d.parsed = !ui.editId && el.value.trim().length > 3 ? parseQuick(el.value) : null;
