@@ -559,30 +559,40 @@
 
   const micBtn = (forId, label) => `<button type="button" class="mic-mini" data-act="dictate" data-for="${forId}" aria-label="${label}">${icon('mic')}</button>`;
 
-  // ---------- Task full page (2.7) ----------
-  // Add and edit share one full-screen page: own header (back / title /
-  // save), big title with mic like the note page, natural-language date
-  // parsing with a preview chip (new tasks), Arabic date/time picker,
-  // named priority, reminder toggle, repeat, description and notes.
-  // No floating sheet, no dimmed background.
+  // ---------- Task full page (2.8, drastically simple) ----------
+  // Only: header, big autofocused title with mic, one due-chip row, and a
+  // quiet collapsed «تفاصيل اختيارية» row. Everything else (priority,
+  // category, repeat, reminder, description, notes, top-3, complete,
+  // delete) lives inside the collapsed details. Defaults do the work:
+  // today at a sensible time, reminder on silently.
   function taskPage() {
     const t = ui.editId ? S.get(ui.editId) : null, d = ui.editDraft;
     if (!d) return '';
     const recNote = { none: '', daily: 'عند إنجازها تنتقل إلى اليوم التالي في نفس الوقت.', weekly: 'تتكرر كل ' + F.wdShort(d.due) + ' في نفس الوقت.',
       monthly: d.due.getDate() > 28 ? `تتكرر يوم ${d.due.getDate()} من كل شهر؛ وفي الأشهر الأقصر تكون في آخر يوم من الشهر.` : `تتكرر يوم ${d.due.getDate()} من كل شهر.` }[d.recurrence];
-    const n = now(), tomorrow = D.addDays(D.startOfDay(n), 1), nextWeek = D.addDays(D.startOfDay(n), 7);
-    const which = D.sameDay(d.due, n) ? 0 : D.sameDay(d.due, tomorrow) ? 1 : D.sameDay(d.due, nextWeek) ? 7 : -1;
+    const n = now(), tomorrow = D.addDays(D.startOfDay(n), 1);
+    const effDue = d.parsed && !d.manualDue ? d.parsed.date : d.due;
+    const which = D.sameDay(effDue, n) ? 0 : D.sameDay(effDue, tomorrow) ? 1 : -1;
+    const def = +db.settings.defaultReminder;
+    const sum = [];
+    if (d.priority !== 'normal') sum.push(label(PRIORITIES, d.priority));
+    if (d.category !== 'personal') sum.push(label(CATEGORIES, d.category));
+    if ((d.parsed && !d.manualRec ? d.parsed.recurrence : d.recurrence) !== 'none') sum.push(label(RECURRENCES, d.parsed && !d.manualRec ? d.parsed.recurrence : d.recurrence));
+    if (!d.remOn) sum.push('بدون تذكير');
+    else if (!(d.offsets.length === 1 && d.offsets[0] === def)) sum.push('تذكير مخصص');
+    if (d.details.trim() || d.notes.trim()) sum.push('وصف وملاحظات');
+    const open = !!ui.taskDetailsOpen;
     return `<div class="page task-page" role="dialog" aria-label="${t ? 'تعديل المهمة' : 'مهمة جديدة'}">
       <div class="page-bar"><button class="text-btn back" data-act="taskBack">${icon('prev')} إلغاء</button>
         <h3 class="page-title">${t ? 'تعديل المهمة' : 'مهمة جديدة'}</h3>
         <button class="page-save" data-act="saveTask" id="saveBtn" ${d.title.trim() ? '' : 'disabled'}>${t ? 'حفظ' : 'إضافة'}</button></div>
       <div class="page-body">
-      <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="editTitle" data-f="title" placeholder="ماذا تريد أن تنجز؟" value="${esc(d.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
-      <div id="taskHint">${hintHtml(d.parsed)}</div>
-      ${!t ? '<div class="subtle small" style="margin:2px 2px 0">جرّب: «اتصال بأحمد بكرة 9 الصبح» — سأفهم الموعد من كلامك.</div>' : ''}
-      <div class="group-title">الموعد</div><div class="group">
-        <label class="item qa-date editor-date">${icon('calendar')}<span>${Format.arabicDateTime(d.due)}</span>${icon('next')}<input type="datetime-local" data-f="due" value="${toLocalInput(d.due)}" aria-label="التاريخ والوقت"></label>
-        <div class="item chips">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}</div></div>
+      <div class="task-title-wrap"><div class="row" style="align-items:flex-start;gap:6px"><input class="np-title" id="editTitle" data-f="title" placeholder="ماذا تريد أن تنجز؟" value="${esc(d.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+      <div id="taskHint">${hintHtml(d.parsed)}</div></div>
+      <div class="task-due-row">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
+        <label class="chip task-due-chip ${which === -1 ? 'on' : ''}">${icon('calendar')}<span>${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
+      <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
+      ${open ? `<div class="task-details">
       <div class="group-title">الأولوية والتصنيف</div><div class="group">
         <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div>
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
@@ -599,6 +609,7 @@
         ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="top3" data-id="${t.id}">${icon('star')} ${db.settings.top3 && db.settings.top3.ids.includes(t.id) ? 'إزالة من أهم 3 اليوم' : 'إضافة لأهم 3 اليوم'}</button></div>` : ''}
       ${t ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="sheetToggle">${icon('check')} ${t.completed ? 'إعادة فتح المهمة' : (t.recurrence === 'none' ? 'تم التنفيذ' : 'تم التنفيذ (الانتقال للموعد التالي)')}</button>
         <button class="item btn red" data-act="delete">${icon('trash')} حذف المهمة</button></div>` : ''}
+      </div>` : ''}
       </div></div>`;
   }
 
@@ -690,6 +701,7 @@
       if (preset.noteId) ui.editDraft.noteId = preset.noteId;
       ui.editDraft.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null;
     }
+    ui.taskDetailsOpen = false;
     ui.page = { type: 'task', focusId: !preset || preset.focus !== false ? 'editTitle' : null };
     ui.editSnap = draftSnap();
     render();
@@ -700,6 +712,7 @@
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
       recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: true, manualRec: true, manualRemind: true, noteId: t.noteId || null };
+    ui.taskDetailsOpen = false;
     ui.page = { type: 'task', focusId: null };
     ui.editSnap = draftSnap();
     render();
@@ -735,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.7';
+  const WEB_VERSION = '2.8';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -931,6 +944,7 @@
       } break;
       case 'addTask': openTaskPage(); break;
       case 'taskBack': taskBack(); break;
+      case 'taskDetails': ui.taskDetailsOpen = !ui.taskDetailsOpen; render(); break;
       case 'taskRec': ui.editDraft.recurrence = el.dataset.v; ui.editDraft.manualRec = true; render(); break;
       case 'quickAddDay': openTaskPage(ui.calSel); break;
       case 'onbNext': if ((ui.onb || 0) < ONB.length - 1) { ui.onb = (ui.onb || 0) + 1; render(); } else { db.settings.onboarded = true; save(); render(); } break;
