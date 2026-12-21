@@ -65,7 +65,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', lastMorningSummary: '', lastEveningSummary: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'calm', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -78,6 +78,7 @@
     db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
     if (db.settings.briefEnabled && !db.settings.morningTime) db.settings.morningTime = db.settings.briefTime || '08:00';
     db.settings.top3 = window.EGOCore.Home.sanitizeTop3(db.settings.top3, now());
+    db.settings.colorTheme = window.EGOCore.Themes.sanitize(db.settings.colorTheme);
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -445,7 +446,9 @@
     const a = db.settings.appearance;
     const dark = a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-    document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#141716' : '#F7F8F7');
+    document.documentElement.dataset.palette = window.EGOCore.Themes.sanitize(db.settings.colorTheme);
+    document.querySelectorAll('meta[name=theme-color]').forEach(m =>
+      m.setAttribute('content', window.EGOCore.Themes.meta(db.settings.colorTheme, dark)));
   }
 
   // ---------- Components ----------
@@ -662,6 +665,17 @@
     const linkRow = (action, label) => `<div class="item"><span>${label}</span><button class="text-btn" data-act="copyLink" data-v="${base}?action=${action}">نسخ الرابط</button></div>`;
     return `<div class="view"><div class="large-title">الإعدادات</div>
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
+      <div class="group-title">ألوان التطبيق</div>
+      <div class="theme-grid">${window.EGOCore.Themes.list.map(t => `
+        <button class="theme-card ${s.colorTheme === t.id ? 'on' : ''}" data-act="palette" data-v="${t.id}" aria-pressed="${s.colorTheme === t.id}">
+          <span class="theme-prev" style="background:${t.bg}">
+            <span class="theme-row" style="background:${t.card}"><i style="border-color:${t.primary}"></i><b></b></span>
+            <span class="theme-row" style="background:${t.card}"><i style="border-color:${t.primary}"></i><b class="short"></b></span>
+            <span class="theme-btn" style="background:${t.primary}"></span>
+          </span>
+          <span class="theme-name">${t.name}${s.colorTheme === t.id ? ' <span class="theme-check">✓</span>' : ''}</span>
+        </button>`).join('')}</div>
+      <div class="group-foot">اختر اللون اللي يعجبك، هيتطبق على التطبيق كله على طول في الفاتح والداكن، واختيارك محفوظ ويدخل في النسخة الاحتياطية.</div>
       <div class="group-title">التنبيهات</div><div class="group">
         <div class="item"><span>حالة الإشعارات</span><span class="val">${permText}</span></div>
         ${perm === 'default' ? `<button class="item btn" data-act="askNotif">${icon('bell')} السماح بالإشعارات</button>` : ''}
@@ -1092,7 +1106,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.8';
+  const WEB_VERSION = '3.9';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1308,6 +1322,7 @@
       case 'period': ui.period = el.dataset.p; render(); break;
       case 'filter': ui.filter = el.dataset.v; render(); break;
       case 'theme': db.settings.appearance = el.dataset.v; save(); render(); break;
+      case 'palette': db.settings.colorTheme = window.EGOCore.Themes.sanitize(el.dataset.v); save(); applyTheme(); render(); break;
       case 'askNotif': if ('Notification' in window) Notification.requestPermission().then(() => render()); break;
       case 'testNotif': notify('EGO FOCUS', 'هذا تنبيه تجريبي — التنبيهات تعمل.'); break;
       case 'pushOn': Push.enable(); break;
@@ -1469,6 +1484,7 @@
     db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
     db.templates = window.EGOCore.Ideas.sanitizeTemplates(db.templates);
     db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
+    db.settings.colorTheme = window.EGOCore.Themes.sanitize(db.settings.colorTheme);
     if (j.photos) {
       try {
         const old = await Photos.all();
