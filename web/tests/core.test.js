@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence } = require('../core.js');
+const { parse, Recurrence, Focus } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -34,6 +34,69 @@ t('rec leap', () => assert.deepEqual(ymdhm(Recurrence.next(new Date(2028,0,31,8,
 t('rec dec', () => assert.deepEqual(ymdhm(Recurrence.next(new Date(2026,11,15,8,0),'monthly',15)),[2027,1,15,8,0]));
 t('rec skip', () => assert.deepEqual(ymdhm(Recurrence.nextOccurrence(new Date(2026,10,18,7,0), NOW,'daily',0)),[2026,11,22,7,0]));
 t('rec occurs', () => { const s = new Date(2027,0,31,9,0); assert.ok(Recurrence.occursOn(new Date(2027,1,28),s,'monthly',31)); assert.ok(!Recurrence.occursOn(new Date(2027,1,27),s,'monthly',31)); assert.ok(!Recurrence.occursOn(new Date(2027,0,30),s,'daily',0)); assert.ok(Recurrence.occursOn(new Date(2027,1,7),s,'weekly',0)); });
+
+
+// ---------- Focus sessions ----------
+const T0 = new Date(2026, 10, 21, 9, 0, 0);
+const plus = (d, sec) => new Date(d.getTime() + sec * 1000);
+
+t('focus create/clamp', () => {
+  const s = Focus.create('a', 'task1', 'مراجعة', 25, T0);
+  assert.equal(s.plannedSeconds, 1500); assert.equal(s.status, 'running'); assert.equal(s.taskID, 'task1');
+  assert.equal(Focus.clampMinutes(3), 5); assert.equal(Focus.clampMinutes(999), 180); assert.equal(Focus.clampMinutes(27), 25);
+  assert.equal(Focus.create('b', null, '', 50, T0).title, 'تركيز حر');
+});
+t('focus elapsed/remaining from timestamps', () => {
+  const s = Focus.create('a', null, 'x', 25, T0);
+  assert.equal(Focus.elapsed(s, plus(T0, 600)), 600);
+  assert.equal(Focus.remaining(s, plus(T0, 600)), 900);
+  assert.equal(Focus.remaining(s, plus(T0, 99999)), 0);
+  assert.equal(Focus.endsAt(s).getTime(), plus(T0, 1500).getTime());
+});
+t('focus pause/resume accumulates honestly', () => {
+  const s = Focus.create('a', null, 'x', 25, T0);
+  Focus.pause(s, plus(T0, 300));
+  assert.equal(s.status, 'paused'); assert.equal(Focus.elapsed(s, plus(T0, 3600)), 300);
+  Focus.resume(s, plus(T0, 3600));
+  assert.equal(Focus.elapsed(s, plus(T0, 3900)), 600);
+  assert.equal(Focus.endsAt(s).getTime(), plus(T0, 3600 + 1200).getTime());
+});
+t('focus settle auto-completes at real end time', () => {
+  const s = Focus.create('a', null, 'x', 25, T0);
+  assert.ok(!Focus.settle(s, plus(T0, 60)));
+  assert.ok(Focus.settle(s, plus(T0, 7200))); // reopened 2h later
+  assert.equal(s.status, 'completed');
+  assert.equal(s.endedAt, plus(T0, 1500).toISOString());
+  assert.equal(Focus.focusedSeconds(s), 1500);
+});
+t('focus cancel counts elapsed only', () => {
+  const s = Focus.create('a', null, 'x', 50, T0);
+  Focus.finish(s, plus(T0, 420), false);
+  assert.equal(s.status, 'cancelled'); assert.equal(Focus.focusedSeconds(s), 420);
+});
+t('focus report today/week/total/byTask', () => {
+  const mk = (id, taskID, title, ended, sec, status) => ({ id, taskID, title, plannedSeconds: sec,
+    startedAt: plus(ended, -sec).toISOString(), accumulatedSeconds: sec, runningSince: null,
+    endedAt: ended.toISOString(), status: status || 'completed', createdAt: ended.toISOString(), updatedAt: ended.toISOString() });
+  const list = [mk('1', 't1', 'أ', T0, 1500), mk('2', 't1', 'أ', plus(T0, -86400), 600),
+    mk('3', null, 'تركيز حر', plus(T0, -10 * 86400), 3000),
+    Focus.create('4', 't2', 'جارية', 25, T0)];
+  const r = Focus.report(list, plus(T0, 3600));
+  assert.equal(r.todaySeconds, 1500); assert.equal(r.weekSeconds, 2100);
+  assert.equal(r.totalSeconds, 5100); assert.equal(r.completedCount, 3);
+  assert.equal(r.byTask[0].seconds, 3000); assert.equal(r.byTask[1].sessions, 2);
+});
+t('focus sanitize drops junk, dedupes, one active', () => {
+  const good = Focus.create('a', null, 'x', 25, T0);
+  const second = Focus.create('b', null, 'y', 25, T0);
+  const out = Focus.sanitize([good, second, good, null, { id: 'c' },
+    { id: 'd', plannedSeconds: 999999, startedAt: T0.toISOString(), status: 'completed' },
+    { id: 'e', plannedSeconds: 1500, startedAt: 'not-a-date', status: 'completed' }]);
+  assert.equal(out.length, 2);
+  assert.equal(out.filter(s => Focus.isActive(s)).length, 1);
+  assert.deepEqual(Focus.sanitize(undefined), []);
+  assert.deepEqual(Focus.sanitize('junk'), []);
+});
 
 console.log(`${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

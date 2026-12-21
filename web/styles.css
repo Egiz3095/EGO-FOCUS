@@ -380,3 +380,36 @@ mark.hit { background: var(--gold-soft); color: inherit; border-radius: 4px; pad
   #printArea .rich ul.chk > li[data-done="1"]::before { background: #0E7C66; }
   #printArea .pfoot { margin-top: 24pt; color: #999; font-size: 9pt; text-align: center; }
 }
+
+/* ================= Focus sessions ================= */
+.focus-card { padding: 20px; }
+.focus-title { font-family: var(--f-head); font-size: 19px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.focus-title svg { color: var(--primary); font-size: 22px; }
+.focus-ring { position: relative; width: min(68vw, 260px); aspect-ratio: 1; margin: 22px auto 6px; }
+.focus-ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.focus-ring circle { fill: none; stroke-width: 5.5; }
+.fr-track { stroke: var(--primary-soft); }
+.fr-prog { stroke: var(--primary); stroke-linecap: round; transition: stroke-dasharray 1s linear; }
+.fr-val { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.fr-clock { font-family: var(--f-head); font-size: 52px; font-weight: 700; letter-spacing: .5px; direction: ltr; }
+.fr-sub { color: var(--text2); font-size: 13.5px; }
+.focus-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+.focus-actions .btn-main { flex: 2; padding: 13px; }
+.focus-actions .btn-ghost { flex: 1; }
+.focus-actions .danger { color: var(--coral); }
+.focus-note { margin: 14px 2px 0; line-height: 1.7; }
+.focus-custom { display: flex; align-items: center; gap: 14px; margin-top: 16px; }
+.focus-custom input[type=range] { flex: 1; accent-color: var(--primary); height: 32px; }
+.focus-custom b { font-family: var(--f-head); min-width: 84px; text-align: end; }
+.focus-card select { border: 0; background: var(--primary-soft); border-radius: 10px; padding: 7px 11px; color: var(--primary); font-weight: 500; max-width: 62%; margin-inline-start: auto; }
+
+/* ================= Home Screen (standalone) polish ================= */
+html { overscroll-behavior: none; }
+body { touch-action: manipulation; -webkit-text-size-adjust: 100%; }
+.tabbar, .sheet-bar, .page-bar, .sec-head, .nsec { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+input, select, textarea { font-size: 16px; } /* stops iOS auto-zoom on focus */
+.quick input { font-size: 16px; }
+.update-bar { z-index: 85; }
+@media (display-mode: standalone) {
+  .view { padding-top: calc(env(safe-area-inset-top) + 6px); }
+}
