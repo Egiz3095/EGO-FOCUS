@@ -431,6 +431,111 @@
     return { 0: 'في وقت المهمة', 15: 'قبلها بـ 15 دقيقة', 30: 'قبلها بـ 30 دقيقة', 60: 'قبلها بساعة', 1440: 'قبلها بيوم' }[o] || ('قبلها بـ ' + o + ' دقيقة');
   }
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS };
+  // ---------- Focus sessions (pure logic; timestamps are the truth) ----------
+  // Record shape matches the native app's backup format:
+  // {id, taskID, title, plannedSeconds, startedAt, accumulatedSeconds,
+  //  runningSince, endedAt, status, createdAt, updatedAt} — ISO date strings,
+  //  status: running | paused | completed | cancelled.
+  const Focus = {
+    DURATIONS: [25, 50],
+    clampMinutes(m) { m = Math.round((+m || 25) / 5) * 5; return Math.min(180, Math.max(5, m)); },
+    create(id, taskID, title, minutes, now) {
+      const ts = now.toISOString();
+      return { id, taskID: taskID || null, title: (title || '').trim() || 'تركيز حر',
+        plannedSeconds: Focus.clampMinutes(minutes) * 60, startedAt: ts,
+        accumulatedSeconds: 0, runningSince: ts, endedAt: null, status: 'running',
+        createdAt: ts, updatedAt: ts };
+    },
+    isActive(s) { return !!s && (s.status === 'running' || s.status === 'paused'); },
+    active(list) { return (list || []).find(s => Focus.isActive(s)) || null; },
+    elapsed(s, now) {
+      let e = s.accumulatedSeconds || 0;
+      if (s.status === 'running' && s.runningSince) e += Math.max(0, (now - new Date(s.runningSince)) / 1000);
+      return Math.min(e, s.plannedSeconds);
+    },
+    remaining(s, now) { return Math.max(0, s.plannedSeconds - Focus.elapsed(s, now)); },
+    progress(s, now) { return s.plannedSeconds ? Focus.elapsed(s, now) / s.plannedSeconds : 0; },
+    // When a running session will finish (null when paused/finished).
+    endsAt(s) {
+      if (s.status !== 'running' || !s.runningSince) return null;
+      return new Date(new Date(s.runningSince).getTime() + (s.plannedSeconds - (s.accumulatedSeconds || 0)) * 1000);
+    },
+    pause(s, now) {
+      if (s.status !== 'running') return s;
+      s.accumulatedSeconds = Focus.elapsed(s, now); s.runningSince = null;
+      s.status = 'paused'; s.updatedAt = now.toISOString(); return s;
+    },
+    resume(s, now) {
+      if (s.status !== 'paused') return s;
+      s.runningSince = now.toISOString(); s.status = 'running'; s.updatedAt = s.runningSince; return s;
+    },
+    finish(s, now, completed) {
+      if (!Focus.isActive(s)) return s;
+      const end = Focus.endsAt(s);
+      if (completed && end && end <= now) { // auto-complete keeps the real end time
+        s.accumulatedSeconds = s.plannedSeconds; s.endedAt = end.toISOString();
+      } else {
+        s.accumulatedSeconds = Focus.elapsed(s, now); s.endedAt = now.toISOString();
+      }
+      s.runningSince = null; s.status = completed ? 'completed' : 'cancelled';
+      s.updatedAt = now.toISOString(); return s;
+    },
+    // Auto-complete a running session whose time ran out (e.g. while closed).
+    settle(s, now) {
+      if (s && s.status === 'running' && Focus.remaining(s, now) <= 0) { Focus.finish(s, now, true); return true; }
+      return false;
+    },
+    // Seconds actually focused, for reports (finished sessions only).
+    focusedSeconds(s) { return Focus.isActive(s) ? 0 : Math.min(s.accumulatedSeconds || 0, s.plannedSeconds || 0); },
+    report(list, now) {
+      const done = (list || []).filter(s => !Focus.isActive(s));
+      const today0 = D.startOfDay(now), week0 = D.addDays(today0, -6);
+      const sum = pred => done.filter(pred).reduce((a, s) => a + Focus.focusedSeconds(s), 0);
+      const byTask = {};
+      for (const s of done) {
+        const k = s.taskID || ('free:' + s.title);
+        byTask[k] = byTask[k] || { title: s.title, seconds: 0, sessions: 0 };
+        byTask[k].seconds += Focus.focusedSeconds(s); byTask[k].sessions++;
+      }
+      return {
+        todaySeconds: sum(s => new Date(s.endedAt || s.startedAt) >= today0),
+        weekSeconds: sum(s => new Date(s.endedAt || s.startedAt) >= week0),
+        totalSeconds: sum(() => true),
+        completedCount: done.filter(s => s.status === 'completed').length,
+        byTask: Object.values(byTask).sort((a, b) => b.seconds - a.seconds)
+      };
+    },
+    // Validate imported sessions: drop junk, dedupe ids, keep at most one active.
+    sanitize(list) {
+      if (!Array.isArray(list)) return [];
+      const seen = new Set(), out = [];
+      let activeKept = false;
+      for (const raw of list) {
+        if (!raw || typeof raw !== 'object') continue;
+        const id = typeof raw.id === 'string' && raw.id ? raw.id : null;
+        const planned = Math.round(+raw.plannedSeconds);
+        const started = new Date(raw.startedAt);
+        if (!id || seen.has(id) || !(planned >= 60 && planned <= 180 * 60) || isNaN(started)) continue;
+        const status = ['running', 'paused', 'completed', 'cancelled'].includes(raw.status) ? raw.status : 'cancelled';
+        const acc = Math.min(Math.max(0, +raw.accumulatedSeconds || 0), planned);
+        const iso = v => { const d = new Date(v); return isNaN(d) ? null : d.toISOString(); };
+        const s = { id, taskID: typeof raw.taskID === 'string' && raw.taskID ? raw.taskID : null,
+          title: (typeof raw.title === 'string' && raw.title.trim()) ? raw.title.trim().slice(0, 200) : 'تركيز حر',
+          plannedSeconds: planned, startedAt: started.toISOString(), accumulatedSeconds: acc,
+          runningSince: status === 'running' ? (iso(raw.runningSince) || started.toISOString()) : null,
+          endedAt: Focus.isActive({ status }) ? null : (iso(raw.endedAt) || started.toISOString()),
+          status, createdAt: iso(raw.createdAt) || started.toISOString(),
+          updatedAt: iso(raw.updatedAt) || started.toISOString() };
+        if (Focus.isActive(s)) {
+          if (activeKept) { s.status = 'cancelled'; s.runningSince = null; s.endedAt = s.updatedAt; }
+          else activeKept = true;
+        }
+        seen.add(id); out.push(s);
+      }
+      return out.sort((a, b) => new Date(b.startedAt) - new Date(a.startedAt)).slice(0, 1000);
+    }
+  };
+
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

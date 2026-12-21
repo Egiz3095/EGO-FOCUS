@@ -62,7 +62,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], settings: { appearance: 'system', remindersEnabled: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true } };
   let db;
   function load() {
@@ -70,6 +70,7 @@
     if (!db) db = JSON.parse(JSON.stringify(defaults));
     db.settings = Object.assign({}, defaults.settings, db.settings || {});
     db.fired = db.fired || [];
+    db.focusSessions = window.EGOCore.Focus.sanitize(db.focusSessions);
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
@@ -115,7 +116,7 @@
         if (t.recurrence === 'none') { t.completed = true; t.completedAt = n.toISOString(); }
         else t.due = Recurrence.nextOccurrence(due(t), n, t.recurrence, t.anchorDay).toISOString();
       }
-      t.updatedAt = n.toISOString(); persist();
+      t.updatedAt = n.toISOString(); buzz(t.completed || t.recurrence !== 'none' ? 30 : 15); persist();
     },
     remove(t) {
       const idx = db.tasks.indexOf(t), events = db.events.filter(e => e.taskId === t.id);
@@ -146,7 +147,15 @@
       return { s, e, completed, pending, overdue, total, rate: total ? completed / total : 0 };
     }
   };
-  function persist() { save(); render(); Push.sync(); }
+  function persist() { save(); render(); Push.sync(); updateBadge(); }
+  const buzz = p => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) { /* iOS Safari: unsupported */ } };
+  function updateBadge() {
+    try {
+      if (!navigator.setAppBadge) return;
+      const c = S.overdue().length + S.todayOpen().length;
+      if (c > 0) navigator.setAppBadge(c); else navigator.clearAppBadge && navigator.clearAppBadge();
+    } catch (e) { /* badge unsupported */ }
+  }
   function streak() {
     const days = new Set(db.events.map(e => D.startOfDay(new Date(e.completedAt)).getTime()));
     let d = D.startOfDay(now()); if (!days.has(d.getTime())) d = D.addDays(d, -1);
@@ -248,6 +257,9 @@
           out.push({ id: 'brief|' + at.getTime(), at: at.getTime(), title: 'صباحك منظّم مع EGO FOCUS', body: c ? `لديك ${c} مهمة اليوم. ركّز على ما يهمك.` : 'ركّز على ما يهمك. افتح التطبيق لتخطيط يومك.' });
         }
       }
+      const fs = window.EGOCore.Focus.active(db.focusSessions || []);
+      const fEnd = fs && window.EGOCore.Focus.endsAt(fs);
+      if (fEnd && fEnd > n) out.push({ id: 'focus|' + fs.id + '|' + fEnd.getTime(), at: fEnd.getTime(), title: 'EGO FOCUS — انتهى التركيز', body: s.pushShowTitles ? 'انتهت جلسة التركيز «' + fs.title + '». أحسنت!' : 'انتهت جلسة التركيز. أحسنت!' });
       return out.sort((a, b) => a.at - b.at).slice(0, 300);
     },
     _timer: null,
@@ -401,11 +413,12 @@
         <button class="item btn" data-act="privacy">${icon('lock')} بيان الخصوصية</button>
         <div class="item"><span>مكان التخزين</span><span class="val">على هذا الجهاز فقط</span></div>
         <div class="item"><span>المهام المحفوظة</span><span class="val">${db.tasks.length}</span></div>
+        <div class="item"><span>جلسات التركيز المحفوظة</span><span class="val">${(db.focusSessions || []).length}</span></div>
         <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية (تصدير)</button>
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">1.1 (ويب)</span></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">1.2 (ويب)</span></div></div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -517,7 +530,7 @@
     applyTheme();
     const scrollY = window.scrollY;
     const views = Object.assign({ home: viewHome, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
-    const tabs = [['home', 'الرئيسية', 'home'], ['calendar', 'التقويم', 'calendar'], ['reports', 'التقارير', 'chart'], ['settings', 'الإعدادات', 'gear']];
+    const tabs = [['home', 'الرئيسية', 'home'], ['calendar', 'التقويم', 'calendar'], ['settings', 'الإعدادات', 'gear']]; // notes + focus insert via EXT.tabs; reports open from the focus header
     EXT.tabs.forEach(t => tabs.splice(t.at, 0, [t.id, t.title, t.icon]));
     const tabIcon = n => P[n] ? icon(n) : (EXT.icon ? EXT.icon(n) : '');
     let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span></button>`).join('')}</nav>`;
@@ -780,8 +793,10 @@
       try {
         const j = JSON.parse(r.result), d = j.data || j;
         if (!Array.isArray(d.tasks)) throw new Error('bad');
-        if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة من النسخة الاحتياطية؟`)) return;
+        const nFocus = window.EGOCore.Focus.sanitize(d.focusSessions).length;
+        if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''} من النسخة الاحتياطية؟`)) return;
         db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {});
+        db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
         save(); render(); toast('تمت استعادة البيانات.');
       } catch (e) { toast('الملف غير صالح.'); }
     };
@@ -819,7 +834,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
@@ -829,7 +844,28 @@
     if (document.hidden) { EXT.onHidden.forEach(f => f()); return; }
     EXT.onVisible.forEach(f => f()); render(); checkReminders(); Push.sync();
   });
-  Push.sync();
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+  Push.sync(); updateBadge();
+  const startTab = new URLSearchParams(location.search).get('tab');
+  if (startTab && ['home', 'calendar', 'notes', 'focus', 'reports', 'settings'].includes(startTab)) { ui.tab = startTab; render(); }
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    let refreshing = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
+    navigator.serviceWorker.register('sw.js').then(reg => {
+      const offer = worker => {
+        if (!worker || !navigator.serviceWorker.controller) return;
+        const el = document.createElement('div'); el.className = 'undo update-bar';
+        el.innerHTML = '<span>يتوفر تحديث جديد لـ EGO FOCUS</span><button>تحديث الآن</button>';
+        el.querySelector('button').onclick = () => { el.remove(); worker.postMessage({ type: 'SKIP_WAITING' }); };
+        document.body.appendChild(el);
+      };
+      if (reg.waiting) offer(reg.waiting);
+      reg.addEventListener('updatefound', () => {
+        const w = reg.installing;
+        w && w.addEventListener('statechange', () => { if (w.state === 'installed') offer(w); });
+      });
+      setInterval(() => reg.update().catch(() => {}), 60 * 60000);
+      document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    }).catch(() => {});
+  }
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
 })();
