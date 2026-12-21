@@ -580,6 +580,83 @@
         if (to <= now) to = D.suggestedDue(now);
         return { id: t.id, from: t.due, to: to.toISOString() };
       });
+    },
+    // Local calendar day key (yyyy-mm-dd) for per-day home state.
+    dayKey(d) {
+      const p = n => String(n).padStart(2, '0');
+      return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
+    },
+    // Today timeline from itemsOn-style entries {t, date, proj}: timed tasks
+    // (anything not exactly midnight) ordered by time then priority, untimed
+    // (midnight = no specific time) grouped after, and the index where the
+    // «الآن» marker belongs inside the timed list.
+    timeline(entries, now) {
+      const rank = { low: 0, normal: 1, high: 2, urgent: 3 };
+      const timed = [], untimed = [];
+      for (const x of entries || []) {
+        if (!x || !x.t || !(x.date instanceof Date) || isNaN(x.date)) continue;
+        (x.date.getHours() === 0 && x.date.getMinutes() === 0 ? untimed : timed).push(x);
+      }
+      timed.sort((a, b) => (a.date - b.date) || ((rank[b.t.priority] || 1) - (rank[a.t.priority] || 1)));
+      untimed.sort((a, b) => ((rank[b.t.priority] || 1) - (rank[a.t.priority] || 1)) || String(a.t.title).localeCompare(String(b.t.title)));
+      let nowIndex = timed.findIndex(x => x.date > now);
+      if (nowIndex < 0) nowIndex = timed.length;
+      return { timed, untimed, nowIndex };
+    },
+    // Top-3 priorities for today: {date, ids} persisted in settings (so it
+    // rides along in backups). A different day resets to empty.
+    sanitizeTop3(raw, now) {
+      const today = Home.dayKey(now);
+      if (!raw || raw.date !== today || !Array.isArray(raw.ids)) return { date: today, ids: [] };
+      return { date: today, ids: [...new Set(raw.ids.filter(id => typeof id === 'string' && id))].slice(0, 3) };
+    },
+    toggleTop3(raw, id, now) {
+      const state = Home.sanitizeTop3(raw, now);
+      if (state.ids.includes(id)) return { state: { date: state.date, ids: state.ids.filter(x => x !== id) }, ok: true, added: false };
+      if (state.ids.length >= 3) return { state, ok: false, added: false };
+      return { state: { date: state.date, ids: [...state.ids, id] }, ok: true, added: true };
+    },
+    // Morning/evening brief: morning before 17:00 (today's count + most
+    // important), evening from 17:00 (done today + remaining incl. overdue).
+    // `dismissed` is the stored dismissal key; show=false when it matches.
+    brief(list, now, dismissed, events) {
+      const mode = now.getHours() >= 17 ? 'evening' : 'morning';
+      const endToday = D.addDays(D.startOfDay(now), 1);
+      const open = (list || []).filter(t => t && !t.completed);
+      const remaining = open.filter(t => new Date(t.due) < endToday);
+      const todayOpen = open.filter(t => D.sameDay(new Date(t.due), now));
+      const doneToday = Array.isArray(events)
+        ? events.filter(e => e && e.completedAt && D.sameDay(new Date(e.completedAt), now)).length
+        : (list || []).filter(t => t && t.completed && t.completedAt && D.sameDay(new Date(t.completedAt), now)).length;
+      const key = Home.dayKey(now) + ':' + mode;
+      return { mode, key, show: dismissed !== key, todayCount: todayOpen.length,
+        overdue: open.filter(t => new Date(t.due) < now).length,
+        remaining: remaining.length, doneToday, top: Home.nextTask(list, now) };
+    },
+    // Plan rolling every remaining (open, due before tomorrow) task to
+    // tomorrow at the same time. Pure [{id, from, to}] for undo.
+    rollRemaining(list, now) {
+      const endToday = D.addDays(D.startOfDay(now), 1);
+      return (list || []).filter(t => t && !t.completed && new Date(t.due) < endToday)
+        .map(t => ({ id: t.id, from: t.due, to: D.addDays(new Date(t.due), 1).toISOString() }));
+    },
+    // Global search across tasks + notes. Arabic-insensitive (أ/إ/آ→ا, ة→ه,
+    // ى→ي, diacritics/digits folded). Notes arrive pre-extracted as
+    // {id, title, text, locked, updatedAt}; locked notes match by title only.
+    search(tasks, notes, q) {
+      const fold = s => normalizeLetters(clean(String(s ?? ''))).toLowerCase().replace(/\s+/g, ' ').trim();
+      const needle = fold(q);
+      if (!needle) return { tasks: [], notes: [] };
+      const hit = (...fields) => fields.some(f => fold(f).includes(needle));
+      const rank = { low: 0, normal: 1, high: 2, urgent: 3 };
+      return {
+        tasks: (tasks || []).filter(t => t && hit(t.title, t.details, t.notes))
+          .sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due)) || ((rank[b.priority] || 1) - (rank[a.priority] || 1)))
+          .slice(0, 8),
+        notes: (notes || []).filter(n => n && (hit(n.title) || (!n.locked && hit(n.text))))
+          .sort((a, b) => new Date(b.updatedAt || 0) - new Date(a.updatedAt || 0))
+          .slice(0, 8)
+      };
     }
   };
   const Dictation = {

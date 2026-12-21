@@ -143,6 +143,65 @@ t('home reschedule overdue to today, pure with undo data', () => {
   assert.equal(list[0].due, new Date(2026, 10, 20, 7, 30).toISOString()); // not mutated
   assert.deepEqual(Home.rescheduleOverdue([], NOW), []);
 });
+t('home timeline: timed order, untimed group, now marker', () => {
+  const mk = (id, h, m, extra) => ({ t: Object.assign({ id, title: id, priority: 'normal' }, extra), date: new Date(2026, 10, 21, h, m), proj: false });
+  const tl = Home.timeline([mk('evening', 18, 0), mk('morning', 7, 0), mk('anytime-low', 0, 0),
+    mk('anytime-urgent', 0, 0, { priority: 'urgent' }), mk('noon', 12, 30), null, { t: null, date: new Date() }], NOW); // NOW 08:00
+  assert.deepEqual(tl.timed.map(x => x.t.id), ['morning', 'noon', 'evening']);
+  assert.deepEqual(tl.untimed.map(x => x.t.id), ['anytime-urgent', 'anytime-low']);
+  assert.equal(tl.nowIndex, 1); // marker between morning and noon
+  assert.equal(Home.timeline([mk('early', 6, 0)], NOW).nowIndex, 1); // all past: marker at end
+  assert.equal(Home.timeline([mk('late', 23, 0)], NOW).nowIndex, 0);
+  assert.deepEqual(Home.timeline([], NOW), { timed: [], untimed: [], nowIndex: 0 });
+});
+t('home top3: limit 3, toggle, day reset, sanitize', () => {
+  let r = Home.toggleTop3(null, 'a', NOW); assert.ok(r.ok && r.added);
+  r = Home.toggleTop3(r.state, 'b', NOW); r = Home.toggleTop3(r.state, 'c', NOW);
+  assert.deepEqual(r.state.ids, ['a', 'b', 'c']);
+  const full = Home.toggleTop3(r.state, 'd', NOW);
+  assert.ok(!full.ok); assert.deepEqual(full.state.ids, ['a', 'b', 'c']);
+  const off = Home.toggleTop3(r.state, 'b', NOW);
+  assert.ok(off.ok && !off.added); assert.deepEqual(off.state.ids, ['a', 'c']);
+  const tomorrow = new Date(2026, 10, 22, 8, 0);
+  assert.deepEqual(Home.sanitizeTop3(r.state, tomorrow), { date: '2026-11-22', ids: [] }); // resets next day
+  assert.deepEqual(Home.sanitizeTop3({ date: '2026-11-21', ids: ['a', 'a', 5, '', 'b', 'c', 'd'] }, NOW).ids, ['a', 'b', 'c']);
+  assert.deepEqual(Home.sanitizeTop3('junk', NOW).ids, []);
+});
+t('home brief: morning/evening switch, counts, dismiss, roll plan', () => {
+  const mk = (id, due, extra) => Object.assign({ id, title: id, due: due.toISOString(), priority: 'normal', completed: false }, extra);
+  const list = [mk('late', new Date(2026, 10, 20, 9, 0)), mk('today', new Date(2026, 10, 21, 18, 0)),
+    mk('tomorrow', new Date(2026, 10, 22, 9, 0)),
+    mk('done', new Date(2026, 10, 21, 7, 0), { completed: true, completedAt: new Date(2026, 10, 21, 7, 30).toISOString() })];
+  const am = Home.brief(list, NOW, '');
+  assert.equal(am.mode, 'morning'); assert.equal(am.todayCount, 1); assert.equal(am.overdue, 1);
+  assert.equal(am.top.id, 'late'); assert.ok(am.show);
+  assert.ok(!Home.brief(list, NOW, am.key).show); // dismissed for this morning
+  const pm = Home.brief(list, new Date(2026, 10, 21, 19, 0), am.key);
+  assert.equal(pm.mode, 'evening'); assert.ok(pm.show); // morning dismissal does not hide evening
+  assert.equal(pm.doneToday, 1); assert.equal(pm.remaining, 2); // late + today, not tomorrow
+  const withEvents = Home.brief(list, new Date(2026, 10, 21, 19, 0), '',
+    [{ completedAt: new Date(2026, 10, 21, 10, 0).toISOString() }, { completedAt: new Date(2026, 10, 20, 10, 0).toISOString() }]);
+  assert.equal(withEvents.doneToday, 1);
+  const plan = Home.rollRemaining(list, new Date(2026, 10, 21, 19, 0));
+  assert.deepEqual(plan.map(x => x.id), ['late', 'today']);
+  assert.deepEqual(ymdhm(new Date(plan[1].to)), [2026, 11, 22, 18, 0]);
+  assert.equal(plan[0].from, list[0].due); // undo data, list untouched
+  assert.equal(list[1].due, new Date(2026, 10, 21, 18, 0).toISOString());
+});
+t('home search: tasks + notes, Arabic-insensitive, locked title-only', () => {
+  const tasks = [{ id: 't1', title: 'مراجعة الفواتير', details: '', notes: '', due: new Date(2026, 10, 22, 9, 0).toISOString(), priority: 'normal', completed: false },
+    { id: 't2', title: 'اجتماع', details: 'عن فاتورة الكهرباء', notes: '', due: new Date(2026, 10, 21, 9, 0).toISOString(), priority: 'normal', completed: false },
+    { id: 't3', title: 'شراء خبز', details: '', notes: '', due: new Date(2026, 10, 21, 9, 0).toISOString(), priority: 'normal', completed: false }];
+  const notes = [{ id: 'n1', title: 'أفكار المشروع', text: 'خطة الإطلاق', locked: false, updatedAt: new Date(2026, 10, 20).toISOString() },
+    { id: 'n2', title: 'سرية', text: 'فواتير مخفية', locked: true, updatedAt: new Date(2026, 10, 21).toISOString() }];
+  const r = Home.search(tasks, notes, 'فواتير');
+  assert.deepEqual(r.tasks.map(x => x.id), ['t1']); // t2 has فاتورة (singular), not فواتير
+  assert.deepEqual(r.notes.map(x => x.id), []);     // locked note body never searched
+  assert.deepEqual(Home.search(tasks, notes, 'افكار').notes.map(x => x.id), ['n1']); // أ folded
+  assert.deepEqual(Home.search(tasks, notes, 'سريه').notes.map(x => x.id), ['n2']);  // ة folded, title ok
+  assert.deepEqual(Home.search(tasks, notes, '  '), { tasks: [], notes: [] });
+  assert.deepEqual(Home.search(null, null, 'x'), { tasks: [], notes: [] });
+});
 t('dictation appends without wiping, with spacing', () => {
   assert.equal(Dictation.insert('', 'اجتماع بكرة').text, 'اجتماع بكرة');
   assert.equal(Dictation.insert('اجتماع', 'بكرة الساعة 10').text, 'اجتماع بكرة الساعة 10');
