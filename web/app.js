@@ -93,7 +93,7 @@
       const t = { id: uid(), title, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
         priority: draft.priority || 'normal', category: draft.category || 'personal', recurrence: draft.recurrence || 'none',
         anchorDay: draft.recurrence === 'monthly' ? d.getDate() : 0, offsets: [...new Set(draft.offsets || [])].sort((a, b) => a - b),
-        completed: false, completedAt: null, createdAt: ts, updatedAt: ts };
+        completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null };
       db.tasks.push(t); persist(); return t;
     },
     update(t, draft) {
@@ -263,6 +263,9 @@
     return o === 0 ? 'حان الآن موعد: ' + t.title : o === 1440 ? 'غداً الساعة ' + F.time(occ) + ': ' + t.title : 'بعد ' + span + ' (' + F.time(occ) + '): ' + t.title;
   }
 
+  // ---------- Extension hooks (used by notes.js) ----------
+  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, onVisible: [], onHidden: [], miniSheets: [] };
+
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
     period: 'week', showAllDone: false, filter: 'open', search: '', assistant: null };
@@ -346,6 +349,7 @@
       ${secHead(isToday ? 'مهام اليوم' : F.dayMonth(ui.calSel), items.length)}
       ${items.length ? items.map(x => taskRow(x.t, { date: x.date, proj: x.proj, timeOnly: true })).join('') + (items.some(x => x.proj) ? `<div class="subtle small">${icon('repeat')} المهام المتكررة تظهر في مواعيدها القادمة؛ يمكن إنجاز الموعد الحالي فقط.</div>` : '')
         : empty('cal', 'يوم بلا مهام', 'اضغط + لإضافة مهمة في ' + F.dayMonth(ui.calSel) + '.')}
+      ${EXT.calendarExtra ? EXT.calendarExtra(ui.calSel) : ''}
       </div><button class="fab" data-act="quickAddDay" aria-label="إضافة مهمة">${icon('plus')}</button>`;
   }
 
@@ -439,6 +443,7 @@
         <label class="item"><span>تفعيل التذكير</span><span class="switch"><input type="checkbox" data-f="remOn" ${d.remOn ? 'checked' : ''}><span></span></span></label>
         ${d.remOn ? ALLOWED_OFFSETS.map(o => `<label class="item"><span>${reminderLabel(o)}</span><span class="switch"><input type="checkbox" data-off="${o}" ${d.offsets.includes(o) ? 'checked' : ''}><span></span></span></label>`).join('') : ''}</div>
       <div class="group-title">ملاحظات</div><div class="group"><div class="item"><textarea data-f="notes" placeholder="أضف ملاحظات">${esc(d.notes)}</textarea></div></div>
+      ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
       ${t ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="sheetToggle">${icon('check')} ${t.completed ? 'إعادة فتح المهمة' : (t.recurrence === 'none' ? 'تم التنفيذ' : 'تم التنفيذ (الانتقال للموعد التالي)')}</button>
         <button class="item btn red" data-act="delete">${icon('trash')} حذف المهمة</button></div>` : ''}
     </div>`;
@@ -511,21 +516,28 @@
   function render() {
     applyTheme();
     const scrollY = window.scrollY;
-    const views = { home: viewHome, calendar: viewCalendar, reports: viewReports, settings: viewSettings };
+    const views = Object.assign({ home: viewHome, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
     const tabs = [['home', 'الرئيسية', 'home'], ['calendar', 'التقويم', 'calendar'], ['reports', 'التقارير', 'chart'], ['settings', 'الإعدادات', 'gear']];
-    let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${icon(t[2])}<span>${t[1]}</span></button>`).join('')}</nav>`;
+    EXT.tabs.forEach(t => tabs.splice(t.at, 0, [t.id, t.title, t.icon]));
+    const tabIcon = n => P[n] ? icon(n) : (EXT.icon ? EXT.icon(n) : '');
+    let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span></button>`).join('')}</nav>`;
+    const pageScroll = document.querySelector('.page-body')?.scrollTop || 0;
+    if (ui.page && EXT.page) html += EXT.page();
     if (ui.sheet) {
-      const sheets = { editor: sheetEditor, all: sheetAll, privacy: sheetPrivacy, assistant: sheetAssistant, quick: sheetQuick };
+      const sheets = Object.assign({ editor: sheetEditor, all: sheetAll, privacy: sheetPrivacy, assistant: sheetAssistant, quick: sheetQuick }, EXT.sheets);
       const prevScroll = document.querySelector('.sheet-body')?.scrollTop || 0;
-      html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${ui.sheet === 'quick' ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
+      const mini = ui.sheet === 'quick' || EXT.miniSheets.includes(ui.sheet);
+      html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
       $app().innerHTML = html;
       const sb = document.querySelector('.sheet-body'); if (sb) sb.scrollTop = prevScroll;
       if (ui.sheet === 'quick' && ui.quick.focus) { ui.quick.focus = false; const el = document.getElementById('qaTitle'); el && el.focus(); }
       document.body.style.overflow = 'hidden';
     } else {
-      $app().innerHTML = html; document.body.style.overflow = '';
+      $app().innerHTML = html; document.body.style.overflow = ui.page ? 'hidden' : '';
       window.scrollTo(0, scrollY);
     }
+    const pb = document.querySelector('.page-body'); if (pb) pb.scrollTop = pageScroll;
+    if (EXT.afterRender) EXT.afterRender();
     if (!db.settings.onboarded) { $app().insertAdjacentHTML('beforeend', onboarding()); document.body.style.overflow = 'hidden'; }
   }
 
@@ -549,9 +561,10 @@
     const r = parse(text, now(), def >= 0 ? [def] : []);
     return r.dateDetected && r.timeDetected && r.title ? r : null;
   }
-  function openQuick(day) {
+  function openQuick(day, preset) {
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
-    ui.quick = { title: '', due: d, priority: 'normal', remind: +db.settings.defaultReminder >= 0, hint: '', parsed: null, focus: true };
+    ui.quick = { title: '', due: d, priority: 'normal', remind: +db.settings.defaultReminder >= 0, hint: '', parsed: null, focus: true, noteId: null };
+    if (preset) { Object.assign(ui.quick, preset); ui.quick.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null; ui.quick.hint = hintHtml(ui.quick.parsed); }
     openSheet('quick');
   }
   function hintHtml(r) { return r ? `<div class="qhint">${icon('calendar')} سيُضاف في ${F.dateTime(r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}: <b>${esc(r.title)}</b></div>` : ''; }
@@ -676,6 +689,7 @@
         S.add({ title: a.draft.title, due: a.draft.due, recurrence: a.draft.recurrence, offsets: a.draft.offsets, priority: 'normal', category: 'personal' });
         closeSheet(); toast('تمت إضافة المهمة.'); maybeAskNotifications(a.draft);
       } break;
+      default: if (EXT.acts[act]) EXT.acts[act](el, e);
     }
   });
 
@@ -684,7 +698,8 @@
     if (!q.title.trim()) return;
     ui.sheet = null;
     S.add({ title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, category: 'personal', recurrence: r ? r.recurrence : 'none',
-      offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [] });
+      offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [], noteId: q.noteId || null });
+    if (q.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.');
     maybeAskNotifications({ offsets: q.remind ? [0] : [] });
   }
   document.addEventListener('submit', e => {
@@ -776,8 +791,8 @@
   // ---------- Swipe: right = complete / reopen, left = delete (with undo) ----------
   let sw = null, swallowClick = false;
   document.addEventListener('touchstart', e => {
-    const wrap = e.target.closest('[data-swipe]'); if (!wrap || e.target.closest('.check')) return;
-    const t = e.touches[0]; sw = { wrap, row: wrap.querySelector('.task'), x: t.clientX, y: t.clientY, dx: 0, active: false };
+    const wrap = e.target.closest('[data-swipe],[data-swipe-note]'); if (!wrap || e.target.closest('.check')) return;
+    const t = e.touches[0]; sw = { wrap, row: wrap.querySelector('.task, .note-row'), x: t.clientX, y: t.clientY, dx: 0, active: false };
   }, { passive: true });
   document.addEventListener('touchmove', e => {
     if (!sw) return; const t = e.touches[0], dx = t.clientX - sw.x, dy = t.clientY - sw.y;
@@ -790,6 +805,11 @@
     if (!sw) return; const { wrap, row, dx, active } = sw; sw = null;
     if (!active) return; swallowClick = true; setTimeout(() => { swallowClick = false; }, 350);
     row.classList.remove('dragging');
+    if (wrap.dataset.swipeNote && EXT.swipe.note) {
+      if (Math.abs(dx) > 90) { row.style.transform = `translateX(${dx > 0 ? 110 : -110}%)`; row.style.opacity = '0'; setTimeout(() => EXT.swipe.note(wrap.dataset.swipeNote, dx > 0 ? 'right' : 'left'), 220); }
+      else { row.style.transform = ''; setTimeout(() => wrap.classList.remove('left', 'right'), 300); }
+      return;
+    }
     const t = S.get(wrap.dataset.swipe);
     if (t && dx > 90) { row.style.transform = 'translateX(110%)'; setTimeout(() => S.toggle(t), 220); }
     else if (t && dx < -90) { row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; setTimeout(() => S.remove(t), 220); }
@@ -799,11 +819,16 @@
 
   // ---------- Boot ----------
   load();
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow };
+  (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
   checkReminders();
   setInterval(checkReminders, 20000);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { render(); checkReminders(); Push.sync(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { EXT.onHidden.forEach(f => f()); return; }
+    EXT.onVisible.forEach(f => f()); render(); checkReminders(); Push.sync();
+  });
   Push.sync();
   if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
