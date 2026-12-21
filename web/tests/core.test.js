@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Dictation } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -113,6 +113,35 @@ t('tasks group overdue/today/upcoming/completed', () => {
   assert.deepEqual(g.upcoming.map(x => x.id), ['tomorrow']);
   assert.deepEqual(g.completed.map(x => x.id), ['done']);
   assert.deepEqual(Tasks.group(null, NOW), { overdue: [], today: [], upcoming: [], completed: [] });
+});
+t('home next task: overdue, then today, then upcoming', () => {
+  const mk = (id, due, extra) => Object.assign({ id, title: id, due: due.toISOString(), priority: 'normal', completed: false }, extra);
+  const list = [mk('tomorrow', new Date(2026, 10, 22, 9, 0)), mk('today-late', new Date(2026, 10, 21, 18, 0)),
+    mk('today-early', new Date(2026, 10, 21, 10, 0)), mk('late', new Date(2026, 10, 21, 7, 0)),
+    mk('done-late', new Date(2026, 10, 20, 9, 0), { completed: true })];
+  assert.equal(Home.nextTask(list, NOW).id, 'late');
+  assert.equal(Home.nextTask(list.filter(x => x.id !== 'late'), NOW).id, 'today-early');
+  assert.equal(Home.nextTask([mk('tomorrow', new Date(2026, 10, 22, 9, 0))], NOW).id, 'tomorrow');
+  assert.equal(Home.nextTask([], NOW), null);
+});
+t('home week strip: Sunday first, today flagged', () => {
+  const w = Home.weekStrip(NOW); // Sat 21 Nov 2026
+  assert.equal(w.length, 7);
+  assert.deepEqual(ymd(w[0].day), [2026, 11, 15]); // Sunday
+  assert.deepEqual(ymd(w[6].day), [2026, 11, 21]); // Saturday = today
+  assert.deepEqual(w.map(x => x.isToday), [false, false, false, false, false, false, true]);
+});
+t('home reschedule overdue to today, pure with undo data', () => {
+  const mk = (id, due, extra) => Object.assign({ id, title: id, due: due.toISOString(), priority: 'normal', completed: false }, extra);
+  const list = [mk('late-am', new Date(2026, 10, 20, 7, 30)), mk('late-pm', new Date(2026, 10, 20, 18, 0)),
+    mk('today', new Date(2026, 10, 21, 18, 0)), mk('done', new Date(2026, 10, 19, 9, 0), { completed: true })];
+  const plan = Home.rescheduleOverdue(list, NOW); // NOW = 08:00
+  assert.deepEqual(plan.map(x => x.id), ['late-am', 'late-pm']);
+  assert.deepEqual(ymdhm(new Date(plan[0].to)), [2026, 11, 21, 9, 0]);  // past time -> next hour
+  assert.deepEqual(ymdhm(new Date(plan[1].to)), [2026, 11, 21, 18, 0]); // keeps its time
+  assert.equal(plan[0].from, list[0].due);
+  assert.equal(list[0].due, new Date(2026, 10, 20, 7, 30).toISOString()); // not mutated
+  assert.deepEqual(Home.rescheduleOverdue([], NOW), []);
 });
 t('dictation appends without wiping, with spacing', () => {
   assert.equal(Dictation.insert('', 'اجتماع بكرة').text, 'اجتماع بكرة');

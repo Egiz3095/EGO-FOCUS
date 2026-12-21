@@ -280,7 +280,7 @@
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
-    period: 'week', showAllDone: false, filter: 'open', search: '', taskFilter: 'all', taskSearch: '', assistant: null };
+    period: 'week', showAllDone: false, homeDay: null, filter: 'open', search: '', taskFilter: 'all', taskSearch: '', assistant: null };
   const $app = () => document.getElementById('app');
 
   function applyTheme() {
@@ -316,31 +316,66 @@
   const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 
   // ---------- Views ----------
+  function noteTitle(n) {
+    if ((n.title || '').trim()) return n.title.trim();
+    if (n.locked) return 'ملاحظة مقفلة';
+    const text = (n.html || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    return text.slice(0, 60) || 'ملاحظة بدون عنوان';
+  }
   function viewHome() {
     const n = now(), h = n.getHours();
     const greet = h >= 4 && h < 12 ? 'صباح الخير' : h < 17 && h >= 12 ? 'نهارك سعيد' : 'مساء الخير';
+    const dayMsg = h < 12 ? 'ابدأ بالأهم، والباقي يأتي.' : h < 17 ? 'نصف اليوم مضى — خطوة واحدة أخرى.' : 'اختم يومك بهدوء.';
     const st = S.stats('day'), over = S.overdue(), today = S.todayOpen(), up = S.upcoming(), done = S.completed();
+    const next = window.EGOCore.Home.nextTask(db.tasks, n);
+    const selDay = ui.homeDay && !D.sameDay(ui.homeDay, n) ? ui.homeDay : D.startOfDay(n);
+    const selItems = S.itemsOn(selDay).filter(x => !x.t.completed);
+    const notes = [...(db.notes || [])].sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
+    const stripNotes = [...notes.filter(x => x.pinned), ...notes.filter(x => !x.pinned)].slice(0, 8);
+    const nextWhen = next ? (due(next) < n ? 'متأخرة · ' + F.dateTime(due(next)) : D.sameDay(due(next), n) ? 'اليوم · ' + F.time(due(next)) : F.dateTime(due(next))) : '';
     let html = `<div class="view">
       <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${greet}</h1><div class="slogan">ركّز على ما يهمك.</div></div>
       <button class="circle-btn" data-act="goTasks" aria-label="كل المهام">${icon('list')}</button></div>
       ${!isStandalone() ? `<div class="install">${icon('share')}<div>لتثبيت التطبيق على الآيفون: اضغط زر <b>المشاركة</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div></div>` : ''}
-      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… مثل: اجتماع بكرة 10 الصبح" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="button" class="mic-btn alt" data-act="assistant" aria-label="المساعد الذكي">${icon('msg')}</button></form><div id="quickHint"></div>
-      <div class="hero"><div style="flex:1;position:relative;z-index:1"><div class="lbl">إنتاجيتك اليوم</div><div class="big">أنجزت <b class="num">${st.completed}</b> من <span class="num">${st.total}</span></div>
+      <form class="quick" data-form="quick"><span class="lead">${icon('plusc')}</span><input id="quickInput" placeholder="مهمة جديدة… اكتب واضغط إضافة" autocomplete="off" enterkeyhint="done">
+        <button type="button" class="mic-btn" data-act="dictate" data-for="quickInput" aria-label="إملاء صوتي للمهمة">${icon('mic')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="quickHint"></div>
+      <div class="shortcut-row">
+        <button data-act="quickAdd">${icon('plusc')} مهمة جديدة</button>
+        <button data-act="noteNew">${icon('book')} ملاحظة جديدة</button>
+        <button data-act="goCalendar">${icon('calendar')} التقويم</button></div>`;
+    if (next) html += `<div class="next-card p-${next.priority}">
+      <div class="next-lbl">${icon('sun')} التالي</div>
+      <button class="next-title" data-act="edit" data-id="${next.id}">${esc(next.title)}</button>
+      <div class="meta"><span class="${due(next) < n ? 'late' : ''}">${icon(due(next) < n ? 'alert' : 'clock')} ${nextWhen}</span>${next.priority === 'high' || next.priority === 'urgent' ? `<span class="badge">${label(PRIORITIES, next.priority)}</span>` : ''}</div>
+      <div class="next-actions"><button class="btn-main" data-act="nextDone" data-id="${next.id}">${icon('check')} إنجاز</button>
+      <button class="btn-ghost" data-act="nextPostpone" data-id="${next.id}">${icon('clock')} تأجيل لغداً</button></div></div>`;
+    if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
+      <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
+    html += `<div class="hero"><div style="flex:1;position:relative;z-index:1"><div class="lbl">إنتاجيتك اليوم</div><div class="big">أنجزت <b class="num">${st.completed}</b> من <span class="num">${st.total}</span></div>
+        <div class="hero-msg">${st.total && st.completed === st.total ? 'يوم مكتمل — أحسنت.' : dayMsg}</div>
         <div class="pills"><div><b class="num">${today.length}</b><span>متبقية</span></div><div><b class="num">${over.length}</b><span>متأخرة</span></div><div><b class="num">${up.length}</b><span>قادمة</span></div></div>
         ${streak() > 1 ? `<div class="streak">${icon('sun')} ${streak()} أيام متتالية من الإنجاز</div>` : ''}</div>${ring(st.rate)}</div>`;
-    if (over.length) html += secHead('مهام متأخرة', over.length, 'red') + over.map(t => taskRow(t)).join('');
-    html += secHead('مهام اليوم', today.length) + (today.length ? today.map(t => taskRow(t, { timeOnly: true })).join('')
-      : empty(st.completed ? 'done' : 'sun', st.completed ? 'أنهيت مهام اليوم' : 'يومك صفحة بيضاء', st.completed ? 'إنجاز رائع. استمتع بباقي يومك أو خطّط للغد.' : 'اكتب أول مهمة في الأعلى أو قلها بصوتك.'));
-    html += secHead('المهام القادمة', up.length) + (up.length ? up.slice(0, 6).map(t => taskRow(t)).join('') + (up.length > 6 ? `<button class="link-btn" data-act="goTasks">عرض كل المهام القادمة (${up.length})</button>` : '')
-      : empty('cal', 'لا مهام قادمة', 'جدولك القادم فارغ. خطّط لأسبوعك من التقويم.'));
+    html += `<div class="week-strip">${window.EGOCore.Home.weekStrip(n).map(w => {
+      const c = S.itemsOn(w.day).filter(x => !x.t.completed).length;
+      return `<button class="week-day ${w.isToday ? 'today' : ''} ${D.sameDay(w.day, selDay) ? 'sel' : ''}" data-act="homeDay" data-day="${w.day.getTime()}" aria-label="${F.fullDate(w.day)}">
+        <span>${F.wdShort(w.day)}</span><b>${w.day.getDate()}</b><i class="${c ? 'has' : ''}">${c || ''}</i></button>`;
+    }).join('')}</div>`;
+    html += secHead(D.sameDay(selDay, n) ? 'مهام اليوم' : F.dayMonth(selDay), selItems.length)
+      + (selItems.length ? selItems.map(x => taskRow(x.t, { date: x.date, proj: x.proj, timeOnly: true })).join('')
+        : empty('sun', D.sameDay(selDay, n) ? 'يومك صفحة بيضاء' : 'لا مهام في هذا اليوم', 'اكتب مهمة في الأعلى أو اضغط الميكروفون وقلها بصوتك.'));
+    if (stripNotes.length) html += secHead('ملاحظاتك', null) + `<div class="notes-strip">${stripNotes.map(x =>
+      `<button class="note-chip" data-act="noteOpen" data-id="${x.id}"><b>${x.pinned ? '📌 ' : ''}${esc(noteTitle(x))}</b><span>${F.short(new Date(x.updatedAt))}</span></button>`).join('')}</div>`;
+    const restToday = today.filter(t => !next || t.id !== next.id);
+    if (over.length > 1 || (over.length === 1 && next && over[0].id !== next.id))
+      html += secHead('مهام متأخرة', over.length, 'red') + over.filter(t => !next || t.id !== next.id).map(t => taskRow(t)).join('');
+    if (up.length) html += secHead('المهام القادمة', up.length) + up.slice(0, 6).map(t => taskRow(t)).join('')
+      + (up.length > 6 ? `<button class="link-btn" data-act="goTasks">عرض كل المهام القادمة (${up.length})</button>` : '');
     if (done.length) {
       html += secHead('المهام المكتملة', done.length) + done.slice(0, ui.showAllDone ? 30 : 3).map(t => taskRow(t)).join('');
       if (done.length > 3) html += `<button class="link-btn" data-act="moreDone">${ui.showAllDone ? 'عرض أقل' : 'عرض المزيد'}</button>`;
     }
-    return html + '</div>' + `<button class="fab" data-act="quickAdd" aria-label="إضافة مهمة">${icon('plus')}</button>`;
+    return html + '</div>';
   }
-
 
   function viewTasks() {
     const g = window.EGOCore.Tasks.group(db.tasks, now());
@@ -645,7 +680,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '1.9';
+  const WEB_VERSION = '2.0';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -838,6 +873,16 @@
       case 'tab': stopDictation(); ui.tab = el.dataset.v; window.scrollTo(0, 0); render(); break;
       case 'goTasks': stopDictation(); ui.tab = 'tasks'; window.scrollTo(0, 0); render(); break;
       case 'goCalendar': stopDictation(); ui.tab = 'calendar'; window.scrollTo(0, 0); render(); break;
+      case 'homeDay': ui.homeDay = new Date(+el.dataset.day); render(); break;
+      case 'nextDone': { const t = S.get(id); if (t) S.toggle(t); } break;
+      case 'nextPostpone': { const t = S.get(id); if (t) { const from = t.due; t.due = D.addDays(due(t) < now() ? D.atTime(now(), due(t).getHours(), due(t).getMinutes()) : due(t), 1).toISOString(); t.updatedAt = now().toISOString(); persist(); undoBar('أُجّلت «' + t.title + '» لغداً', () => { t.due = from; persist(); }); } } break;
+      case 'rescheduleOverdue': {
+        const plan = window.EGOCore.Home.rescheduleOverdue(db.tasks, now());
+        if (!plan.length) break;
+        plan.forEach(x => { const t = S.get(x.id); if (t) { t.due = x.to; t.updatedAt = now().toISOString(); } });
+        persist();
+        undoBar('رُحّلت ' + plan.length + ' مهمة متأخرة لليوم', () => { plan.forEach(x => { const t = S.get(x.id); if (t) t.due = x.from; }); persist(); });
+      } break;
       case 'taskFilter': ui.taskFilter = el.dataset.v; render(); break;
       case 'dictate': dictate(el.dataset.for, el); break;
       case 'toggle': {
