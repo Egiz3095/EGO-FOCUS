@@ -253,12 +253,14 @@ struct SharedDataStore {
 
 enum SharedDeepLink: Equatable {
     case today
+    case focus
     case task(UUID)
     case note(UUID)
 
     var url: URL {
         switch self {
         case .today: return URL(string: "egofocus://today")!
+        case .focus: return URL(string: "egofocus://focus")!
         case .task(let id): return URL(string: "egofocus://task/\(id.uuidString)")!
         case .note(let id): return URL(string: "egofocus://note/\(id.uuidString)")!
         }
@@ -269,6 +271,8 @@ enum SharedDeepLink: Equatable {
         switch url.host {
         case "today":
             self = .today
+        case "focus":
+            self = .focus
         case "task", "note":
             guard let raw = url.pathComponents.dropFirst().first,
                   let id = UUID(uuidString: raw) else { return nil }
@@ -291,7 +295,7 @@ enum SharedDeepLink: Equatable {
 
     var spotlightIdentifier: String? {
         switch self {
-        case .today: return nil
+        case .today, .focus: return nil
         case .task(let id): return "task:\(id.uuidString)"
         case .note(let id): return "note:\(id.uuidString)"
         }

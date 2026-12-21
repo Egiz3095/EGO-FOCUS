@@ -22,7 +22,7 @@ for appearance in light dark; do
   xcrun simctl ui "$UDID" appearance "$appearance" || true
   shoot "$appearance" 1-home -tab home
   shoot "$appearance" 2-calendar -tab calendar
-  shoot "$appearance" 3-reports -tab reports
+  shoot "$appearance" 3-focus -tab focus
   shoot "$appearance" 4-settings -tab settings
   shoot "$appearance" 5-assistant -tab home -openAssistant
   shoot "$appearance" 6-editor -tab home -openEditor

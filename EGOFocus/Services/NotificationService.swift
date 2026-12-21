@@ -68,9 +68,11 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
     static let snoozeAction = "SNOOZE_10"
     static let openAction = "OPEN_TASK"
     static let dailyBriefID = "daily.brief"
+    static let focusEndID = "focus.end"
 
     private let center = UNUserNotificationCenter.current()
     private var syncTask: Task<Void, Never>?
+    private var focusScheduleGeneration = 0
 
     private override init() { super.init() }
 
@@ -167,6 +169,38 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
         return String(parts[1])
     }
 
+    // MARK: Focus session end
+
+    /// One local notification at the end of the running focus session.
+    /// Uses the existing authorization only — never prompts by itself —
+    /// and a dedicated identifier task-reminder sync never touches.
+    func scheduleFocusEnd(title: String, fireDate: Date, now: Date = .now) {
+        cancelFocusEnd()
+        focusScheduleGeneration += 1
+        let generation = focusScheduleGeneration
+        let interval = fireDate.timeIntervalSince(now)
+        guard interval > 0 else { return }
+        Task {
+            let status = await currentAuthorizationStatus()
+            guard generation == focusScheduleGeneration,
+                  status == .authorized || status == .provisional || status == .ephemeral
+            else { return }
+            let content = UNMutableNotificationContent()
+            content.title = "انتهت جلسة التركيز 🎯"
+            content.body = title.isEmpty ? "أحسنت. خذ استراحة قصيرة." : "أحسنت في «\(title)». خذ استراحة قصيرة."
+            content.sound = .default
+            content.userInfo = ["focus": true]
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+            try? await center.add(UNNotificationRequest(identifier: Self.focusEndID,
+                                                        content: content, trigger: trigger))
+        }
+    }
+
+    func cancelFocusEnd() {
+        focusScheduleGeneration += 1
+        center.removePendingNotificationRequests(withIdentifiers: [Self.focusEndID])
+    }
+
     // MARK: Morning brief
 
     func scheduleDailyBrief() {
@@ -242,6 +276,13 @@ final class NotificationService: NSObject, UNUserNotificationCenterDelegate {
                                             didReceive response: UNNotificationResponse,
                                             withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
+        if info["focus"] as? Bool == true {
+            Task { @MainActor in
+                NotificationCenter.default.post(name: .egoOpenFocus, object: nil)
+                completionHandler()
+            }
+            return
+        }
         let taskID = info["taskID"] as? String
         let title = info["title"] as? String ?? ""
         let action = response.actionIdentifier

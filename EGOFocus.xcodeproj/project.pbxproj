@@ -47,6 +47,12 @@
 		C8CAEA5C3C64524A29D9E194 /* SharedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 105EF0DDB631F3C7EB997FE4 /* SharedData.swift */; };
 		279A721B5F494B0450B0D2F6 /* EGOFocusWidgets.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = DB8AC55395546BAB148208A4 /* EGOFocusWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		B64D2F9FCE3A26056D640058 /* EGOFocusShare.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B352617B31CC008D30617107 /* EGOFocusShare.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		06D57A04A9AF4FFE19BCE50B /* FocusSessionRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = F44EB1FC9FA0EF8DF8101850 /* FocusSessionRecord.swift */; };
+		C81505CB9B3F4314EE116884 /* FocusActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D568A37E42631CD30A8F882C /* FocusActivityAttributes.swift */; };
+		464B8445A7D2F662552611E1 /* FocusActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = D568A37E42631CD30A8F882C /* FocusActivityAttributes.swift */; };
+		48F89CBA73380E119AD8B69A /* FocusLiveActivityService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C65F734B023A703D5AF545B /* FocusLiveActivityService.swift */; };
+		4309261407CAE9E0141C07A8 /* FocusView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7432B54B1BC121275A7ACD2D /* FocusView.swift */; };
+		9A74A97AEE83F557FA01B5A9 /* Phase3Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D412B4234E4237C3008A8ED9 /* Phase3Tests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -128,6 +134,11 @@
 		0AE466A13FF658971CD9A982 /* EGOFocus.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = EGOFocus.entitlements; sourceTree = "<group>"; };
 		DB8AC55395546BAB148208A4 /* EGOFocusWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EGOFocusWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B352617B31CC008D30617107 /* EGOFocusShare.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = EGOFocusShare.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		F44EB1FC9FA0EF8DF8101850 /* FocusSessionRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusSessionRecord.swift; sourceTree = "<group>"; };
+		D568A37E42631CD30A8F882C /* FocusActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusActivityAttributes.swift; sourceTree = "<group>"; };
+		5C65F734B023A703D5AF545B /* FocusLiveActivityService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusLiveActivityService.swift; sourceTree = "<group>"; };
+		7432B54B1BC121275A7ACD2D /* FocusView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FocusView.swift; sourceTree = "<group>"; };
+		D412B4234E4237C3008A8ED9 /* Phase3Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase3Tests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXCopyFilesBuildPhase section */
@@ -224,6 +235,7 @@
 			children = (
 				3E5E007A061966068418C1C2 /* TaskRecord.swift */,
 				B1C2D3E42F5061728394A5B6 /* NoteRecord.swift */,
+				F44EB1FC9FA0EF8DF8101850 /* FocusSessionRecord.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -245,6 +257,7 @@
 				D1E2F3A42B5C60718293A4B5 /* BackupService.swift */,
 				BD81FF34F836530252E08045 /* SpotlightService.swift */,
 				D40753D41F4ED8D7C85FB359 /* EGOFocusIntents.swift */,
+				5C65F734B023A703D5AF545B /* FocusLiveActivityService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -272,6 +285,7 @@
 				AFC54E4DAF2746D0A5624ABB /* TaskEditorView.swift */,
 				F1A2B3C42D5E60718293A4B5 /* NotesView.swift */,
 				B2C3D4E52F60718293A4B5C6 /* OnboardingView.swift */,
+				7432B54B1BC121275A7ACD2D /* FocusView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -297,6 +311,7 @@
 				6BCE36F2A307200BA3D99BB4 /* PersistenceAndNotificationTests.swift */,
 				D2E3F4A52B6C708192A3B4C5 /* Phase1Tests.swift */,
 				6CDC87E2AB54B1FB2E9BD854 /* Phase2Tests.swift */,
+				D412B4234E4237C3008A8ED9 /* Phase3Tests.swift */,
 			);
 			path = EGOFocusTests;
 			sourceTree = "<group>";
@@ -325,6 +340,7 @@
 			isa = PBXGroup;
 			children = (
 				105EF0DDB631F3C7EB997FE4 /* SharedData.swift */,
+				D568A37E42631CD30A8F882C /* FocusActivityAttributes.swift */,
 			);
 			path = Shared;
 			sourceTree = "<group>";
@@ -562,6 +578,10 @@
 				A27796A9A8C566E7FC0E9F0E /* SharedData.swift in Sources */,
 				60218691900C6084615C4366 /* SpotlightService.swift in Sources */,
 				EA4B3982B396F5B9A22FC108 /* EGOFocusIntents.swift in Sources */,
+				4309261407CAE9E0141C07A8 /* FocusView.swift in Sources */,
+				48F89CBA73380E119AD8B69A /* FocusLiveActivityService.swift in Sources */,
+				C81505CB9B3F4314EE116884 /* FocusActivityAttributes.swift in Sources */,
+				06D57A04A9AF4FFE19BCE50B /* FocusSessionRecord.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -576,6 +596,7 @@
 				DBF7ADCEDA4081CD4E09F676 /* PersistenceAndNotificationTests.swift in Sources */,
 				C2D3E4F52A6B708192A3B4C5 /* Phase1Tests.swift in Sources */,
 				2B62CFDC5F4BC55446AF7B6C /* Phase2Tests.swift in Sources */,
+				9A74A97AEE83F557FA01B5A9 /* Phase3Tests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -593,6 +614,7 @@
 			files = (
 				9F997D26D0D1EEFBD9E36E1C /* EGOFocusWidgets.swift in Sources */,
 				5328506B7B2EF03C8B007932 /* SharedData.swift in Sources */,
+				464B8445A7D2F662552611E1 /* FocusActivityAttributes.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -701,7 +723,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = EGOFocus/Resources/EGOFocus.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -738,7 +760,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_ENTITLEMENTS = EGOFocus/Resources/EGOFocus.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -773,7 +795,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.1.0;
@@ -790,7 +812,7 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.1.0;
@@ -806,7 +828,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.1.0;
@@ -822,7 +844,7 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				MARKETING_VERSION = 1.1.0;
@@ -840,7 +862,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = EGOFocusWidgets/EGOFocusWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EGOFocusWidgets/Info.plist;
@@ -869,7 +891,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = EGOFocusWidgets/EGOFocusWidgets.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EGOFocusWidgets/Info.plist;
@@ -898,7 +920,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = EGOFocusShare/EGOFocusShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EGOFocusShare/Info.plist;
@@ -927,7 +949,7 @@
 				APPLICATION_EXTENSION_API_ONLY = YES;
 				CODE_SIGN_ENTITLEMENTS = EGOFocusShare/EGOFocusShare.entitlements;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 4;
+				CURRENT_PROJECT_VERSION = 5;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_FILE = EGOFocusShare/Info.plist;

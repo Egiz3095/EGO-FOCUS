@@ -128,6 +128,11 @@ final class TaskStore: ObservableObject {
     @Published private(set) var events: [CompletionEvent] = []
     @Published private(set) var notes: [NoteRecord] = []
     @Published private(set) var noteFolders: [NoteFolderRecord] = []
+    @Published private(set) var focusSessions: [FocusSessionRecord] = []
+    /// Set when the user asks to focus on a task from its context menu;
+    /// RootView switches to the focus tab and FocusView preselects it.
+    @Published var focusRequestTaskID: UUID?
+    @Published private(set) var focusRequestToken = 0
     @Published var lastError: String?
     /// Snapshot of the most recently deleted task, offered for undo in the UI.
     @Published private(set) var pendingUndo: DeletedTaskSnapshot?
@@ -171,6 +176,8 @@ final class TaskStore: ObservableObject {
             notes = try context.fetch(FetchDescriptor<NoteRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
             noteFolders = try context.fetch(FetchDescriptor<NoteFolderRecord>(
                 sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]))
+            focusSessions = try context.fetch(FetchDescriptor<FocusSessionRecord>(
+                sortBy: [SortDescriptor(\.startedAt, order: .reverse)]))
         } catch {
             lastError = "تعذر قراءة المهام: \(error.localizedDescription)"
         }
@@ -178,6 +185,7 @@ final class TaskStore: ObservableObject {
 
     func onLaunch() async {
         processSharedInbox()
+        reconcileFocusSession()
         if LaunchOptions.seedDemoData && tasks.isEmpty {
             DemoData.seed(into: context, now: now, calendar: calendar)
             persist()
@@ -187,6 +195,7 @@ final class TaskStore: ObservableObject {
         if !LaunchOptions.isUITesting {
             _ = await NotificationService.shared.requestAuthorizationIfNeeded()
         }
+        reconcileFocusSession()
         syncNotifications()
     }
 
@@ -475,11 +484,130 @@ final class TaskStore: ObservableObject {
         return add(draft)
     }
 
+    // MARK: Focus sessions
+
+    var activeFocusSession: FocusSessionRecord? {
+        focusSessions.first { $0.status.isActive }
+    }
+
+    var recentFocusSessions: [FocusSessionRecord] {
+        focusSessions.filter { !$0.status.isActive }
+    }
+
+    func requestFocus(on task: TaskRecord) {
+        focusRequestTaskID = task.id
+        focusRequestToken += 1
+    }
+
+    /// Starts a session. Refuses (returns nil) while another is active —
+    /// the active one is never silently cancelled.
+    @discardableResult
+    func startFocusSession(task: TaskRecord?, minutes: Int) -> FocusSessionRecord? {
+        reconcileFocusSession()
+        guard activeFocusSession == nil else { return nil }
+        let planned = FocusSessionLogic.clampedPlannedSeconds(minutes: minutes)
+        let session = FocusSessionRecord(
+            taskID: task?.id,
+            titleSnapshot: task?.title ?? "تركيز حر",
+            plannedSeconds: planned, startedAt: now, status: .running)
+        context.insert(session)
+        persist()
+        syncFocusSideEffects()
+        Haptics.added()
+        return session
+    }
+
+    func pauseFocusSession() {
+        guard let session = activeFocusSession,
+              FocusSessionLogic.pause(session, now: now) else { return }
+        persist()
+        syncFocusSideEffects()
+    }
+
+    func resumeFocusSession() {
+        guard let session = activeFocusSession,
+              FocusSessionLogic.resume(session, now: now) else { return }
+        persist()
+        syncFocusSideEffects()
+        Haptics.added()
+    }
+
+    /// Manual early completion counts the full planned duration only when
+    /// it was actually reached; otherwise use cancel (honest elapsed).
+    func completeFocusSession() {
+        guard let session = activeFocusSession else { return }
+        if session.remainingSeconds(now: now) > 0 {
+            FocusSessionLogic.cancel(session, now: now)
+        } else {
+            FocusSessionLogic.complete(session, now: now)
+        }
+        persist()
+        syncFocusSideEffects()
+        Haptics.success()
+    }
+
+    func cancelFocusSession() {
+        guard let session = activeFocusSession,
+              FocusSessionLogic.cancel(session, now: now) else { return }
+        persist()
+        syncFocusSideEffects()
+        Haptics.deleted()
+    }
+
+    /// On launch/foreground: auto-complete a running session whose planned
+    /// duration elapsed while away, then align Live Activity + end
+    /// notification with whatever session is active now.
+    func reconcileFocusSession() {
+        refresh()
+        if let session = activeFocusSession,
+           FocusSessionLogic.isDue(plannedSeconds: session.plannedSeconds,
+                                   accumulatedSeconds: session.accumulatedSeconds,
+                                   runningSince: session.runningSince,
+                                   status: session.status, now: now) {
+            FocusSessionLogic.complete(session, now: now)
+            try? context.save()
+            refresh()
+        }
+        syncFocusSideEffects()
+    }
+
+    private func syncFocusSideEffects() {
+        guard syncsNotifications, !LaunchOptions.isRunningUnitTests else { return }
+        if let session = activeFocusSession {
+            FocusLiveActivityService.sync(session: session, now: now)
+            if session.status == .running,
+               let end = FocusSessionLogic.endDate(
+                   plannedSeconds: session.plannedSeconds,
+                   accumulatedSeconds: session.accumulatedSeconds,
+                   runningSince: session.runningSince) {
+                NotificationService.shared.scheduleFocusEnd(
+                    title: session.displayTitle, fireDate: end, now: now)
+            } else {
+                NotificationService.shared.cancelFocusEnd()
+            }
+        } else {
+            FocusLiveActivityService.endStale(activeSessionID: nil)
+            NotificationService.shared.cancelFocusEnd()
+        }
+    }
+
+    func focusReport() -> FocusReport {
+        let inputs = focusSessions.map { session in
+            FocusReportBuilder.Input(
+                taskID: session.taskID, title: session.displayTitle,
+                status: session.status,
+                elapsedSeconds: session.elapsedSeconds(now: now),
+                endedAt: session.endedAt, startedAt: session.startedAt)
+        }
+        return FocusReportBuilder.build(inputs: inputs, now: now, calendar: calendar)
+    }
+
     // MARK: Backup
 
     func exportBackupData() throws -> Data {
         try BackupService.exportData(tasks: tasks, events: events, notes: notes,
-                                     folders: noteFolders, now: now)
+                                     folders: noteFolders, focusSessions: focusSessions,
+                                     now: now)
     }
 
     @discardableResult
@@ -487,6 +615,7 @@ final class TaskStore: ObservableObject {
         let summary = try BackupService.importData(data, into: context, now: now)
         pendingUndo = nil
         refresh()
+        reconcileFocusSession()
         syncNotifications()
         syncIntegrations()
         NotificationService.shared.scheduleDailyBrief()

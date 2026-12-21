@@ -278,6 +278,11 @@ struct TaskRow: View {
                           systemImage: task.isCompleted ? "arrow.uturn.backward" : "checkmark")
                 }
             }
+            if !isProjection && !task.isCompleted {
+                Button { store.requestFocus(on: task) } label: {
+                    Label("ابدأ تركيزًا عليها", systemImage: "timer")
+                }
+            }
             Button { onEdit?() } label: { Label("تعديل", systemImage: "pencil") }
             Button { UIPasteboard.general.string = task.title } label: {
                 Label("نسخ العنوان", systemImage: "doc.on.doc")

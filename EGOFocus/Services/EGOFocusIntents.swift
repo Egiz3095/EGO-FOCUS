@@ -168,6 +168,56 @@ struct CompleteTaskIntent: AppIntent {
     }
 }
 
+struct StartFocusIntent: AppIntent {
+    static var title: LocalizedStringResource = "بدء تركيز"
+    static var description = IntentDescription("يبدأ جلسة تركيز في EGO FOCUS.")
+
+    @Parameter(title: "المهمة")
+    var task: TaskEntity?
+
+    @Parameter(title: "الدقائق", default: 25)
+    var minutes: Int
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("ابدأ تركيزًا \(\.$minutes) دقيقة")
+    }
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        let outcome = await MainActor.run { () -> String in
+            let context = Persistence.shared.mainContext
+            let sessions = (try? context.fetch(FetchDescriptor<FocusSessionRecord>())) ?? []
+            if let active = sessions.first(where: { $0.status.isActive }) {
+                return "لديك جلسة تركيز نشطة أصلًا: «\(active.displayTitle)»."
+            }
+            var record: TaskRecord?
+            if let task {
+                record = TaskOperations.fetchTask(id: task.id, in: context)
+                guard let record, !record.isCompleted else {
+                    return "لم أجد مهمة مفتوحة بهذا الاسم لبدء التركيز عليها."
+                }
+            }
+            let planned = FocusSessionLogic.clampedPlannedSeconds(minutes: minutes)
+            let now = Date.now
+            let session = FocusSessionRecord(
+                taskID: record?.id,
+                titleSnapshot: record?.title ?? "تركيز حر",
+                plannedSeconds: planned, startedAt: now, status: .running)
+            context.insert(session)
+            try? context.save()
+            FocusLiveActivityService.sync(session: session, now: now)
+            if let end = FocusSessionLogic.endDate(
+                plannedSeconds: planned, accumulatedSeconds: 0,
+                runningSince: session.runningSince) {
+                NotificationService.shared.scheduleFocusEnd(
+                    title: session.displayTitle, fireDate: end, now: now)
+            }
+            NotificationCenter.default.post(name: .egoTasksDidChange, object: nil)
+            return "بدأت تركيزًا \(planned / 60) دقيقة على «\(session.displayTitle)»."
+        }
+        return .result(dialog: "\(outcome)")
+    }
+}
+
 struct EGOFocusShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: AddTaskIntent(),
@@ -180,6 +230,11 @@ struct EGOFocusShortcuts: AppShortcutsProvider {
                               "ماذا لدي اليوم في \(.applicationName)"],
                     shortTitle: "مهام اليوم",
                     systemImageName: "sun.max")
+        AppShortcut(intent: StartFocusIntent(),
+                    phrases: ["ابدأ تركيزًا في \(.applicationName)",
+                              "جلسة تركيز في \(.applicationName)"],
+                    shortTitle: "بدء تركيز",
+                    systemImageName: "timer")
         AppShortcut(intent: CompleteTaskIntent(),
                     phrases: ["أكمل مهمة في \(.applicationName)"],
                     shortTitle: "إكمال مهمة",

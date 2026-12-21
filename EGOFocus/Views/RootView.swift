@@ -2,14 +2,14 @@ import SwiftUI
 import CoreSpotlight
 
 enum AppTab: String, CaseIterable, Hashable {
-    case home, notes, calendar, reports, settings
+    case home, focus, notes, calendar, settings
 
     var title: String {
         switch self {
         case .home: return "الرئيسية"
+        case .focus: return "التركيز"
         case .notes: return "الملاحظات"
         case .calendar: return "التقويم"
-        case .reports: return "التقارير"
         case .settings: return "الإعدادات"
         }
     }
@@ -17,9 +17,9 @@ enum AppTab: String, CaseIterable, Hashable {
     var icon: String {
         switch self {
         case .home: return "house.fill"
+        case .focus: return "timer"
         case .notes: return "note.text"
         case .calendar: return "calendar"
-        case .reports: return "chart.bar.fill"
         case .settings: return "gearshape.fill"
         }
     }
@@ -49,6 +49,10 @@ struct RootView: View {
                 .tabItem { Label(AppTab.home.title, systemImage: AppTab.home.icon) }
                 .tag(AppTab.home)
 
+            FocusView()
+                .tabItem { Label(AppTab.focus.title, systemImage: AppTab.focus.icon) }
+                .tag(AppTab.focus)
+
             NotesView()
                 .tabItem { Label(AppTab.notes.title, systemImage: AppTab.notes.icon) }
                 .tag(AppTab.notes)
@@ -56,10 +60,6 @@ struct RootView: View {
             CalendarView(onAdd: { date in newTask = NewTaskRequest(date: date) })
                 .tabItem { Label(AppTab.calendar.title, systemImage: AppTab.calendar.icon) }
                 .tag(AppTab.calendar)
-
-            ReportsView()
-                .tabItem { Label(AppTab.reports.title, systemImage: AppTab.reports.icon) }
-                .tag(AppTab.reports)
 
             SettingsView()
                 .tabItem { Label(AppTab.settings.title, systemImage: AppTab.settings.icon) }
@@ -86,6 +86,12 @@ struct RootView: View {
         .sheet(item: $openedTask) { task in
             TaskEditorView(existingTask: task).environmentObject(store)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .egoOpenFocus)) { _ in
+            open(.focus)
+        }
+        .onChange(of: store.focusRequestToken) { _, _ in
+            selectedTab = .focus
+        }
         .onReceive(NotificationCenter.default.publisher(for: .egoOpenTask)) { note in
             guard let id = note.object as? UUID else { return }
             open(.task(id))
@@ -101,6 +107,7 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 store.processSharedInbox()
+                store.reconcileFocusSession()
                 store.refresh()
                 store.syncNotifications()
             }
@@ -127,6 +134,9 @@ struct RootView: View {
         switch link {
         case .today:
             selectedTab = .home
+        case .focus:
+            store.reconcileFocusSession()
+            selectedTab = .focus
         case .task(let id):
             if let task = store.task(id: id) {
                 selectedTab = .home
