@@ -33,7 +33,9 @@
     cal: '<rect x="3" y="4" width="18" height="17" rx="3"/><path d="M3 9h18M8 2v4M16 2v4"/>',
     plus: '<path d="M12 5v14M5 12h14"/>', check: '<path d="M5 12l5 5L20 7"/>',
     copy: '<rect x="8" y="8" width="13" height="13" rx="2.5"/><path d="M16 8V5.5A2.5 2.5 0 0 0 13.5 3h-8A2.5 2.5 0 0 0 3 5.5v8A2.5 2.5 0 0 0 5.5 16H8"/>',
-    restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>'
+    restore: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8M3 3v5h5"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/>'
   };
   const ni = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (NP[n] || '') + '</svg>';
   EXT.icon = n => ni(n);
@@ -183,7 +185,7 @@
       <div class="note-row" data-act="noteOpen" data-id="${n.id}" style="--nc:${color}">
         <div class="nr-top"><div class="nr-title">${n.pinned ? `<span class="pinmark">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark">${ni('lock')}</span>` : ''}${hl(displayTitle(n), q)}</div><span class="nr-date">${dateLabel(n.updatedAt)}</span></div>
         <div class="nr-prev">${snippet(n, q)}</div>
-        ${(f || chk || tasks || n.date) ? `<div class="nr-meta">${f ? `<span><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</span>` : ''}${chk ? `<span>${ni('chk')} ${chk.done}/${chk.total}</span>` : ''}${tasks ? `<span>${ni('task')} ${tasks} مهمة</span>` : ''}${n.date ? `<span>${ni('cal')} ${F.short(new Date(n.date + 'T00:00'))}</span>` : ''}</div>` : ''}
+        ${(f || chk || tasks || n.date || n.photoId) ? `<div class="nr-meta">${f ? `<span><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</span>` : ''}${chk ? `<span>${ni('chk')} ${chk.done}/${chk.total}</span>` : ''}${tasks ? `<span>${ni('task')} ${tasks} مهمة</span>` : ''}${n.date ? `<span>${ni('cal')} ${F.short(new Date(n.date + 'T00:00'))}</span>` : ''}${n.photoId ? `<span>${ni('image')}</span>` : ''}</div>` : ''}
       </div></div>`;
   }
   function listHtml() {
@@ -232,7 +234,9 @@
         <button class="page-save" data-act="noteBack">تم</button></div>
       <div class="page-body">
         <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="noteTitle" placeholder="${esc(n.title ? '' : (firstLine(body) || 'العنوان'))}" value="${esc(n.title)}" autocomplete="off" enterkeyhint="next" style="flex:1">${A.micBtn('noteTitle', 'إملاء عنوان الملاحظة')}</div>
-        <div class="np-meta">${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}<span class="spacer"></span><button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في متن الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات الملاحظة">${ni('more')}</button></div>
+        <div class="np-meta">${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}<span class="spacer"></span><button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في متن الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="notePhoto" aria-label="إرفاق صورة">${ni('camera')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات الملاحظة">${ni('more')}</button></div>
+        ${n.photoId ? `<div class="note-photo"><img class="photo-thumb lg" data-photo="${n.photoId}" alt="صورة مرفقة" data-act="notePhotoView"><button class="text-btn" data-act="notePhoto">تغيير</button><button class="text-btn" style="color:var(--coral)" data-act="notePhotoDel">حذف الصورة</button></div>` : ''}
+        <input type="file" id="notePhotoFile" accept="image/*" capture="environment" hidden>
         <div class="rich" id="noteBody" contenteditable="true" data-placeholder="اكتب ملاحظتك…" data-empty="${plainText(body).trim() ? '0' : '1'}" spellcheck="true">${body}</div>
         ${linkedTasksHtml(n)}
         <div class="np-foot" id="noteFoot">${footText(n, body)}</div>
@@ -484,11 +488,11 @@
   }
   async function shareNote(n) {
     const text = n.locked ? (ui.pageText != null ? plainText(ui.pageText) : '') : plainText(n.html);
-    const data = { title: displayTitle(n), text: displayTitle(n) + '\n\n' + text };
-    try {
-      if (navigator.share) await navigator.share(data);
-      else { await navigator.clipboard.writeText(data.text); A.toast('نُسخت الملاحظة.'); }
-    } catch (e) { /* cancelled */ }
+    const f = folderOf(n);
+    const lines = ['📝 ' + displayTitle(n), '🗓 ' + F.full(new Date(n.updatedAt)) + (f ? ' · ' + f.name : '')];
+    if (text) lines.push('', text);
+    lines.push('', '— من EGO FOCUS');
+    A.shareText(displayTitle(n), lines.join('\n'));
   }
   function printNote(n) {
     const html = n.locked ? (ui.pageText || '') : (n.html || '');
@@ -533,6 +537,10 @@
     noteGoDay: () => { const n = getNote(ui.page?.id); if (!n || !n.date) return; flushSave(); const d = new Date(n.date + 'T00:00'); ui.page = null; ui.tab = 'calendar'; ui.calMonth = D.startOfMonth(d); ui.calSel = D.startOfDay(d); A.render(); },
     noteCopy: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); copyNoteText(n); ui.sheet = null; A.render(); } },
     noteShare: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); shareNote(n); } },
+    notePhoto: () => document.getElementById('notePhotoFile')?.click(),
+    notePhotoView: () => { const n = getNote(ui.page?.id); if (n && n.photoId) A.viewPhoto(n.photoId); },
+    notePhotoDel: async () => { const n = getNote(ui.page?.id); if (!n || !n.photoId) return;
+      await A.Photos.del(n.photoId).catch(() => {}); n.photoId = null; n.updatedAt = new Date().toISOString(); A.persist(); },
     notePrint: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); ui.sheet = null; A.render(); printNote(n); } },
     noteDelete: () => { const n = getNote(ui.page?.id); if (n) { flushSave(); ui.sheet = null; trashNote(n); } },
     noteHistory: () => { flushSave(); A.openSheet('noteHistorySheet'); },
@@ -622,6 +630,19 @@
     });
     document.body.appendChild(el);
   }
+
+  document.addEventListener('change', async e => {
+    if (e.target.id !== 'notePhotoFile') return;
+    const f = e.target.files[0]; e.target.value = '';
+    const n = getNote(ui.page?.id);
+    if (!f || !n) return;
+    try {
+      const blob = await A.Photos.compress(f);
+      await A.Photos.put(n.id, blob);
+      n.photoId = n.id; n.updatedAt = new Date().toISOString(); A.persist();
+      A.toast('اترفقت الصورة بالملاحظة.');
+    } catch (err) { A.toast('تعذر قراءة الصورة.'); }
+  });
 
   // ---------- Clipboard ----------
   // iOS copies/pastes inline colours (e.g. white text from dark mode). Notes always copy and paste clean content.

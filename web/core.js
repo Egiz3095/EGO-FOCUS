@@ -1102,6 +1102,144 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd };
+
+  // ---------- Ideas pack (3.8): multi-task dictation, voice subtasks,
+  // conflict + duplicate warnings, templates, daily summaries ----------
+  // All pure logic. The UI stays one calm task page: preview chips show
+  // exactly what was understood, warnings never block saving.
+  const Ideas = {
+    // «جرد المصنع: أولاً عد البلك، ثانياً مراجعة الفواتير، ثالثاً التقرير»
+    // -> {head:'جرد المصنع', subtasks:[...]} or null. Ordinal markers are
+    // required (>=2) so an ordinary colon in a title is never split.
+    parseSubtasks(text) {
+      const raw = clean(String(text ?? ''));
+      const colon = raw.search(/[:：]/);
+      if (colon < 1) return null;
+      const head = raw.slice(0, colon).trim();
+      const restRaw = raw.slice(colon + 1);
+      const rest = normalizeLetters(restRaw); // 1:1 length, indices map to restRaw
+      const marker = /(?<![\p{L}])(?:اولا|أولا|ثانيا|ثانياً|ثالثا|ثالثاً|رابعا|رابعاً|خامسا|خامساً|سادسا|سادساً|اخيرا|أخيراً|\d{1,2}\s*[-.)])\s*/gu;
+      const hits = [...rest.matchAll(marker)];
+      if (hits.length < 2) return null;
+      const subtasks = hits.map((h, i) => {
+        const from = h.index + h[0].length;
+        const to = i + 1 < hits.length ? hits[i + 1].index : rest.length;
+        return restRaw.slice(from, to).replace(/^[\s،,؛;]+|[\s،,؛;.]+$/g, '').trim();
+      }).filter(Boolean).slice(0, 20);
+      return subtasks.length >= 2 ? { head, subtasks } : null;
+    },
+    sanitizeSubtasks(list) {
+      if (!Array.isArray(list)) return [];
+      return list.filter(s => s && typeof s.title === 'string' && s.title.trim())
+        .slice(0, 50).map(s => ({ id: typeof s.id === 'string' && s.id ? s.id : 'sub-' + Math.random().toString(36).slice(2, 9),
+          title: s.title.trim().slice(0, 200), done: !!s.done }));
+    },
+    subtaskProgress(list) {
+      const subs = Ideas.sanitizeSubtasks(list);
+      return subs.length ? { done: subs.filter(s => s.done).length, total: subs.length } : null;
+    },
+    // Several tasks in one dictation: split on «، و» / «وبعدين» / «؛» only
+    // when EVERY part parses on its own (own date/time/keyword) — otherwise
+    // it is one ordinary task and null is returned.
+    splitTasks(text, now, defaultOffsets) {
+      const raw = clean(String(text ?? ''));
+      if (Ideas.parseSubtasks(raw)) return null;
+      const parts = raw.split(/\s*(?:؛|;|\n)\s*|\s+وبعدين\s+|\s+وبعدها\s+|\s*[،,]\s*و(?=\p{L})/u)
+        .map(s => s.trim()).filter(Boolean);
+      if (parts.length < 2 || parts.length > 6) return null;
+      const parsed = parts.map(p => QuickNL.accept(parse(p, now, defaultOffsets)));
+      return parsed.every(Boolean) ? parsed : null;
+    },
+    // Title folding for duplicate detection: letters/digits folded,
+    // punctuation and extra spaces dropped.
+    foldTitle(s) {
+      return normalizeLetters(clean(String(s ?? ''))).toLowerCase()
+        .replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    },
+    // Similar open task already exists? Exact folded match, containment,
+    // or >=80% shared words. Completed tasks and the edited task itself
+    // never count. Returns the task or null.
+    findDuplicate(tasks, title, excludeId) {
+      const needle = Ideas.foldTitle(title);
+      if (!needle) return null;
+      const words = new Set(needle.split(' '));
+      for (const t of tasks || []) {
+        if (!t || t.completed || t.id === excludeId) continue;
+        const other = Ideas.foldTitle(t.title);
+        if (!other) continue;
+        if (other === needle || other.includes(needle) || needle.includes(other)) return t;
+        const ow = new Set(other.split(' '));
+        const shared = [...words].filter(wd => ow.has(wd)).length;
+        if (shared && shared / Math.max(words.size, ow.size) >= 0.8) return t;
+      }
+      return null;
+    },
+    // Another open task at the exact same minute (recurring occurrences
+    // that day included). Returns the task or null.
+    findConflict(tasks, date, excludeId) {
+      if (!(date instanceof Date) || isNaN(date)) return null;
+      const at = cleanMinuteMs(date);
+      for (const t of tasks || []) {
+        if (!t || t.completed || t.id === excludeId) continue;
+        const dueDate = new Date(t.due);
+        if (isNaN(dueDate)) continue;
+        if (cleanMinuteMs(dueDate) === at) return t;
+        if (t.recurrence && t.recurrence !== 'none' &&
+            Recurrence.occursOn(date, dueDate, t.recurrence, t.anchorDay) &&
+            dueDate.getHours() === date.getHours() && dueDate.getMinutes() === date.getMinutes() &&
+            !D.sameDay(dueDate, date)) return t;
+      }
+      return null;
+    },
+    // Template = a task blueprint without a fixed date: title, details,
+    // priority, category, recurrence, reminder offsets, subtasks (reset),
+    // and the time of day it usually happens.
+    templateFromTask(t, id) {
+      if (!t || !String(t.title || '').trim()) return null;
+      const dueDate = new Date(t.due);
+      return { id: id || ('tpl-' + Math.random().toString(36).slice(2, 9)),
+        name: String(t.title).trim().slice(0, 80), title: String(t.title).trim(),
+        details: t.details || '', notes: t.notes || '',
+        priority: t.priority || 'normal', category: t.category || 'personal',
+        recurrence: t.recurrence || 'none', offsets: [...(t.offsets || [])],
+        hour: isNaN(dueDate) ? 9 : dueDate.getHours(), minute: isNaN(dueDate) ? 0 : dueDate.getMinutes(),
+        subtasks: Ideas.sanitizeSubtasks(t.subtasks).map(s => ({ ...s, done: false })) };
+    },
+    sanitizeTemplates(list) {
+      if (!Array.isArray(list)) return [];
+      return list.map(x => x && Ideas.templateFromTask({ ...x, due: D.atTime(new Date(), +x.hour || 9, +x.minute || 0) }, x.id))
+        .filter(Boolean).slice(0, 30);
+    },
+    // One-tap add from a template: chosen day (today/tomorrow) at the
+    // template's usual time; if that time already passed today, +1 hour.
+    instantiateTemplate(tpl, day, now) {
+      if (!tpl) return null;
+      let dueDate = D.atTime(day, tpl.hour ?? 9, tpl.minute ?? 0);
+      if (dueDate <= now && D.sameDay(day, now)) dueDate = D.suggestedDue(now);
+      return { title: tpl.title, details: tpl.details || '', notes: tpl.notes || '', due: dueDate,
+        priority: tpl.priority || 'normal', category: tpl.category || 'personal',
+        recurrence: tpl.recurrence || 'none', offsets: [...(tpl.offsets || [])],
+        subtasks: Ideas.sanitizeSubtasks(tpl.subtasks).map(s => ({ ...s, done: false })) };
+    },
+    // Morning/evening summary text. Morning: count + top-3 titles.
+    // Evening: done today + remaining. Pure; caller formats the day.
+    summaryText(kind, tasks, events, day, top3Ids) {
+      const end = D.addDays(D.startOfDay(day), 1);
+      const open = (tasks || []).filter(t => t && !t.completed && new Date(t.due) < end);
+      if (kind === 'evening') {
+        const done = (events || []).filter(e => e && e.completedAt && D.sameDay(new Date(e.completedAt), day)).length;
+        return open.length
+          ? `أنجزت ${done} اليوم، ولسه ${open.length} ${open.length === 1 ? 'مهمة' : 'مهام'} ما اتعملتش. افتح التطبيق ورحّل الباقي لبكرة بضغطة.`
+          : `أنجزت ${done} اليوم وخلصت كل حاجة. أحسنت!`;
+      }
+      const top = (top3Ids || []).map(id => (tasks || []).find(t => t.id === id && !t.completed)).filter(Boolean);
+      const names = top.length ? top.map(t => t.title) : open.slice(0, 3).map(t => t.title);
+      if (!open.length) return 'لا مهام تنتظرك اليوم. يومك خفيف — ركّز على ما يهمك.';
+      return `عندك ${open.length} ${open.length === 1 ? 'مهمة' : 'مهام'} اليوم${names.length ? '، أهمها: ' + names.join('، ') : ''}.`;
+    }
+  };
+  function cleanMinuteMs(d) { const x = new Date(d); x.setSeconds(0, 0); return x.getTime(); }
+
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

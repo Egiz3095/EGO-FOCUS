@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -343,6 +343,79 @@ t('dictation session text keeps interim-only results (iOS note body)', () => {
   assert.equal(Dictation.sessionText('  ', ''), '');
 });
 
+
+
+// ---------- Ideas pack (3.8) ----------
+t('ideas: several tasks in one dictation split with own dates', () => {
+  const now = new Date(2026, 11, 21, 8, 0); // Mon 21 Dec 2026
+  const multi = Ideas.splitTasks('اتصال بأحمد بكرة 9 الصبح، ودفع الفاتورة الخميس 10 الصبح، وتمرين كل يوم 7 الصبح', now, [0]);
+  assert.ok(multi); assert.equal(multi.length, 3);
+  assert.deepEqual(multi.map(r => r.title), ['اتصال بأحمد', 'دفع الفاتورة', 'تمرين']);
+  assert.deepEqual(ymdhm(multi[0].date), [2026,12,22,9,0]);
+  assert.deepEqual(ymdhm(multi[1].date), [2026,12,24,10,0]);
+  assert.equal(multi[2].recurrence, 'daily');
+  const semi = Ideas.splitTasks('اجتماع بكرة 9 الصبح؛ مراجعة التقرير الخميس 10 الصبح', now, [0]);
+  assert.equal(semi.length, 2);
+  const then = Ideas.splitTasks('اتصال بأحمد بكرة 9 الصبح وبعدين دفع الفاتورة الخميس 10 الصبح', now, [0]);
+  assert.equal(then.length, 2);
+  // A part with no date/keyword of its own: one ordinary task, no split.
+  assert.equal(Ideas.splitTasks('شراء لبن، وخبز بكرة 9 الصبح', now, [0]), null);
+  assert.equal(Ideas.splitTasks('اجتماع بكرة 9 الصبح', now, [0]), null);
+});
+t('ideas: voice subtasks with ordinal markers', () => {
+  const r = Ideas.parseSubtasks('جرد المصنع: أولاً عد البلك، ثانياً مراجعة الفواتير، ثالثاً التقرير');
+  assert.equal(r.head, 'جرد المصنع');
+  assert.deepEqual(r.subtasks, ['عد البلك', 'مراجعة الفواتير', 'التقرير']);
+  assert.equal(Ideas.parseSubtasks('اجتماع: مع أحمد'), null); // ordinary colon
+  assert.deepEqual(Ideas.subtaskProgress([{ title: 'أ', done: true }, { title: 'ب', done: false }, { title: 'ج', done: false }]), { done: 1, total: 3 });
+  assert.equal(Ideas.subtaskProgress([]), null);
+  assert.equal(Ideas.sanitizeSubtasks([{ title: ' أ ' }, { title: '' }, null, { title: 'ب', done: 1 }]).length, 2);
+});
+t('ideas: duplicate detection folds Arabic and ignores done/self', () => {
+  const tasks = [
+    { id: '1', title: 'جرد مصنع بلجرشي', completed: false, due: '2026-12-27T10:00:00' },
+    { id: '2', title: 'دفع الفاتورة', completed: true, due: '2026-12-24T10:00:00' }
+  ];
+  assert.equal(Ideas.findDuplicate(tasks, 'جرد مصنع بلجرشي').id, '1');
+  assert.equal(Ideas.findDuplicate(tasks, 'جرد مصنع بلجرشى').id, '1');
+  assert.equal(Ideas.findDuplicate(tasks, 'دفع الفاتورة'), null); // completed
+  assert.equal(Ideas.findDuplicate(tasks, 'جرد مصنع بلجرشي', '1'), null); // self
+  assert.equal(Ideas.findDuplicate(tasks, 'تمرين الصباح'), null);
+});
+t('ideas: conflict at the same minute, recurring included', () => {
+  const tasks = [
+    { id: '1', title: 'اجتماع', completed: false, due: new Date(2026, 11, 22, 9, 0).toISOString(), recurrence: 'none' },
+    { id: '2', title: 'تمرين', completed: false, due: new Date(2026, 11, 21, 7, 0).toISOString(), recurrence: 'daily', anchorDay: 0 }
+  ];
+  assert.equal(Ideas.findConflict(tasks, new Date(2026, 11, 22, 9, 0)).id, '1');
+  assert.equal(Ideas.findConflict(tasks, new Date(2026, 11, 25, 7, 0)).id, '2'); // daily occurrence
+  assert.equal(Ideas.findConflict(tasks, new Date(2026, 11, 22, 10, 0)), null);
+  assert.equal(Ideas.findConflict(tasks, new Date(2026, 11, 22, 9, 0), '1'), null);
+});
+t('ideas: template save + one-tap instantiate resets subtasks', () => {
+  const now = new Date(2026, 11, 21, 8, 0);
+  const tpl = Ideas.templateFromTask({ title: 'جرد شهري', due: new Date(2026, 11, 27, 10, 0).toISOString(),
+    priority: 'high', category: 'work', recurrence: 'monthly', offsets: [1440],
+    subtasks: [{ id: 'a', title: 'عد البلك', done: true }] }, 'tpl1');
+  assert.equal(tpl.hour, 10); assert.equal(tpl.subtasks[0].done, false);
+  const draft = Ideas.instantiateTemplate(tpl, new Date(2026, 11, 22), now);
+  assert.deepEqual(ymdhm(draft.due), [2026,12,22,10,0]);
+  assert.equal(draft.title, 'جرد شهري'); assert.equal(draft.subtasks.length, 1);
+  assert.equal(Ideas.sanitizeTemplates([tpl, null, { title: '' }]).length, 1);
+});
+t('ideas: morning/evening summary text', () => {
+  const day = new Date(2026, 11, 21, 8, 0);
+  const tasks = [
+    { id: '1', title: 'جرد المصنع', completed: false, due: new Date(2026, 11, 21, 10, 0).toISOString() },
+    { id: '2', title: 'اتصال بأحمد', completed: false, due: new Date(2026, 11, 21, 12, 0).toISOString() },
+    { id: '3', title: 'بكرة', completed: false, due: new Date(2026, 11, 22, 9, 0).toISOString() }
+  ];
+  const morning = Ideas.summaryText('morning', tasks, [], day, ['1']);
+  assert.ok(morning.includes('2') && morning.includes('جرد المصنع'));
+  const evening = Ideas.summaryText('evening', tasks, [{ completedAt: new Date(2026, 11, 21, 9, 0).toISOString() }], day, []);
+  assert.ok(evening.includes('أنجزت 1') && evening.includes('2'));
+  assert.ok(Ideas.summaryText('morning', [], [], day, []).includes('لا مهام'));
+});
 
 // ---------- v2.5: natural-language quick add ----------
 t('quick NL: tomorrow 9 morning (the example)', () => {

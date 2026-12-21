@@ -877,3 +877,24 @@ svg.i { stroke-width: 1.8; }
 /* Bigger tap target for the completion circle without a bigger circle */
 .check { position: relative; }
 .check::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+
+/* Ideas pack (3.8): multi-task preview, warnings, subtasks, photos, templates */
+.qhint.multi { font-weight: 600; }
+.qhint.sub { margin-top: 4px; color: var(--text2); }
+.qhint.warn { background: var(--coral-soft, rgba(194,59,34,.1)); color: var(--coral); flex-wrap: wrap; }
+.hint-act { background: var(--card); color: var(--primary); border: var(--border); border-radius: 999px; padding: 4px 12px; font-size: 12.5px; font-weight: 600; }
+.sub-item .check.sm { width: 26px; height: 26px; flex: none; }
+.sub-item .check.sm.on { background: var(--primary); color: var(--on-primary); }
+.sub-done { text-decoration: line-through; color: var(--text2); }
+.sub-del { margin-inline-start: auto; color: var(--text2); padding: 4px; }
+.sub-del .i { width: 18px; height: 18px; }
+.photo-thumb { width: 56px; height: 56px; object-fit: cover; border-radius: 12px; background: var(--card-2); cursor: pointer; }
+.photo-thumb.lg { width: 96px; height: 96px; border-radius: 16px; }
+.note-photo { display: flex; align-items: center; gap: 10px; margin: 4px 0 14px; }
+.photo-view { position: fixed; inset: 0; background: rgba(0,0,0,.92); z-index: 90; display: flex; align-items: center; justify-content: center; }
+.photo-view img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.photo-view button { position: absolute; top: calc(env(safe-area-inset-top) + 14px); inset-inline-end: 16px; color: #fff; font-size: 22px; padding: 8px; }
+.templates-fold { margin: 18px 0 6px; }
+.templates-fold summary { font-size: 13px; color: var(--text2); font-weight: 500; padding: 6px 14px; cursor: pointer; list-style: none; }
+.templates-fold .group { margin-top: 8px; }
+.tpl-meta { color: var(--text2); font-size: 12px; }
