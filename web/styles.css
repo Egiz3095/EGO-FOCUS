@@ -597,3 +597,31 @@ details.advanced > summary { list-style: none; cursor: pointer; font-weight: 650
 details.advanced > summary::-webkit-details-marker { display: none; }
 details.advanced > summary::after { content: '‹'; color: var(--text3); font-size: 20px; transform: rotate(-90deg); transition: transform .2s var(--ease); }
 details.advanced[open] > summary::after { transform: rotate(90deg); }
+
+/* ================= Full-page add (2.7) =================
+   One prominent add button, identical on Home/Tasks/Notes, opening a
+   full-screen page (task or note) — no capture bar, no floating sheet,
+   no dimmed background. Both pages share the header pattern:
+   back (RTL start) / title / primary action (end). */
+.add-page-btn { display: flex; align-items: center; justify-content: center; gap: 8px;
+  width: 100%; height: 56px; margin-top: 16px; border-radius: var(--r);
+  background: var(--primary); color: var(--on-primary);
+  font-family: var(--f-head); font-size: 16.5px; font-weight: 700;
+  box-shadow: 0 8px 22px color-mix(in srgb, var(--primary) 30%, transparent); }
+.add-page-btn svg { font-size: 20px; stroke-width: 2.4; }
+.add-page-btn:active { filter: brightness(.94); }
+.notes-view .add-page-btn { margin: 4px 0 12px; }
+.page { height: 100dvh; }
+.page-bar { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
+  padding: calc(env(safe-area-inset-top) + 8px) 14px 10px; flex: none; }
+.page-bar .back { justify-self: start; display: inline-flex; align-items: center; gap: 2px; min-height: 40px; }
+.page-bar .back svg { font-size: 20px; }
+.page-title { margin: 0; font-size: 17px; font-weight: 700; text-align: center; }
+.page-save { justify-self: end; min-width: 64px; height: 40px; padding: 0 18px; border-radius: 999px;
+  background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 15.5px; }
+.page-save:disabled { background: color-mix(in srgb, var(--ink) 12%, transparent); color: var(--text3); }
+.page-save:active:not(:disabled) { filter: brightness(.94); }
+.task-page .page-body { padding-inline: 18px; }
+.task-page .group-title { margin-top: 20px; }
+.qhint { margin: 10px 0 2px; padding: 10px 14px; border-radius: 14px;
+  background: var(--primary-soft); color: var(--primary); font-size: 13.5px; font-weight: 500; }

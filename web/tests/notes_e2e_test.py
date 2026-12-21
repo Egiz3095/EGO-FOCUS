@@ -41,7 +41,7 @@ async def main():
         await pg.screenshot(path=f"{OUT}/n0-empty.png")
 
         # 1) New note with title + body
-        await pg.click(".fab"); await pg.wait_for_timeout(500)
+        await pg.click(".add-page-btn"); await pg.wait_for_timeout(500)
         ok("note page opens", await pg.locator(".page #noteTitle").count() == 1)
         await pg.fill("#noteTitle", "أفكار المشروع")
         await pg.click("#noteBody"); await pg.keyboard.type("تطوير لوحة التقارير"); await pg.keyboard.press("Enter"); await pg.keyboard.type("مراجعة التصميم مع الفريق")
@@ -52,10 +52,10 @@ async def main():
         ok("row shows a preview", await pg.locator(".note-row .nr-prev", has_text="تطوير لوحة التقارير").count() == 1)
 
         # 2) Auto title from first line, and empty notes are discarded
-        await pg.click(".fab"); await pg.wait_for_timeout(450); await pg.click("#noteBody"); await pg.keyboard.type("رقم المكتب 0112345678")
+        await pg.click(".add-page-btn"); await pg.wait_for_timeout(450); await pg.click("#noteBody"); await pg.keyboard.type("رقم المكتب 0112345678")
         await pg.wait_for_timeout(600); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
         ok("auto title from first line", await pg.locator(".note-row .nr-title", has_text="رقم المكتب").count() == 1)
-        await pg.click(".fab"); await pg.wait_for_timeout(450); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
+        await pg.click(".add-page-btn"); await pg.wait_for_timeout(450); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
         ok("empty note discarded", await pg.evaluate(f"{DB}.notes.length") == 2)
 
         # 3) Rich formatting + checklist that sorts done items to the bottom
@@ -89,7 +89,7 @@ async def main():
 
         # 5) Convert a line to a linked task
         await pg.click("#noteBody ul.chk > li >> nth=0"); await pg.dispatch_event("#fmtBar [data-fmt=task]", "pointerdown"); await pg.wait_for_timeout(400)
-        ok("quick add prefilled from the line", (await pg.input_value("#qaTitle")) == "البند الثاني")
+        ok("task page prefilled from the line", (await pg.input_value("#editTitle")) == "البند الثاني")
         await pg.click("#qaSave"); await pg.wait_for_timeout(400)
         ok("linked task shown in note", await pg.locator(".np-linked .np-task", has_text="البند الثاني").count() == 1)
         ok("task stores noteId", await pg.evaluate(f"!!{DB}.tasks.find(t => t.title === 'البند الثاني' && t.noteId)"))

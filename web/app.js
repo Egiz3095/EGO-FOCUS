@@ -11,8 +11,6 @@
   const RECURRENCES = [['none', 'بدون تكرار'], ['daily', 'يومياً'], ['weekly', 'أسبوعياً'], ['monthly', 'شهرياً']];
   const label = (list, key) => (list.find(x => x[0] === key) || list[0])[1];
   const KEY = 'egofocus.data.v1';
-  const EXAMPLES = ['ذكرني بمراجعة الفواتير بكرة الساعة 10 صباحاً', 'أضف مهمة شراء مستلزمات المكتب يوم الأحد',
-    'عندي اجتماع غداً الساعة 3 عصراً', 'ذكرني بدفع الإيجار يوم 1 من الشهر'];
 
   // ---------- Icons ----------
   const P = {
@@ -299,7 +297,7 @@
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
-    period: 'week', showAllDone: false, homeSearchOpen: false, homeSearch: '', filter: 'open', search: '', taskFilter: 'all', taskSearch: '', assistant: null };
+    period: 'week', showAllDone: false, homeSearchOpen: false, homeSearch: '', filter: 'open', search: '', taskFilter: 'all', taskSearch: '' };
   const $app = () => document.getElementById('app');
 
   function applyTheme() {
@@ -399,13 +397,11 @@
     if (tl.untimed.length) html += `<div class="tl-untimed">بدون وقت محدد</div>` + tl.untimed.map(row).join('');
     return html + '</div>';
   }
-  // One unified capture bar for tasks and notes: identical shape, mic,
-  // details and add buttons — only the placeholder and the result differ.
-  function captureBar(kind) {
+  // One unified add button (2.7): identical shape/position/style on Home,
+  // Tasks and Notes. Pressing it opens a FULL PAGE, never a floating sheet.
+  function addButton(kind) {
     const note = kind === 'note';
-    const id = note ? 'noteQuickInput' : 'quickInput';
-    return `<form class="quick" data-form="${note ? 'noteQuick' : 'quick'}"><span class="lead">${icon('plusc')}</span><input id="${id}" placeholder="${note ? 'ملاحظة جديدة… اكتب العنوان' : 'مهمة جديدة… جرّب: اتصال بأحمد بكرة 9 الصبح'}" autocomplete="off" enterkeyhint="done">
-        <button type="button" class="mic-btn" data-act="dictate" data-for="${id}" aria-label="${note ? 'إملاء صوتي لعنوان الملاحظة' : 'إملاء صوتي للمهمة'}">${icon('mic')}</button><button type="button" class="details-btn" data-act="captureDetails" data-kind="${kind}" aria-label="${note ? 'فتح محرر الملاحظة' : 'تفاصيل المهمة'}">${icon('expand')}</button><button type="submit" class="add-btn">إضافة</button></form><div id="${note ? 'noteQuickHint' : 'quickHint'}"></div>`;
+    return `<button class="add-page-btn" data-act="${note ? 'noteNew' : 'addTask'}">${icon('plus')}<span>${note ? 'ملاحظة جديدة' : 'مهمة جديدة'}</span></button>`;
   }
   function viewHome() {
     const n = now(), h = n.getHours();
@@ -422,7 +418,7 @@
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
         <button type="button" class="mic-btn" data-act="dictate" data-for="homeSearch" aria-label="إملاء صوتي للبحث">${icon('mic')}</button></div>
       <div id="homeSearchResults">${searchResultsHtml()}</div>` : ''}
-      ${captureBar('task')}`;
+      ${addButton('task')}`;
     if (window.EGOCore.Backup.needsReminder(db.settings.lastBackupAt, db.settings.backupRemindDismissedAt, n, db.tasks.length + (db.notes || []).length > 0))
       html += `<div class="overdue-banner backup-banner">${icon('lock')}<div><b>نسخة احتياطية؟</b><span>بياناتك على الجهاز فقط — احفظ نسخة مشفرة بضغطة.</span></div>
         <button class="add-btn" data-act="exportEnc">حفظ نسخة</button><button class="text-btn" data-act="backupLater">لاحقاً</button></div>`;
@@ -431,7 +427,7 @@
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
     html += secHead('خط يومك', openToday)
       + (dayEntries.length ? timelineHtml(n)
-        : empty('sun', 'يومك صفحة بيضاء', 'اكتب مهمة في الأعلى أو اضغط الميكروفون وقلها بصوتك.'));
+        : empty('sun', 'يومك صفحة بيضاء', 'اضغط «مهمة جديدة» في الأعلى واكتبها أو املِها بصوتك.'));
     if (pinnedNotes.length) html += secHead('ملاحظاتك المثبتة', null) + `<div class="notes-strip">${pinnedNotes.map(x =>
       `<button class="note-chip" data-act="noteOpen" data-id="${x.id}"><b>📌 ${esc(noteTitle(x))}</b><span>${F.short(new Date(x.updatedAt))}</span></button>`).join('')}</div>`;
     return html + '</div>';
@@ -443,13 +439,13 @@
     let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
       <div class="slogan">${g.overdue.length + g.today.length ? (g.overdue.length + g.today.length) + ' تنتظرك اليوم' + (g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : '') : 'يومك خفيف، لا مهام اليوم'}</div></div>
       <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div>
-      ${captureBar('task')}`;
+      ${addButton('task')}`;
     let shown = 0;
     for (const [key, title, cls] of groups) {
       const items = g[key]; if (!items.length) continue; shown += items.length;
       html += secHead(title, items.length, cls) + items.map(t => taskRow(t)).join('');
     }
-    if (!shown) html += empty('list', 'لا مهام', 'اكتب مهمة في الأعلى واضغط إضافة، أو اضغط الميكروفون وقلها بصوتك.');
+    if (!shown) html += empty('list', 'لا مهام', 'اضغط «مهمة جديدة» في الأعلى واكتبها أو املِها بصوتك.');
     if (g.completed.length) {
       html += secHead('المكتملة', g.completed.length) + g.completed.slice(0, ui.showAllDone ? 30 : 3).map(t => taskRow(t)).join('');
       if (g.completed.length > 3) html += `<button class="link-btn" data-act="moreDone">${ui.showAllDone ? 'عرض أقل' : 'عرض المزيد'}</button>`;
@@ -563,54 +559,50 @@
 
   const micBtn = (forId, label) => `<button type="button" class="mic-mini" data-act="dictate" data-for="${forId}" aria-label="${label}">${icon('mic')}</button>`;
 
-  // ---------- Sheets ----------
-  function sheetEditor() {
+  // ---------- Task full page (2.7) ----------
+  // Add and edit share one full-screen page: own header (back / title /
+  // save), big title with mic like the note page, natural-language date
+  // parsing with a preview chip (new tasks), Arabic date/time picker,
+  // named priority, reminder toggle, repeat, description and notes.
+  // No floating sheet, no dimmed background.
+  function taskPage() {
     const t = ui.editId ? S.get(ui.editId) : null, d = ui.editDraft;
+    if (!d) return '';
     const recNote = { none: '', daily: 'عند إنجازها تنتقل إلى اليوم التالي في نفس الوقت.', weekly: 'تتكرر كل ' + F.wdShort(d.due) + ' في نفس الوقت.',
       monthly: d.due.getDate() > 28 ? `تتكرر يوم ${d.due.getDate()} من كل شهر؛ وفي الأشهر الأقصر تكون في آخر يوم من الشهر.` : `تتكرر يوم ${d.due.getDate()} من كل شهر.` }[d.recurrence];
-    return `<div class="sheet-bar"><button data-act="close">إلغاء</button><h3>${t ? 'تعديل المهمة' : 'مهمة جديدة'}</h3><button class="bold" data-act="saveTask" id="saveBtn" ${d.title.trim() ? '' : 'disabled'}>حفظ</button></div>
-    <div class="sheet-body">
-      <div class="group-title">المهمة</div><div class="group">
-        <div class="item"><input type="text" id="editTitle" data-f="title" placeholder="عنوان المهمة" value="${esc(d.title)}" style="font-weight:650">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
-        <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div></div>
+    const n = now(), tomorrow = D.addDays(D.startOfDay(n), 1), nextWeek = D.addDays(D.startOfDay(n), 7);
+    const which = D.sameDay(d.due, n) ? 0 : D.sameDay(d.due, tomorrow) ? 1 : D.sameDay(d.due, nextWeek) ? 7 : -1;
+    return `<div class="page task-page" role="dialog" aria-label="${t ? 'تعديل المهمة' : 'مهمة جديدة'}">
+      <div class="page-bar"><button class="text-btn back" data-act="taskBack">${icon('prev')} إلغاء</button>
+        <h3 class="page-title">${t ? 'تعديل المهمة' : 'مهمة جديدة'}</h3>
+        <button class="page-save" data-act="saveTask" id="saveBtn" ${d.title.trim() ? '' : 'disabled'}>${t ? 'حفظ' : 'إضافة'}</button></div>
+      <div class="page-body">
+      <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="editTitle" data-f="title" placeholder="ماذا تريد أن تنجز؟" value="${esc(d.title)}" autocomplete="off" enterkeyhint="done" style="flex:1">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+      <div id="taskHint">${hintHtml(d.parsed)}</div>
+      ${!t ? '<div class="subtle small" style="margin:2px 2px 0">جرّب: «اتصال بأحمد بكرة 9 الصبح» — سأفهم الموعد من كلامك.</div>' : ''}
       <div class="group-title">الموعد</div><div class="group">
         <label class="item qa-date editor-date">${icon('calendar')}<span>${Format.arabicDateTime(d.due)}</span>${icon('next')}<input type="datetime-local" data-f="due" value="${toLocalInput(d.due)}" aria-label="التاريخ والوقت"></label>
-        <div class="item chips"><button class="chip" data-act="quickDate" data-d="0">اليوم</button><button class="chip" data-act="quickDate" data-d="1">غداً</button><button class="chip" data-act="quickDate" data-d="7">بعد أسبوع</button></div></div>
-      <div class="group-title">التصنيف والأولوية</div><div class="group">
-        <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div>
-        <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div></div>
-      <div class="group-title">التكرار</div><div class="group"><div class="item"><span>التكرار</span><select data-f="recurrence">${RECURRENCES.map(r => `<option value="${r[0]}" ${d.recurrence === r[0] ? 'selected' : ''}>${r[1]}</option>`).join('')}</select></div></div>
+        <div class="item chips">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}</div></div>
+      <div class="group-title">الأولوية والتصنيف</div><div class="group">
+        <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div>
+        <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
+      <div class="group-title">التكرار</div><div class="group"><div class="item chips">${RECURRENCES.map(r => `<button class="chip ${d.recurrence === r[0] ? 'on' : ''}" data-act="taskRec" data-v="${r[0]}">${r[1]}</button>`).join('')}</div></div>
       ${recNote ? `<div class="group-foot">${recNote}</div>` : ''}
       <div class="group-title">التذكير</div><div class="group">
-        <label class="item"><span>تفعيل التذكير</span><span class="switch"><input type="checkbox" data-f="remOn" ${d.remOn ? 'checked' : ''}><span></span></span></label>
+        <label class="item"><span>${icon('bell')} تفعيل التذكير</span><span class="switch"><input type="checkbox" data-f="remOn" ${d.remOn ? 'checked' : ''}><span></span></span></label>
         ${d.remOn ? ALLOWED_OFFSETS.map(o => `<label class="item"><span>${reminderLabel(o)}</span><span class="switch"><input type="checkbox" data-off="${o}" ${d.offsets.includes(o) ? 'checked' : ''}><span></span></span></label>`).join('') : ''}</div>
-      <div class="group-title">ملاحظات</div><div class="group"><div class="item" style="align-items:flex-start"><textarea id="editNotes" data-f="notes" placeholder="أضف ملاحظات أو املِها بصوتك">${esc(d.notes)}</textarea>${micBtn('editNotes', 'إملاء ملاحظات المهمة')}</div></div>
+      <div class="group-title">الوصف والملاحظات</div><div class="group">
+        <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف (اختياري)" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div>
+        <div class="item" style="align-items:flex-start"><textarea id="editNotes" data-f="notes" placeholder="ملاحظات إضافية (اختياري)">${esc(d.notes)}</textarea>${micBtn('editNotes', 'إملاء ملاحظات المهمة')}</div></div>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
       ${t && ((db.settings.top3 && db.settings.top3.ids.includes(t.id)) || (!t.completed && due(t) < D.addDays(D.startOfDay(now()), 1)))
         ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="top3" data-id="${t.id}">${icon('star')} ${db.settings.top3 && db.settings.top3.ids.includes(t.id) ? 'إزالة من أهم 3 اليوم' : 'إضافة لأهم 3 اليوم'}</button></div>` : ''}
       ${t ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="sheetToggle">${icon('check')} ${t.completed ? 'إعادة فتح المهمة' : (t.recurrence === 'none' ? 'تم التنفيذ' : 'تم التنفيذ (الانتقال للموعد التالي)')}</button>
         <button class="item btn red" data-act="delete">${icon('trash')} حذف المهمة</button></div>` : ''}
-    </div>`;
+      </div></div>`;
   }
 
-  function sheetQuick() {
-    const q = ui.quick, d = q.due, n = now();
-    const tomorrow = D.addDays(D.startOfDay(n), 1), nextWeek = D.addDays(D.startOfDay(n), 7);
-    const which = D.sameDay(d, n) ? 0 : D.sameDay(d, tomorrow) ? 1 : D.sameDay(d, nextWeek) ? 7 : -1;
-    return `<div class="qa">
-      <div class="qa-head"><h3>مهمة جديدة</h3><button class="text-btn" data-act="close">إلغاء</button></div>
-      <div class="qa-title"><input class="qa-input" id="qaTitle" placeholder="ماذا تريد أن تنجز؟" value="${esc(q.title)}" autocomplete="off" enterkeyhint="done">${micBtn('qaTitle', 'إملاء صوتي للمهمة')}</div>
-      <div id="qaHint">${q.hint || ''}</div>
-      <div class="qa-row qa-days">${[[0, 'اليوم'], [1, 'غداً'], [7, 'الأسبوع القادم']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="qaDay" data-d="${o[0]}">${o[1]}</button>`).join('')}</div>
-      <label class="qa-date">${icon('calendar')}<span>${Format.arabicDateTime(d)}</span>${icon('next')}<input type="datetime-local" data-q="due" value="${toLocalInput(d)}" aria-label="التاريخ والوقت"></label>
-      <div class="qa-label">الأولوية</div>
-      <div class="qa-prio" role="group" aria-label="الأولوية">${PRIORITIES.map(p => `<button class="p-${p[0]} ${q.priority === p[0] ? 'on' : ''}" data-act="qaPrio" data-v="${p[0]}" aria-pressed="${q.priority === p[0]}"><i></i>${p[1]}</button>`).join('')}</div>
-      <button class="qa-remind ${q.remind ? 'on' : ''}" data-act="qaRemind" aria-pressed="${q.remind}">${icon('bell')}<span>${q.remind ? 'التذكير مفعّل' : 'بدون تذكير'}</span><span class="qa-switch" aria-hidden="true"></span></button>
-      <div class="qa-label">التكرار</div>
-      <div class="qa-row qa-days">${RECURRENCES.map(r => `<button class="chip ${(q.recurrence != null ? q.recurrence : (q.parsed ? q.parsed.recurrence : 'none')) === r[0] ? 'on' : ''}" data-act="qaRec" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>
-      <div class="qa-actions"><button class="btn-ghost" data-act="qaMore">تفاصيل أكثر</button><button class="btn-main" data-act="qaSave" id="qaSave" ${q.title.trim() ? '' : 'disabled'}>${icon('plus')} إضافة</button></div></div>`;
-  }
-
+  // ---------- Sheets (small dialogs only: lists, privacy) ----------
   function sheetAll() {
     const base = ui.filter === 'open' ? S.pending() : ui.filter === 'done' ? S.completed() : [...S.pending(), ...S.completed()];
     const q = ui.search.trim(), items = q ? base.filter(t => [t.title, t.details, t.notes].some(x => (x || '').includes(q))) : base;
@@ -631,35 +623,6 @@
       <h2 style="text-align:center;margin:10px 0">بياناتك على جهازك</h2>${pts.map(p => `<div class="privacy-pt"><div class="ic">${icon(p[0])}</div><div><b>${p[1]}</b><p>${p[2]}</p></div></div>`).join('')}</div>`;
   }
 
-  function sheetAssistant() {
-    const a = ui.assistant, r = a.result;
-    let preview = '';
-    if (r) {
-      const canSave = a.draft.title.trim() && (!r.needsClarification || a.confirmed);
-      preview = `<div class="card stack" style="margin-top:12px">
-        <div class="row"><b style="font-size:17px">معاينة المهمة</b><span class="spacer"></span><span class="small" style="color:${r.needsClarification ? 'var(--gold)' : 'var(--primary)'};font-weight:700">${r.needsClarification ? 'تحتاج تأكيد' : 'مفهومة ✓'}</span></div>
-        ${r.issues.length ? `<div class="warn">${r.issues.map(x => `<div>⚠︎ ${esc(x)}</div>`).join('')}</div>` : ''}
-        <div><div class="field-lbl">العنوان</div><input class="field" data-af="title" value="${esc(a.draft.title)}"></div>
-        <div class="prev-row"><span>الموعد</span><input type="datetime-local" data-af="due" value="${toLocalInput(a.draft.due)}"></div>
-        <div class="prev-row"><span>التكرار</span><select data-af="recurrence">${RECURRENCES.map(x => `<option value="${x[0]}" ${a.draft.recurrence === x[0] ? 'selected' : ''}>${x[1]}</option>`).join('')}</select></div>
-        <div class="prev-row"><span>التذكير</span><select data-af="reminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${(a.draft.offsets[0] ?? -1) === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
-        ${r.hints.map(h => `<div class="subtle small">${icon('bulb')} ${esc(h)}</div>`).join('')}
-        ${r.needsClarification ? `<label class="confirm"><input type="checkbox" data-af="confirmed" ${a.confirmed ? 'checked' : ''}> راجعتُ الموعد والعنوان وهما صحيحان</label>` : ''}
-        <button class="btn-main wide" data-act="assistSave" ${canSave ? '' : 'disabled'}>${icon('plusc')} إضافة المهمة</button></div>`;
-    }
-    const sr = speechSupported();
-    return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>المساعد الذكي</h3><span style="min-width:56px"></span></div><div class="sheet-body">
-      <p class="subtle small">اكتب المهمة أو قلها كما تفكر بها، وسأجهزها لك للمراجعة قبل الحفظ.</p>
-      <div class="card stack"><textarea class="cmd" id="cmd" placeholder="مثال: ذكرني بالاجتماع بكرة الساعة 9 صباحاً">${esc(a.command)}</textarea>
-        <div class="row"><button class="btn-tint ${a.listening ? 'rec' : ''}" data-act="mic">${icon(a.listening ? 'stop' : 'mic')} ${a.listening ? 'إيقاف' : 'تحدّث'}</button>
-          ${a.listening ? '<span class="listening">جارٍ الاستماع…</span>' : ''}<span class="spacer"></span>
-          <button class="btn-main" data-act="analyze" id="analyzeBtn" ${a.command.trim() ? '' : 'disabled'}>تحليل الأمر</button></div>
-        ${a.error ? `<div class="warn">${esc(a.error)}</div>` : ''}
-        ${isIOS() ? '<div class="subtle small">على الآيفون: اضغط «تحدّث» ثم زر الميكروفون في لوحة المفاتيح أسفل الشاشة وابدأ الإملاء.</div>' : (!sr ? '<div class="subtle small">الإملاء المباشر غير مدعوم في هذا المتصفح؛ استخدم زر الميكروفون في لوحة المفاتيح.</div>' : '')}</div>
-      ${!r ? `<div class="card" style="margin-top:12px"><b>جرّب مثلاً</b>${EXAMPLES.map(e => `<button class="example" data-act="example" data-v="${esc(e)}">${icon('msg')} ${esc(e)}</button>`).join('')}</div>` : preview}
-      <p class="subtle small" style="margin-top:14px">${icon('lock')} تحليل النص يتم على جهازك دون أي خدمة خارجية.</p></div>`;
-  }
-
   // ---------- Render ----------
   function render() {
     applyTheme();
@@ -671,21 +634,23 @@
     const taskBadge = S.overdue().length + S.todayOpen().length;
     let html = views[ui.tab]() + `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span>${t[0] === 'tasks' && taskBadge ? `<i class="tab-badge">${taskBadge}</i>` : ''}</button>`).join('')}</nav>`;
     const pageScroll = document.querySelector('.page-body')?.scrollTop || 0;
-    if (ui.page && EXT.page) html += EXT.page();
+    if (ui.page && ui.page.type === 'task') html += taskPage();
+    else if (ui.page && EXT.page) html += EXT.page();
     if (ui.sheet) {
-      const sheets = Object.assign({ editor: sheetEditor, all: sheetAll, privacy: sheetPrivacy, assistant: sheetAssistant, quick: sheetQuick }, EXT.sheets);
+      const sheets = Object.assign({ all: sheetAll, privacy: sheetPrivacy }, EXT.sheets);
       const prevScroll = document.querySelector('.sheet-body')?.scrollTop || 0;
-      const mini = ui.sheet === 'quick' || EXT.miniSheets.includes(ui.sheet);
+      const mini = EXT.miniSheets.includes(ui.sheet);
       html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
       $app().innerHTML = html;
       const sb = document.querySelector('.sheet-body'); if (sb) sb.scrollTop = prevScroll;
-      if (ui.sheet === 'quick') { placeSheet(); setTimeout(placeSheet, 350); if (ui.quick.focus) { ui.quick.focus = false; const el = document.getElementById('qaTitle'); el && el.focus({ preventScroll: true }); } }
       document.body.style.overflow = 'hidden';
     } else {
       $app().innerHTML = html; document.body.style.overflow = ui.page ? 'hidden' : '';
       window.scrollTo(0, scrollY);
     }
     const pb = document.querySelector('.page-body'); if (pb) pb.scrollTop = pageScroll;
+    placePage();
+    if (ui.page && ui.page.focusId) { const fid = ui.page.focusId; ui.page.focusId = null; document.getElementById(fid)?.focus({ preventScroll: true }); }
     if (EXT.afterRender) EXT.afterRender();
     if (!db.settings.onboarded) { $app().insertAdjacentHTML('beforeend', onboarding()); document.body.style.overflow = 'hidden'; }
   }
@@ -703,31 +668,47 @@
       <button class="btn-main wide" data-act="onbNext">${i < ONB.length - 1 ? 'التالي' : 'ابدأ الآن'}</button></div>`;
   }
   function openSheet(name) { ui.sheet = name; render(); }
-  function closeSheet() { stopDictation(); stopListening(); ui.sheet = null; ui.editId = null; render(); }
+  function closeSheet() { stopDictation(); ui.sheet = null; render(); }
 
   function parseQuick(text) {
     const def = +db.settings.defaultReminder;
     const r = parse(text, now(), def >= 0 ? [def] : []);
     return window.EGOCore.QuickNL.accept(r);
   }
-  function openQuick(day, preset) {
-    let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
-    ui.quick = { title: '', due: d, priority: 'normal', recurrence: null, remind: +db.settings.defaultReminder >= 0, hint: '', parsed: null, focus: true, noteId: null };
-    if (preset) { Object.assign(ui.quick, preset); ui.quick.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null; ui.quick.hint = hintHtml(ui.quick.parsed); }
-    openSheet('quick');
-  }
   function hintHtml(r) { return r ? `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${Format.arabicDateTime(r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}</span></div>` : ''; }
-
-  function openEditor(t, dayDefault) {
-    ui.editId = t ? t.id : null;
-    if (t) ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category, recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0 };
-    else {
-      let d = D.suggestedDue(now());
-      if (dayDefault) d = D.atTime(dayDefault, d.getHours(), d.getMinutes());
-      const def = +db.settings.defaultReminder;
-      ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'personal', recurrence: 'none', offsets: def >= 0 ? [def] : [], remOn: def >= 0 };
+  // Open the task full page. preset: {title, noteId, focus} (note convert);
+  // day: calendar day the new task belongs to.
+  function openTaskPage(day, preset) {
+    stopDictation();
+    ui.sheet = null; ui.editId = null;
+    let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
+    const def = +db.settings.defaultReminder;
+    ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'personal', recurrence: 'none',
+      offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, manualDue: !!day, manualRec: false, manualRemind: false, noteId: null };
+    if (preset) {
+      if (preset.title) ui.editDraft.title = preset.title;
+      if (preset.noteId) ui.editDraft.noteId = preset.noteId;
+      ui.editDraft.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null;
     }
-    openSheet('editor');
+    ui.page = { type: 'task', focusId: !preset || preset.focus !== false ? 'editTitle' : null };
+    ui.editSnap = draftSnap();
+    render();
+  }
+  function openEditor(t, dayDefault) {
+    if (!t) { openTaskPage(dayDefault); return; }
+    stopDictation();
+    ui.sheet = null; ui.editId = t.id;
+    ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
+      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: true, manualRec: true, manualRemind: true, noteId: t.noteId || null };
+    ui.page = { type: 'task', focusId: null };
+    ui.editSnap = draftSnap();
+    render();
+  }
+  const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.offsets, d.remOn]) : ''; };
+  function closeTaskPage() { stopDictation(); ui.page = null; ui.editId = null; ui.editDraft = null; }
+  function taskBack() {
+    if (draftSnap() !== ui.editSnap && !confirm('تجاهل التغييرات؟')) return;
+    closeTaskPage(); render();
   }
 
   let undoTimer = null;
@@ -754,7 +735,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.6';
+  const WEB_VERSION = '2.7';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -787,17 +768,16 @@
     document.body.appendChild(el); placeKbHint();
     setTimeout(placeKbHint, 350); // after the keyboard finishes opening
   }
-  // Keep the quick-add sheet hugging the keyboard: iOS shrinks the visual
-  // viewport but fixed bottom:0 stays under the keyboard, leaving a dead gap.
-  function placeSheet() {
-    const sheet = document.querySelector('.sheet.mini'); if (!sheet) return;
+  // Full pages shrink to the visual viewport so the header and the field
+  // being edited stay above the iOS keyboard (no dead gap, no hidden save).
+  function placePage() {
+    const page = document.querySelector('.page'); if (!page) return;
     const vv = window.visualViewport;
-    const kb = vv ? Math.max(0, window.innerHeight - (vv.height + vv.offsetTop)) : 0;
-    sheet.style.bottom = kb + 'px';
-    sheet.style.maxHeight = vv ? Math.max(280, vv.height - 12) + 'px' : '';
+    page.style.height = vv ? vv.height + 'px' : '';
+    page.style.top = vv ? vv.offsetTop + 'px' : '';
   }
-  window.visualViewport?.addEventListener('resize', () => { placeKbHint(); placeSheet(); });
-  window.visualViewport?.addEventListener('scroll', () => { placeKbHint(); placeSheet(); });
+  window.visualViewport?.addEventListener('resize', () => { placeKbHint(); placePage(); });
+  window.visualViewport?.addEventListener('scroll', () => { placeKbHint(); placePage(); });
   ['input', 'compositionstart'].forEach(type => document.addEventListener(type, e => {
     if (!kbHintFor) return;
     const t = e.target;
@@ -841,12 +821,6 @@
   // Insertion context per target, recaptured if the element is replaced.
   let insertCtx = null;
   function applyDictation(forId, said) {
-    if (forId === '__assistant') {
-      const a = ui.assistant; a.command = said; a.result = null;
-      const c = document.getElementById('cmd'); if (c) c.value = said;
-      const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !said.trim();
-      return;
-    }
     const el = document.getElementById(forId);
     if (!el || !said) return;
     if (!insertCtx || insertCtx.forId !== forId || insertCtx.el !== el) {
@@ -888,16 +862,10 @@
     onText: applyDictation,
     onState: state => {
       paintRecBtns(state);
-      if (ui.assistant) ui.assistant.listening = state.target === '__assistant' && (state.phase === 'listening' || state.phase === 'starting');
       if (state.event) dictDiag(state.event, (state.target || state.phase || '') + ' · ' + new Date(state.at || Date.now()).toLocaleTimeString('ar-EG'));
       if (state.error && !state.transient) {
         dictDiag('error', state.error);
-        if (state.target === '__assistant' && ui.assistant) {
-          ui.assistant.error = state.error === 'not-allowed' || state.error === 'service-not-allowed'
-            ? 'تم رفض إذن الميكروفون أو التعرف على الكلام. فعّله من إعدادات Safari ثم حاول مجدداً.'
-            : 'تعذر بدء الإملاء الصوتي. جرّب ميكروفون لوحة المفاتيح.';
-          if (ui.sheet === 'assistant') render();
-        } else {
+        {
           toast(state.error === 'not-allowed' || state.error === 'service-not-allowed'
             ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
             : 'تعذر بدء الإملاء المباشر.');
@@ -925,29 +893,6 @@
     paintRecBtns(dictation.state());
   }
   function stopDictation() { dictation.stopAll(); hideKbHint(); }
-  function startListening() {
-    const a = ui.assistant; a.error = null;
-    if (dictationRoute('cmd').mode === 'keyboard') {
-      const c = document.getElementById('cmd'); if (c) focusField(c);
-      dictDiag('keyboard-mic', 'cmd'); showKbHint('cmd'); return;
-    }
-    hideKbHint();
-    dictation.tap('__assistant');
-    render();
-  }
-  function stopListening() {
-    if (dictation.state().target === '__assistant') dictation.stopAll();
-    if (ui.assistant) ui.assistant.listening = false;
-  }
-  function analyze() {
-    const a = ui.assistant; stopListening();
-    const def = +db.settings.defaultReminder;
-    const r = parse(a.command, now(), def >= 0 ? [def] : []);
-    a.result = r; a.confirmed = false;
-    a.draft = { title: r.title, due: r.date, recurrence: r.recurrence, offsets: r.reminderOffsets.slice(0, 1) };
-    render();
-  }
-
   // ---------- Events ----------
   document.addEventListener('click', e => {
     const el = e.target.closest('[data-act]'); if (!el) return;
@@ -984,30 +929,15 @@
         const rowEl = el.closest('.task');
         if (!t.completed && rowEl) { rowEl.classList.add('completing'); setTimeout(() => S.toggle(t), 280); } else S.toggle(t);
       } break;
-      case 'quickAdd': openQuick(); break;
-      case 'captureDetails': {
-        if (el.dataset.kind === 'note') { const v = document.getElementById('noteQuickInput')?.value.trim() || ''; if (EXT.acts.noteCapture) EXT.acts.noteCapture(v); }
-        else openQuick(null, { title: document.getElementById('quickInput')?.value.trim() || '' });
-      } break;
-      case 'quickAddDay': openQuick(ui.calSel); break;
-      case 'qaDay': { const q = ui.quick, day = D.addDays(D.startOfDay(now()), +el.dataset.d); q.due = D.atTime(day, q.due.getHours(), q.due.getMinutes()); q.parsed = null; q.hint = ''; render(); } break;
-      case 'qaPrio': ui.quick.priority = el.dataset.v; render(); break;
-      case 'qaRemind': ui.quick.remind = !ui.quick.remind; render(); break;
-      case 'qaRec': ui.quick.recurrence = el.dataset.v; render(); break;
-      case 'qaMore': {
-        const q = ui.quick, def = +db.settings.defaultReminder, r = q.parsed;
-        ui.sheet = null; openEditor(null);
-        Object.assign(ui.editDraft, { title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, recurrence: q.recurrence != null ? q.recurrence : (r ? r.recurrence : 'none'),
-          offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [], remOn: q.remind });
-        render();
-      } break;
-      case 'qaSave': quickSave(); break;
+      case 'addTask': openTaskPage(); break;
+      case 'taskBack': taskBack(); break;
+      case 'taskRec': ui.editDraft.recurrence = el.dataset.v; ui.editDraft.manualRec = true; render(); break;
+      case 'quickAddDay': openTaskPage(ui.calSel); break;
       case 'onbNext': if ((ui.onb || 0) < ONB.length - 1) { ui.onb = (ui.onb || 0) + 1; render(); } else { db.settings.onboarded = true; save(); render(); } break;
       case 'onbSkip': db.settings.onboarded = true; save(); render(); break;
       case 'edit': { const t = S.get(id); if (t) openEditor(t); } break;
       case 'new': openEditor(null); break;
       case 'newOnDay': openEditor(null, ui.calSel); break;
-      case 'assistant': ui.assistant = { command: '', result: null, draft: null, confirmed: false, listening: false, error: null }; openSheet('assistant'); break;
       case 'all': openSheet('all'); break;
       case 'privacy': openSheet('privacy'); break;
       case 'close': closeSheet(); break;
@@ -1030,71 +960,44 @@
       case 'copyLink': { const v = el.dataset.v; if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('نُسخ الرابط.')).catch(() => prompt('انسخ الرابط:', v)); else prompt('انسخ الرابط:', v); } break;
       case 'import': document.getElementById('importFile')?.click(); break;
       case 'prio': ui.editDraft.priority = el.dataset.v; render(); break;
-      case 'quickDate': { const d = ui.editDraft.due, day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, d.getHours(), d.getMinutes()); render(); } break;
+      case 'quickDate': { const d = ui.editDraft.due, day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, d.getHours(), d.getMinutes()); ui.editDraft.manualDue = true; render(); } break;
       case 'saveTask': {
-        const d = ui.editDraft; const draft = Object.assign({}, d, { offsets: d.remOn ? d.offsets : [] });
-        if (!draft.title.trim()) return;
+        const d = ui.editDraft, r = !ui.editId ? d.parsed : null;
+        if (!d.title.trim()) return;
+        const draft = { title: r ? r.title : d.title, details: d.details, notes: d.notes,
+          due: r && !d.manualDue ? r.date : d.due, priority: d.priority, category: d.category,
+          recurrence: r && !d.manualRec ? r.recurrence : d.recurrence,
+          offsets: d.remOn ? (r && !d.manualRemind && r.reminderOffsets.length ? r.reminderOffsets : d.offsets) : [],
+          noteId: d.noteId || null };
         const t = ui.editId && S.get(ui.editId);
-        if (t) S.update(t, draft); else S.add(draft);
-        closeSheet();
-        if (!t) maybeAskNotifications(draft);
+        closeTaskPage();
+        if (t) S.update(t, draft); else { S.add(draft); if (draft.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.'); maybeAskNotifications(draft); }
       } break;
-      case 'sheetToggle': { const t = S.get(ui.editId); if (t) { ui.sheet = null; S.toggle(t); ui.editId = null; } } break;
-      case 'delete': { const t = S.get(ui.editId); if (t) { ui.sheet = null; ui.editId = null; S.remove(t); } } break;
-      case 'mic': ui.assistant.listening ? (stopListening(), render()) : startListening(); break;
-      case 'analyze': analyze(); break;
-      case 'example': ui.assistant.command = el.dataset.v; analyze(); break;
-      case 'assistSave': {
-        const a = ui.assistant; if (!a.draft.title.trim()) return;
-        S.add({ title: a.draft.title, due: a.draft.due, recurrence: a.draft.recurrence, offsets: a.draft.offsets, priority: 'normal', category: 'personal' });
-        closeSheet(); toast('تمت إضافة المهمة.'); maybeAskNotifications(a.draft);
-      } break;
+      case 'sheetToggle': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.toggle(t); } } break;
+      case 'delete': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.remove(t); } } break;
       default: if (EXT.acts[act]) EXT.acts[act](el, e);
     }
   });
 
-  function quickSave() {
-    const q = ui.quick, r = q.parsed, def = +db.settings.defaultReminder;
-    if (!q.title.trim()) return;
-    ui.sheet = null;
-    S.add({ title: r ? r.title : q.title, due: r ? r.date : q.due, priority: q.priority, category: 'personal', recurrence: q.recurrence != null ? q.recurrence : (r ? r.recurrence : 'none'),
-      offsets: q.remind ? (r ? r.reminderOffsets : [Math.max(def, 0)]) : [], noteId: q.noteId || null });
-    if (q.noteId) toast('أُضيفت المهمة وربطت بالملاحظة.');
-    maybeAskNotifications({ offsets: q.remind ? [0] : [] });
-  }
-  document.addEventListener('submit', e => {
-    if (e.target.dataset.form === 'noteQuick') {
-      e.preventDefault();
-      const title = e.target.querySelector('input').value.trim();
-      if (EXT.acts.noteCapture) EXT.acts.noteCapture(title); // empty = blank editor, same as tasks
-    }
-    if (e.target.dataset.form === 'quick') {
-      e.preventDefault();
-      const inp = e.target.querySelector('input'), title = inp.value.trim(); if (!title) { openQuick(); return; }
-      const def = +db.settings.defaultReminder, r = parseQuick(title);
-      S.add(r ? { title: r.title, due: r.date, recurrence: r.recurrence, offsets: r.reminderOffsets } : { title, due: D.suggestedDue(now()), offsets: def >= 0 ? [def] : [] });
-    }
-  });
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'qaTitle') { e.preventDefault(); quickSave(); } });
-
+  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'editTitle') { e.preventDefault(); document.getElementById('saveBtn')?.click(); } });
   document.addEventListener('input', e => {
     const el = e.target;
     if (el.id === 'homeSearch') { ui.homeSearch = el.value; const r = document.getElementById('homeSearchResults'); if (r) r.innerHTML = searchResultsHtml(); return; }
-    if (el.id === 'quickInput') { const h = document.getElementById('quickHint'); if (h) h.innerHTML = el.value.trim().length > 3 ? hintHtml(parseQuick(el.value)) : ''; return; }
-    if (el.id === 'qaTitle') {
-      const q = ui.quick; q.title = el.value; q.parsed = el.value.trim().length > 3 ? parseQuick(el.value) : null; q.hint = hintHtml(q.parsed);
-      document.getElementById('qaHint').innerHTML = q.hint; document.getElementById('qaSave').disabled = !el.value.trim();
-      document.querySelector('.qa-row')?.classList.toggle('dim', !!q.parsed); return;
-    }
-    if (el.id === 'cmd') { ui.assistant.command = el.value; const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !el.value.trim(); if (ui.assistant.result) { ui.assistant.result = null; render(); document.getElementById('cmd')?.focus(); } return; }
     if (el.dataset.actInput === 'taskSearch') { ui.taskSearch = el.value; const pos = el.selectionStart; render(); const n = document.querySelector('[data-act-input="taskSearch"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } return; }
     if (el.dataset.actInput === 'search') { ui.search = el.value; const list = document.getElementById('allList'); if (list) { const html = sheetAll(); const tmp = document.createElement('div'); tmp.innerHTML = html; list.innerHTML = tmp.querySelector('#allList').innerHTML; } return; }
     if (el.dataset.f && ui.editDraft) {
-      const f = el.dataset.f;
-      if (f === 'title' || f === 'details' || f === 'notes') { ui.editDraft[f] = el.value; if (f === 'title') document.getElementById('saveBtn').disabled = !el.value.trim(); }
+      const f = el.dataset.f, d = ui.editDraft;
+      if (f === 'title' || f === 'details' || f === 'notes') {
+        d[f] = el.value;
+        if (f === 'title') {
+          document.getElementById('saveBtn').disabled = !el.value.trim();
+          // Natural-language date only for a new task; editing never moves a date silently.
+          d.parsed = !ui.editId && el.value.trim().length > 3 ? parseQuick(el.value) : null;
+          const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d.parsed);
+        }
+      }
       return;
     }
-    if (el.dataset.af === 'title' && ui.assistant) { ui.assistant.draft.title = el.value; const btn = document.querySelector('[data-act=assistSave]'); if (btn) btn.disabled = !(el.value.trim() && (!ui.assistant.result.needsClarification || ui.assistant.confirmed)); }
   });
 
   document.addEventListener('change', e => {
@@ -1107,25 +1010,16 @@
       return;
     }
     if (el.id === 'importFile') { importData(el.files[0]); el.value = ''; return; }
-    if (el.dataset.q === 'due' && ui.quick) { const v = fromLocalInput(el.value); if (v) { ui.quick.due = v; ui.quick.parsed = null; ui.quick.hint = ''; } render(); return; }
     if (el.dataset.f && ui.editDraft) {
       const f = el.dataset.f, d = ui.editDraft;
-      if (f === 'due') { const v = fromLocalInput(el.value); if (v) d.due = v; render(); }
-      else if (f === 'category' || f === 'recurrence') { d[f] = el.value; render(); }
-      else if (f === 'remOn') { d.remOn = el.checked; if (d.remOn && !d.offsets.length) d.offsets = [0]; render(); }
+      if (f === 'due') { const v = fromLocalInput(el.value); if (v) { d.due = v; d.manualDue = true; } render(); }
+      else if (f === 'category') { d.category = el.value; render(); }
+      else if (f === 'remOn') { d.remOn = el.checked; d.manualRemind = true; if (d.remOn && !d.offsets.length) d.offsets = [0]; render(); }
       return;
     }
     if (el.dataset.off != null && ui.editDraft) {
       const o = +el.dataset.off, set = new Set(ui.editDraft.offsets);
-      el.checked ? set.add(o) : set.delete(o); ui.editDraft.offsets = [...set].sort((a, b) => a - b); return;
-    }
-    if (el.dataset.af && ui.assistant) {
-      const a = ui.assistant, f = el.dataset.af;
-      if (f === 'due') { const v = fromLocalInput(el.value); if (v) a.draft.due = v; }
-      else if (f === 'recurrence') a.draft.recurrence = el.value;
-      else if (f === 'reminder') a.draft.offsets = +el.value < 0 ? [] : [+el.value];
-      else if (f === 'confirmed') a.confirmed = el.checked;
-      render();
+      el.checked ? set.add(o) : set.delete(o); ui.editDraft.offsets = [...set].sort((a, b) => a - b); ui.editDraft.manualRemind = true; return;
     }
   });
 
@@ -1218,7 +1112,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openQuick, captureBar, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openTaskPage, closeTaskPage, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
@@ -1233,7 +1127,7 @@
   if (startTab) { ui.tab = ['home', 'tasks', 'calendar', 'notes', 'settings'].includes(startTab) ? startTab : 'tasks'; render(); } // old ?tab=focus/reports links land on tasks
   const startAction = window.EGOCore.DeepLink.parse(location.search);
   if (startAction === 'today') { ui.tab = 'home'; render(); }
-  else if (startAction === 'add-task') { ui.tab = 'home'; render(); openQuick(); }
+  else if (startAction === 'add-task') { ui.tab = 'tasks'; render(); openTaskPage(); }
   else if (startAction === 'add-note') { ui.tab = 'notes'; render(); if (EXT.acts.noteNew) EXT.acts.noteNew(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
