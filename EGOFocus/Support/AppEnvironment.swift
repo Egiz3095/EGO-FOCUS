@@ -107,4 +107,6 @@ extension Notification.Name {
     static let egoOpenTask = Notification.Name("EGOFocus.openTask")
     /// Posted with a note UUID as `object` when the user opens a note externally.
     static let egoOpenNote = Notification.Name("EGOFocus.openNote")
+    /// Posted when the user opens the focus section externally (notification tap).
+    static let egoOpenFocus = Notification.Name("EGOFocus.openFocus")
 }

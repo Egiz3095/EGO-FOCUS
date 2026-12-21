@@ -50,13 +50,25 @@ enum EGOFocusSchemaV2: VersionedSchema {
     }
 }
 
+/// Schema V3: adds focus sessions. V2 model definitions are unchanged
+/// (TaskRecord/NoteRecord shapes did not move), so a V2 store is still
+/// recognised exactly and migration is a lightweight additive stage.
+enum EGOFocusSchemaV3: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(3, 0, 0) }
+    static var models: [any PersistentModel.Type] {
+        [TaskRecord.self, CompletionEvent.self, NoteRecord.self, NoteFolderRecord.self,
+         FocusSessionRecord.self]
+    }
+}
+
 enum EGOFocusMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [EGOFocusSchemaV1.self, EGOFocusSchemaV2.self]
+        [EGOFocusSchemaV1.self, EGOFocusSchemaV2.self, EGOFocusSchemaV3.self]
     }
 
     static var stages: [MigrationStage] {
-        [.lightweight(fromVersion: EGOFocusSchemaV1.self, toVersion: EGOFocusSchemaV2.self)]
+        [.lightweight(fromVersion: EGOFocusSchemaV1.self, toVersion: EGOFocusSchemaV2.self),
+         .lightweight(fromVersion: EGOFocusSchemaV2.self, toVersion: EGOFocusSchemaV3.self)]
     }
 }
 
@@ -65,7 +77,7 @@ enum EGOFocusMigrationPlan: SchemaMigrationPlan {
 /// added without moving data again. Phase-1 stores (app sandbox) are copied
 /// into the group container on first launch; the original is never deleted.
 enum Persistence {
-    static let schema = Schema(versionedSchema: EGOFocusSchemaV2.self)
+    static let schema = Schema(versionedSchema: EGOFocusSchemaV3.self)
     static let storeFileName = "EGOFocus.store"
 
     struct Bootstrap {

@@ -7,8 +7,7 @@ struct ReportsView: View {
 
     var body: some View {
         let stats = store.stats(for: period)
-        NavigationStack {
-            ScrollView {
+        ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Picker("الفترة", selection: $period) {
                         ForEach(ReportPeriod.allCases) { Text($0.rawValue).tag($0) }
@@ -36,9 +35,8 @@ struct ReportsView: View {
                 .padding(.horizontal, 18)
                 .padding(.vertical, 8)
             }
-            .background(Brand.canvas.ignoresSafeArea())
-            .navigationTitle("التقارير")
-        }
+        .background(Brand.canvas.ignoresSafeArea())
+        .navigationTitle("التقارير")
     }
 
     private func rangeText(_ interval: DateInterval) -> String {
