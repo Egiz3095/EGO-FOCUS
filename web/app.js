@@ -593,9 +593,9 @@
       <div class="page-body">
       <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
       <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
-      <div id="taskHint">${hintHtml(d.parsed)}</div></div>
-      <div class="task-due-row">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
-        <label class="chip task-due-chip ${which === -1 ? 'on' : ''}">${icon('calendar')}<span>${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
+      <div id="taskHint">${hintHtml(d.parsed, effDue)}</div></div>
+      <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
+        <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
       ${open ? `<div class="task-details">
       <div class="group-title">الأولوية والتصنيف</div><div class="group">
@@ -692,7 +692,20 @@
     const r = parse(text, now(), def >= 0 ? [def] : []);
     return window.EGOCore.QuickNL.accept(r);
   }
-  function hintHtml(r) { return r ? `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${Format.arabicDateTime(r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}</span></div>` : ''; }
+  function hintHtml(r, effDue) { return r ? `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${Format.arabicDateTime(effDue || r.date)}${r.recurrence !== 'none' ? ' · ' + label(RECURRENCES, r.recurrence) : ''}</span></div>` : ''; }
+  const effDueOf = d => (d.parsed && !d.manualDue ? d.parsed.date : d.due);
+  // Reflect a newly understood (or manually chosen) date in the due row
+  // in place, so the title field keeps focus while typing/dictating.
+  function updateDueRow() {
+    const d = ui.editDraft; if (!d) return;
+    const eff = effDueOf(d), n = now(), tomorrow = D.addDays(D.startOfDay(n), 1);
+    const which = D.sameDay(eff, n) ? 0 : D.sameDay(eff, tomorrow) ? 1 : -1;
+    document.querySelectorAll('#taskDueRow [data-act="quickDate"]').forEach(b => b.classList.toggle('on', +b.dataset.d === which));
+    const chip = document.getElementById('taskDueChip'); if (chip) chip.classList.toggle('on', which === -1);
+    const lab = document.getElementById('taskDueLabel'); if (lab) lab.textContent = which === -1 ? Format.arabicDateTime(eff) : 'موعد… · ' + F.time(eff);
+    const inp = document.getElementById('taskDueInput'); if (inp) inp.value = toLocalInput(eff);
+    const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d.parsed, eff);
+  }
   // Open the task full page. preset: {title, noteId, focus} (note convert);
   // day: calendar day the new task belongs to.
   function openTaskPage(day, preset) {
@@ -717,7 +730,7 @@
     stopDictation();
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
-      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: true, manualRec: true, manualRemind: true, noteId: t.noteId || null };
+      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: false, manualRec: true, manualRemind: true, noteId: t.noteId || null };
     ui.taskDetailsOpen = false;
     ui.page = { type: 'task', focusId: null };
     ui.editSnap = draftSnap();
@@ -754,7 +767,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.3';
+  const WEB_VERSION = '3.4';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -981,9 +994,9 @@
       case 'copyLink': { const v = el.dataset.v; if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('نُسخ الرابط.')).catch(() => prompt('انسخ الرابط:', v)); else prompt('انسخ الرابط:', v); } break;
       case 'import': document.getElementById('importFile')?.click(); break;
       case 'prio': ui.editDraft.priority = el.dataset.v; render(); break;
-      case 'quickDate': { const d = ui.editDraft.due, day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, d.getHours(), d.getMinutes()); ui.editDraft.manualDue = true; render(); } break;
+      case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); } break;
       case 'saveTask': {
-        const d = ui.editDraft, r = !ui.editId ? d.parsed : null;
+        const d = ui.editDraft, r = d.parsed;
         if (!d.title.trim()) return;
         const draft = { title: r ? r.title : d.title, details: d.details, notes: d.notes,
           due: r && !d.manualDue ? r.date : d.due, priority: d.priority, category: d.category,
@@ -1013,9 +1026,12 @@
         if (f === 'title') {
           autosizeTitle(el);
           document.getElementById('saveBtn').disabled = !el.value.trim();
-          // Natural-language date only for a new task; editing never moves a date silently.
-          d.parsed = !ui.editId && el.value.trim().length > 3 ? parseQuick(el.value) : null;
-          const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d.parsed);
+          // A date/time mentioned in the title is understood live (typing
+          // or keyboard dictation), in add and edit alike; the preview
+          // chip and the due row show it before saving. A manual due
+          // choice (اليوم/غداً/picker) still wins over the parsed date.
+          d.parsed = el.value.trim().length > 3 ? parseQuick(el.value) : null;
+          updateDueRow();
         }
       }
       return;

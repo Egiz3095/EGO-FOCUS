@@ -258,6 +258,70 @@ t('quick NL: no date/time or past stays plain title', () => {
   assert.equal(QuickNL.accept(P('اجتماع اليوم الساعة 7 صباحا')), null); // past
 });
 
+// ---------- v3.4: smart date/time in the title ----------
+t('smart dt: his real example, numeric date + clock stripped from title', () => {
+  const now = new Date(2026, 11, 21, 21, 59); // Mon 21 Dec 2026 21:59
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  const r = q('جرد مصنع بلجرشي 27/12 الساعة 10 الصبح');
+  assert.ok(r); assert.equal(r.title, 'جرد مصنع بلجرشي');
+  assert.deepEqual(ymdhm(r.date), [2026,12,27,10,0]);
+});
+t('smart dt: date forms', () => {
+  const now = new Date(2026, 11, 21, 21, 59);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.deepEqual(ymd(q('جرد 27-12').date), [2026,12,27]);
+  assert.deepEqual(ymd(q('جرد 27/12/2026').date), [2026,12,27]);
+  assert.deepEqual(ymd(q('جرد 2026-12-27').date), [2026,12,27]);
+  assert.deepEqual(ymd(q('جرد يوم 27').date), [2026,12,27]);
+  assert.deepEqual(ymd(q('جرد 27 ديسمبر').date), [2026,12,27]);
+  assert.deepEqual(ymd(q('جرد ديسمبر 27').date), [2026,12,27]);
+  assert.deepEqual(ymdhm(q('جرد ٢٧/١٢ الساعة ١٠ الصبح').date), [2026,12,27,10,0]);
+  assert.deepEqual(ymd(q('مراجعة النهاردة').date), [2026,12,21]);
+  assert.deepEqual(ymd(q('مراجعة غداً').date), [2026,12,22]);
+  assert.deepEqual(ymd(q('مراجعة بعد بكرة').date), [2026,12,23]);
+  assert.deepEqual(ymd(q('اجتماع الخميس الجاي').date), [2026,12,24]);
+  assert.deepEqual(ymd(q('مراجعة الأسبوع الجاي').date), [2026,12,28]);
+  assert.deepEqual(ymd(q('مراجعة بعد أسبوع').date), [2026,12,28]);
+  // Past numeric/month dates roll to next year.
+  assert.deepEqual(ymd(q('جرد 5/12').date), [2027,12,5]);
+  assert.deepEqual(ymd(q('جرد 1 يناير').date), [2027,1,1]);
+});
+t('smart dt: time forms', () => {
+  const now = new Date(2026, 11, 21, 21, 59);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.deepEqual(ymdhm(q('اتصال الساعة 10 الصبح').date), [2026,12,22,10,0]); // past today -> tomorrow
+  assert.deepEqual(ymdhm(q('اتصال 10 مساءً').date), [2026,12,21,22,0]);
+  assert.deepEqual(ymdhm(q('اتصال 10:00 ص').date), [2026,12,22,10,0]);
+  assert.deepEqual(ymdhm(q('اتصال 10:00 م').date), [2026,12,21,22,0]);
+  assert.deepEqual(ymdhm(q('اتصال 22:00').date), [2026,12,21,22,0]);
+  assert.deepEqual(ymdhm(q('اجتماع بكرة 9 ونص').date), [2026,12,22,9,30]);
+  assert.deepEqual(ymdhm(q('اتصال 10 وربع').date), [2026,12,22,10,15]);
+  assert.deepEqual(ymdhm(q('اتصال 10 إلا ربع').date), [2026,12,22,9,45]);
+  assert.deepEqual(ymdhm(q('اجتماع بكرة 9').date), [2026,12,22,9,0]);
+  assert.deepEqual(ymdhm(q('جرد 27/12 10').date), [2026,12,27,10,0]);
+  assert.deepEqual(ymdhm(q('مراجعة الظهر').date), [2026,12,22,12,0]);
+  assert.deepEqual(ymdhm(q('مراجعة العصر').date), [2026,12,22,15,30]);
+  assert.deepEqual(ymdhm(q('مراجعة المغرب').date), [2026,12,22,18,0]);
+  assert.equal(q('اتصال بعد ساعة').date.getTime(), now.getTime() + 3600000);
+  assert.equal(q('اتصال بعد ساعتين').date.getTime(), now.getTime() + 7200000);
+});
+t('smart dt: weekday next occurrence and «الجاي» on the same weekday', () => {
+  const thu = new Date(2026, 11, 24, 10, 0); // Thu 24 Dec 2026
+  const q = x => QuickNL.accept(parse(x, thu, [0]));
+  assert.deepEqual(ymdhm(q('اجتماع الخميس 11 الصبح').date), [2026,12,24,11,0]); // later today
+  assert.deepEqual(ymdhm(q('اجتماع الخميس الجاي 10 الصبح').date), [2026,12,31,10,0]); // next week
+});
+t('smart dt: plain numbers in a title are not times', () => {
+  const now = new Date(2026, 11, 21, 21, 59);
+  const q = x => QuickNL.accept(parse(x, now, [0]));
+  assert.equal(q('شراء 3 كيلو أرز'), null);
+  const r = q('شراء 3 كتب بكرة');
+  assert.equal(r.title, 'شراء 3 كتب'); assert.deepEqual(ymd(r.date), [2026,12,22]);
+  const pay = q('دفع 500 ريال بكرة');
+  assert.equal(pay.title, 'دفع 500 ريال');
+  assert.equal(q('جرد 31/2'), null); // impossible date rejected, chip stays hidden
+});
+
 // ---------- v2.5: swipe ----------
 t('swipe actions + postpone date', () => {
   assert.equal(Swipe.action(120, false), 'complete');
