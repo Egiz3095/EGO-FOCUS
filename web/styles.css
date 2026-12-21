@@ -64,7 +64,10 @@ h1, h2, h3, .head { font-family: var(--f-head); }
 .quick input { flex: 1; border: 0; outline: 0; background: transparent; padding: 9px 0; min-width: 0; font-size: 15.5px; }
 .quick .lead { color: var(--primary); font-size: 22px; display: grid; }
 .add-btn { height: 38px; padding: 0 16px; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 14.5px; }
-.mic-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 18px; }
+.mic-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-size: 18px; flex: none; }
+.details-btn { width: 38px; height: 38px; border-radius: 12px; background: var(--primary-soft); color: var(--primary); display: grid; place-items: center; font-size: 17px; flex: none; }
+.notes-view .quick { margin-top: 4px; margin-bottom: 12px; }
+.notes-view .search { margin-top: 0; }
 .qa-row.dim { opacity: .35; transition: opacity .2s; }
 .qhint { margin: 8px 6px 0; font-size: 13px; color: var(--primary); display: flex; gap: 6px; align-items: center; animation: viewIn .2s var(--ease); }
 
