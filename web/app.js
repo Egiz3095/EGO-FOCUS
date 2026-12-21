@@ -38,10 +38,10 @@
   };
   const icon = (n) => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + (P[n] || '') + '</svg>';
   const ART = {
-    sun: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="46" r="26" fill="var(--gold-soft)"/><circle cx="60" cy="46" r="14" fill="var(--gold)"/><path d="M60 8v8M60 76v8M22 46h8M90 46h8M33 19l6 6M81 67l6 6M33 73l6-6M81 25l6-6" stroke="var(--gold)" stroke-width="3" stroke-linecap="round"/></svg>',
+    sun: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="46" r="26" fill="var(--primary-soft)"/><circle cx="60" cy="46" r="14" fill="var(--primary)"/><path d="M60 8v8M60 76v8M22 46h8M90 46h8M33 19l6 6M81 67l6 6M33 73l6-6M81 25l6-6" stroke="var(--primary)" stroke-width="3" opacity=".55" stroke-linecap="round"/></svg>',
     cal: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="26" y="18" width="68" height="58" rx="14" fill="var(--primary-soft)"/><rect x="26" y="18" width="68" height="16" rx="8" fill="var(--primary)"/><circle cx="46" cy="52" r="5" fill="var(--primary)"/><circle cx="60" cy="52" r="5" fill="var(--gold)"/><circle cx="74" cy="52" r="5" fill="var(--primary-soft)" stroke="var(--primary)" stroke-width="2"/></svg>',
     done: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><circle cx="60" cy="45" r="32" fill="var(--primary-soft)"/><circle cx="60" cy="45" r="20" fill="var(--primary)"/><path d="M51 45l6 6 12-13" stroke="var(--on-primary)" stroke-width="4" fill="none" stroke-linecap="round" stroke-linejoin="round"/><circle cx="96" cy="22" r="4" fill="var(--gold)"/><circle cx="24" cy="66" r="3" fill="var(--coral)"/></svg>',
-    list: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="18" width="76" height="16" rx="8" fill="var(--primary-soft)"/><rect x="22" y="40" width="76" height="16" rx="8" fill="var(--gold-soft)"/><rect x="22" y="62" width="50" height="12" rx="6" fill="var(--primary-soft)"/><circle cx="34" cy="26" r="4" fill="var(--primary)"/><circle cx="34" cy="48" r="4" fill="var(--gold)"/></svg>'
+    list: '<svg class="art" viewBox="0 0 120 90" aria-hidden="true"><rect x="22" y="18" width="76" height="16" rx="8" fill="var(--primary-soft)"/><rect x="22" y="40" width="76" height="16" rx="8" fill="var(--card-2)"/><rect x="22" y="62" width="50" height="12" rx="6" fill="var(--primary-soft)"/><circle cx="34" cy="26" r="4" fill="var(--primary)"/><circle cx="34" cy="48" r="4" fill="var(--gold)"/></svg>'
   };
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -748,7 +748,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '2.8';
+  const WEB_VERSION = '2.9';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

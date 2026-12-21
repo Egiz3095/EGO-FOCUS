@@ -645,3 +645,68 @@ details.advanced[open] > summary::after { transform: rotate(90deg); }
 .task-details-chev.open { transform: rotate(-90deg); }
 .task-details { padding-bottom: 10px; animation: viewIn .2s var(--ease); }
 .task-details .group-title:first-child { margin-top: 6px; }
+
+/* ================= Visual polish (2.9) =================
+   Calmer, more professional: Arabic-first typography, one icon stroke,
+   wider margins, flatter rows with hairlines, refined light/dark colours,
+   gentle motion. Visual only — no layout or behaviour changes. */
+:root {
+  --bg: #F7F5F0; --card: #FFFFFF; --card-2: #FAF8F4;
+  --ink: #14242B; --sep: rgba(20,36,43,.07);
+  --primary: #0C7460; --primary-2: #095E4E;
+  --shadow: 0 1px 2px rgba(20,36,43,.03), 0 4px 14px rgba(20,36,43,.04);
+}
+:root[data-theme="dark"] {
+  --bg: #0E0F11; --card: #191A1E; --card-2: #202126; --raise: #24252B;
+  --ink: #F4F0E7; --sep: rgba(255,255,255,.06);
+  --primary: #57D6B4; --primary-2: #41BE9C;
+}
+/* Typography: Arabic-friendly weights, comfortable leading, no negative
+   tracking on Arabic headings (it breaks letter joining visually). */
+body { line-height: 1.65; }
+.large-title, .home-head h1 { letter-spacing: 0; line-height: 1.3; }
+h1, h2, h3, .head, .sec-head h2, .page-title { letter-spacing: 0; }
+.task .title { font-size: 16px; font-weight: 600; line-height: 1.55; }
+.nr-title { font-size: 16.5px; line-height: 1.5; }
+.meta, .nr-meta, .task .details, .nr-prev { line-height: 1.6; }
+.rich { line-height: 1.9; }
+/* One icon stroke everywhere */
+svg.i { stroke-width: 1.8; }
+.add-page-btn svg { stroke-width: 2; }
+.tabbar button svg { font-size: 23px; }
+.tabbar button.on svg { stroke-width: 2.1; }
+/* Calmer spacing */
+.view { padding-inline: 20px; }
+.sec-head { margin: 30px 2px 12px; }
+.stack > * + * { margin-top: 14px; }
+.group-title { margin-top: 28px; }
+.page-body { padding-inline: 24px; }
+.task-page .page-body { padding-inline: 22px; }
+@media (max-width: 380px) { .view { padding-inline: 16px; } }
+/* Flatter rows: hairline separation, softer priority edge, no heavy cards */
+.task, .note-row { box-shadow: none; border-radius: 16px; padding: 15px 16px; }
+.task::before, .note-row::before { width: 3px; top: 18px; bottom: 18px; opacity: .85; }
+.swipe { margin-bottom: 8px; }
+.note-row.static { margin-bottom: 8px; }
+.search-note { box-shadow: none; border-radius: 16px; }
+.note-chip { box-shadow: none; }
+.empty { box-shadow: none; background: transparent; border: 1px dashed color-mix(in srgb, var(--ink) 14%, transparent); padding: 34px 22px; }
+.empty svg.art { width: 104px; height: 78px; }
+.card, .group { box-shadow: var(--shadow); }
+/* Motion: page slide already; add gentle completion + row entrance */
+.page.anim { animation: pageIn .34s var(--ease); }
+.task.completing .check { animation: checkPop .35s var(--spring); }
+@keyframes checkPop { 40% { transform: scale(1.28); } }
+.done .title { transition: color .25s var(--ease); }
+.add-page-btn { transition: transform .15s var(--ease), filter .15s, box-shadow .2s; }
+.tabbar button { transition: background .25s var(--ease), color .25s var(--ease); }
+/* Boot splash: EGO mark on the app background, fades away by itself */
+#splash { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
+  background: var(--bg); pointer-events: none; animation: splashOut .5s var(--ease) .75s forwards; }
+#splash .mark { width: 92px; height: 92px; animation: splashIn .55s var(--spring); }
+#splash .name { margin-top: 14px; font-family: var(--f-head); font-weight: 700; font-size: 19px;
+  letter-spacing: 2.5px; text-align: center; color: var(--ink); }
+#splash .sub { margin-top: 3px; text-align: center; color: var(--text2); font-size: 13px; }
+@keyframes splashIn { from { transform: scale(.86); opacity: 0; } }
+@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
+@media (prefers-reduced-motion: reduce) { #splash { display: none; } }
