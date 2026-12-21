@@ -568,6 +568,11 @@
       const tail = after && !/^\s/.test(after) && !/[،.!؟؛:]$/.test(said) ? ' ' : '';
       const text = before + lead + said + tail + after;
       return { text, cursor: (before + lead + said).length };
+    },
+    // Whole-session transcript from final + interim parts. iOS recognition
+    // often sends interim only, so callers must render this, not final alone.
+    sessionText(finalText, interim) {
+      return [finalText, interim].map(s => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
     }
   };
 

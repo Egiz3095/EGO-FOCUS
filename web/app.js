@@ -443,7 +443,7 @@
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">1.3 (ويب)</span></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">1.4 (ويب)</span></div></div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -645,13 +645,36 @@
   let recog = null, dict = null;
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
+  // Last caret inside a contenteditable, tracked continuously: tapping a mic
+  // button blurs the editor and collapses the selection on iOS, so the range
+  // must be remembered before the tap, not read after it.
+  let savedRange = null, savedRangeFor = null;
+  document.addEventListener('selectionchange', () => {
+    const sel = getSelection();
+    if (!sel.rangeCount) return;
+    const node = sel.anchorNode;
+    const host = node && (node.nodeType === 1 ? node : node.parentElement)?.closest?.('[contenteditable="true"]');
+    if (host && host.id) { savedRange = sel.getRangeAt(0).cloneRange(); savedRangeFor = host.id; }
+  });
+  function caretRange(el) {
+    if (savedRange && savedRangeFor === el.id && el.contains(savedRange.startContainer)) return savedRange.cloneRange();
+    const sel = getSelection();
+    if (sel.rangeCount && el.contains(sel.anchorNode)) return sel.getRangeAt(0).cloneRange();
+    const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); return r;
+  }
   function focusField(el) {
     el.focus();
     if (el.isContentEditable) {
-      const sel = getSelection();
-      if (!sel.rangeCount || !el.contains(sel.anchorNode)) { const r = document.createRange(); r.selectNodeContents(el); r.collapse(false); sel.removeAllRanges(); sel.addRange(r); }
+      const sel = getSelection(), r = caretRange(el);
+      sel.removeAllRanges(); sel.addRange(r);
     } else if (el.setSelectionRange) { const n = el.value.length; try { el.setSelectionRange(n, n); } catch (e) {} }
   }
+  // Keep the editor focused (and the iOS keyboard open) when a mic is tapped:
+  // without this the tap blurs the field first and programmatic refocus of a
+  // contenteditable on iOS often fails to reopen the keyboard.
+  document.addEventListener('pointerdown', e => {
+    if (e.target.closest?.('[data-act="dictate"]')) e.preventDefault();
+  });
   function stopDictation() {
     if (dict) { dict.btn && dict.btn.classList.remove('rec'); dict = null; }
     if (recog) { const r = recog; recog = null; try { r.stop(); } catch (e) {} }
@@ -678,15 +701,28 @@
           if (r.isFinal) session.finalText += (session.finalText ? ' ' : '') + r[0].transcript.trim();
           else interim += r[0].transcript;
         }
-        const said = (session.finalText + (interim ? ' ' + interim.trim() : '')).trim();
+        const said = window.EGOCore.Dictation.sessionText(session.finalText, interim);
         if (!said) return;
         if (el.isContentEditable) {
-          // Insert only final chunks (interim would churn the rich text).
-          if (session.finalText && session.finalText !== session.inserted) {
-            const chunk = session.finalText.slice((session.inserted || '').length).trim();
-            if (chunk) { focusField(el); document.execCommand('insertText', false, chunk + ' '); el.dispatchEvent(new Event('input', { bubbles: true })); }
-            session.inserted = session.finalText;
+          // iOS webkitSpeechRecognition often delivers interim results only
+          // (no isFinal), so interim text must be inserted too — final-only
+          // insertion left the note body empty while the title worked.
+          // One dedicated text node holds the whole session transcript and is
+          // rewritten as recognition refines it; formatting around it stays.
+          if (!session.node || !el.contains(session.node)) {
+            const r = caretRange(el);
+            r.deleteContents();
+            session.node = document.createTextNode('');
+            r.insertNode(session.node);
           }
+          const prev = session.node.previousSibling;
+          const lead = prev && prev.textContent && !/\s$/.test(prev.textContent) && !/^[،.!؟؛:]/.test(said) ? ' ' : '';
+          session.node.nodeValue = lead + said + ' ';
+          const sel = getSelection(), r = document.createRange();
+          r.setStartAfter(session.node); r.collapse(true);
+          sel.removeAllRanges(); sel.addRange(r);
+          savedRange = r.cloneRange(); savedRangeFor = el.id;
+          el.dispatchEvent(new Event('input', { bubbles: true }));
         } else {
           const out = window.EGOCore.Dictation.insert(session.base, said, session.start, session.end);
           el.value = out.text; try { el.setSelectionRange(out.cursor, out.cursor); } catch (err) {}
@@ -695,6 +731,7 @@
       };
       recog.onerror = e => {
         if (e.error === 'aborted') return;
+        focusField(el); // permission prompt may have closed the keyboard
         toast(e.error === 'not-allowed' || e.error === 'service-not-allowed'
           ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
           : e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى.'
