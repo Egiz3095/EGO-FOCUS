@@ -170,8 +170,8 @@ t('dictation manager: stop then immediate start writes again', async () => {});
   instances[0].result('العنوان الأول', false);
   assert.deepEqual(texts.at(-1), ['noteTitle', 'العنوان الأول']);
   assert.equal(m.tap('noteTitle'), 'stop');           // user stops
-  assert.equal(m.tap('noteTitle'), 'queued');         // immediate restart tap
-  await flush(); clock.tick(2000); await flush();     // settle releases queue
+  assert.equal(m.tap('noteTitle'), 'start');          // immediate restart: force-recover inside the tap
+  await flush(); clock.tick(2000); await flush();
   assert.equal(m.state().phase, 'listening');
   instances.at(-1).result('تكملة العنوان', false);    // second session writes
   assert.deepEqual(texts.at(-1), ['noteTitle', 'تكملة العنوان']);
@@ -199,8 +199,9 @@ t('dictation manager: stop then immediate start writes again', async () => {});
     setTimeout: clock2.setTimeout, clearTimeout: clock2.clearTimeout,
     onText: (t, s) => texts2.push([t, s]) });
   m2.tap('noteTitle'); await flush(); inst2[0].result('أول مرة', false);
-  m2.tap('noteTitle'); assert.equal(m2.tap('noteTitle'), 'queued');
-  clock2.tick(5000); await flush();
+  m2.tap('noteTitle'); assert.equal(m2.state().phase, 'stopping');
+  assert.equal(m2.tap('noteTitle'), 'start');         // tap during stuck stopping recovers at once
+  await flush(); clock2.tick(5000); await flush();
   assert.equal(m2.state().phase, 'listening');
   inst2.at(-1).result('ثاني مرة', false);
   assert.deepEqual(texts2.at(-1), ['noteTitle', 'ثاني مرة']);
@@ -227,6 +228,32 @@ t('dictation manager: stop then immediate start writes again', async () => {});
   assert.equal(m4.state().phase, 'idle');
   assert.ok(inst4.length <= 4, 'bounded retries, got ' + inst4.length);
   assert.ok(states4.some(s => s.error === 'start-failed'));
+
+
+  // Exact device evidence (1.6): stuck in `stopping`, onend never fires,
+  // user navigates away (stopAll) then taps again — must write.
+  const clock5 = fakeClock(), inst5 = [], texts5 = [], states5 = [];
+  const m5 = Dictation.Manager.create({ createRecognition: fakeRecogFactory(inst5, { noEnd: true }),
+    setTimeout: clock5.setTimeout, clearTimeout: clock5.clearTimeout, now: () => 0,
+    onText: (t, s) => texts5.push([t, s]), onState: s => states5.push(s) });
+  m5.tap('noteTitle'); await flush(); inst5[0].result('العنوان', false);
+  m5.tap('noteTitle'); assert.equal(m5.state().phase, 'stopping');
+  m5.stopAll(); assert.equal(m5.state().phase, 'idle');       // navigation reset, no waiting
+  assert.ok(states5.some(s => s.event === 'idle'));           // diagnostic records idle
+  inst5[0].end(); inst5[0].error('aborted');                  // late events from dead session
+  assert.equal(m5.tap('noteTitle'), 'start'); await flush();
+  inst5.at(-1).result('تكملة', false);
+  assert.deepEqual(texts5.at(-1), ['noteTitle', 'تكملة']);
+  // Stop with no restart tap: settle timeout exits stopping within 1.2s.
+  m5.tap('noteTitle'); assert.equal(m5.state().phase, 'stopping');
+  clock5.tick(1199); assert.equal(m5.state().phase, 'stopping');
+  clock5.tick(1); assert.equal(m5.state().phase, 'idle');
+  // Late onend after timeout must not kill the next session.
+  assert.equal(m5.tap('noteBody'), 'start'); await flush();
+  inst5.at(-2).end();
+  inst5.at(-1).result('جسم الملاحظة', false);
+  assert.deepEqual(texts5.at(-1), ['noteBody', 'جسم الملاحظة']);
+  m5.stopAll(); clock5.tick(5000); assert.equal(m5.state().phase, 'idle');
 
   console.log(`${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

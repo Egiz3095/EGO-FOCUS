@@ -649,7 +649,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '1.6';
+  const WEB_VERSION = '1.7';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
   const DIAG_KEY = 'egofocus.dictation.diag';
@@ -737,7 +737,7 @@
     onState: state => {
       paintRecBtns(state);
       if (ui.assistant) ui.assistant.listening = state.target === '__assistant' && (state.phase === 'listening' || state.phase === 'starting');
-      if (state.event) dictDiag(state.event, state.target || '');
+      if (state.event) dictDiag(state.event, (state.target || state.phase || '') + ' · ' + new Date(state.at || Date.now()).toLocaleTimeString('ar-EG'));
       if (state.error && !state.transient) {
         dictDiag('error', state.error);
         if (state.target === '__assistant' && ui.assistant) {
