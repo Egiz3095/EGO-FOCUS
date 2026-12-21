@@ -625,3 +625,23 @@ details.advanced[open] > summary::after { transform: rotate(90deg); }
 .task-page .group-title { margin-top: 20px; }
 .qhint { margin: 10px 0 2px; padding: 10px 14px; border-radius: 14px;
   background: var(--primary-soft); color: var(--primary); font-size: 13.5px; font-weight: 500; }
+
+/* Simple task page (2.8): title, one due row, collapsed details.
+   Most of the screen stays empty and calm for writing; due chips and
+   the details row sit at the bottom, reachable above the keyboard. */
+.task-page .page-body { display: flex; flex-direction: column; padding-bottom: calc(env(safe-area-inset-bottom) + 14px); }
+.task-title-wrap { flex: 1 0 auto; min-height: 150px; padding-top: 18px; }
+.task-page .np-title { font-size: 30px; line-height: 1.35; }
+.task-due-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 0 4px; }
+.task-due-row .chip { padding: 9px 18px; font-size: 14.5px; font-weight: 600; }
+.task-due-chip { position: relative; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.task-due-chip svg { font-size: 16px; }
+.task-due-chip input[type="datetime-local"] { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.task-details-toggle { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  width: 100%; padding: 14px 4px; margin-top: 6px; border-top: .5px solid var(--sep);
+  color: var(--text2); font-size: 14.5px; font-weight: 500; text-align: start; }
+.task-details-toggle:active { opacity: .6; }
+.task-details-chev { display: grid; place-items: center; color: var(--text3); transition: transform .2s var(--ease); transform: rotate(90deg); }
+.task-details-chev.open { transform: rotate(-90deg); }
+.task-details { padding-bottom: 10px; animation: viewIn .2s var(--ease); }
+.task-details .group-title:first-child { margin-top: 6px; }
