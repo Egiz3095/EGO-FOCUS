@@ -443,7 +443,7 @@
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button></div>
       <div class="group-foot">احتفظ بنسخة احتياطية دورياً: حذف بيانات Safari أو حذف التطبيق من الشاشة الرئيسية يمسح المهام.</div>
       <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
-        <div class="item"><span>الإصدار</span><span class="val">1.4 (ويب)</span></div></div>
+        <div class="item"><span>الإصدار</span><span class="val">1.5 (ويب)</span></div></div>
       <input type="file" id="importFile" accept="application/json,.json" hidden></div>`;
   }
 
@@ -642,7 +642,11 @@
   // iOS Safari / Home Screen PWAs often lack SpeechRecognition: then the mic
   // button focuses the field and points at the keyboard microphone, so
   // dictation still works through iOS keyboard dictation. Never a dead button.
-  let recog = null, dict = null;
+  let recog = null, dict = null, endTimer = null, pendingAssistant = false;
+  // Restart gate: never start a new recognition while the previous is still
+  // ending — on iOS that yields a dead session (mic works once, then stop ->
+  // start writes nothing). Taps while stopping queue; onend releases them.
+  const dictGate = window.EGOCore.Dictation.Gate.create();
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   const KEYBOARD_MIC_HINT = 'الإملاء المباشر غير متاح في هذا المتصفح — اضغط زر الميكروفون في لوحة المفاتيح وتكلّم، وسيُكتب كلامك هنا.';
   // Last caret inside a contenteditable, tracked continuously: tapping a mic
@@ -675,25 +679,60 @@
   document.addEventListener('pointerdown', e => {
     if (e.target.closest?.('[data-act="dictate"]')) e.preventDefault();
   });
+  function clearRecBtns() { document.querySelectorAll('[data-act="dictate"].rec').forEach(b => b.classList.remove('rec')); }
+  function finishSession(session) {
+    if (session && session.done) return;
+    if (session) session.done = true;
+    clearTimeout(endTimer);
+    if (session && recog === session.recog) recog = null;
+    if (dict === session) dict = null;
+    clearRecBtns();
+    const next = window.EGOCore.Dictation.Gate.ended(dictGate);
+    if (next) { setTimeout(() => startDictation(next), 250); return; }
+    if (pendingAssistant) { pendingAssistant = false; setTimeout(startListening, 250); }
+  }
+  function requestStop() {
+    clearRecBtns();
+    if (recog) {
+      const r = recog, session = dict;
+      try { r.stop(); } catch (e) {}
+      clearTimeout(endTimer);
+      endTimer = setTimeout(() => finishSession(session), 2000); // onend may never fire
+    } else finishSession(dict);
+  }
   function stopDictation() {
-    if (dict) { dict.btn && dict.btn.classList.remove('rec'); dict = null; }
-    if (recog) { const r = recog; recog = null; try { r.stop(); } catch (e) {} }
+    window.EGOCore.Dictation.Gate.halt(dictGate);
+    pendingAssistant = false;
+    requestStop();
     if (ui.assistant) ui.assistant.listening = false;
   }
   // Dictate into an input/textarea/contenteditable by id, appending at the cursor.
   function dictate(forId, btn) {
-    if (dict && dict.forId === forId) { stopDictation(); return; } // tap again = stop
-    stopDictation(); stopListening();
-    const el = document.getElementById(forId); if (!el) return;
+    const decision = window.EGOCore.Dictation.Gate.tap(dictGate, forId);
+    if (decision === 'stop') { requestStop(); return; } // tap again = stop
+    if (decision === 'queued') { // previous session still ending: start on its onend
+      btn && btn.classList.add('rec');
+      toast('لحظة… إعادة تشغيل الميكروفون.');
+      return;
+    }
+    startDictation(forId, btn);
+  }
+  function startDictation(forId, btn) {
+    btn = btn || document.querySelector('[data-act="dictate"][data-for="' + forId + '"]');
+    const el = document.getElementById(forId);
+    if (!el) { window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate); return; }
     focusField(el);
-    if (!speechSupported()) { toast(KEYBOARD_MIC_HINT); return; }
+    if (!speechSupported()) {
+      window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate);
+      toast(KEYBOARD_MIC_HINT); return;
+    }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     const session = { forId, btn, el, base: el.isContentEditable ? null : el.value,
       start: el.isContentEditable ? null : (el.selectionStart ?? el.value.length),
       end: el.isContentEditable ? null : (el.selectionEnd ?? el.value.length), finalText: '' };
     dict = session;
     try {
-      recog = new SR(); recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = true;
+      recog = new SR(); session.recog = recog; recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = true;
       recog.onresult = e => {
         let interim = '';
         for (let i = e.resultIndex; i < e.results.length; i++) {
@@ -730,30 +769,40 @@
         }
       };
       recog.onerror = e => {
-        if (e.error === 'aborted') return;
+        if (e.error === 'aborted') return; // our own stop(); onend releases the gate
+        if (e.error === 'not-allowed' || e.error === 'service-not-allowed') dictGate.pending = null;
         focusField(el); // permission prompt may have closed the keyboard
         toast(e.error === 'not-allowed' || e.error === 'service-not-allowed'
           ? 'تم رفض إذن الميكروفون. فعّله من إعدادات Safari، أو استخدم ميكروفون لوحة المفاتيح.'
           : e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى.'
           : 'تعذر التعرف على الكلام. جرّب ميكروفون لوحة المفاتيح.');
-        stopDictation();
+        requestStop(); // onend (or the safety timer) resets state for the next tap
       };
-      recog.onend = () => { if (dict === session) stopDictation(); };
+      recog.onend = () => finishSession(session);
       recog.start();
       btn && btn.classList.add('rec');
       toast('جارٍ الاستماع… تكلّم، واضغط الميكروفون مرة أخرى للإيقاف.');
-    } catch (err) { stopDictation(); toast(KEYBOARD_MIC_HINT); }
+    } catch (err) {
+      // InvalidStateError if iOS has not released the mic yet: retry once.
+      if (!session.retried && dictGate.phase === 'listening' && dictGate.target === forId) {
+        session.retried = true; dict = null; recog = null;
+        setTimeout(() => { if (dictGate.phase === 'listening' && dictGate.target === forId) startDictation(forId, btn); }, 450);
+      } else {
+        window.EGOCore.Dictation.Gate.halt(dictGate); window.EGOCore.Dictation.Gate.ended(dictGate);
+        dict = null; recog = null; clearRecBtns(); toast(KEYBOARD_MIC_HINT);
+      }
+    }
   }
   function startListening() {
     const a = ui.assistant; a.error = null;
     if (!speechSupported()) { const c = document.getElementById('cmd'); c && focusField(c); toast(KEYBOARD_MIC_HINT); return; }
-    stopDictation();
+    if (dictGate.phase !== 'idle' || recog) { pendingAssistant = true; window.EGOCore.Dictation.Gate.halt(dictGate); requestStop(); return; }
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     try {
-      recog = new SR(); recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = false;
+      recog = new SR(); const aSession = { recog }; recog.lang = 'ar-EG'; recog.interimResults = true; recog.continuous = false;
       recog.onresult = e => { let txt = ''; for (const r of e.results) txt += r[0].transcript; a.command = txt; a.result = null; const c = document.getElementById('cmd'); if (c) c.value = txt; const b = document.getElementById('analyzeBtn'); if (b) b.disabled = !txt.trim(); };
       recog.onerror = e => { a.error = e.error === 'not-allowed' || e.error === 'service-not-allowed' ? 'تم رفض إذن الميكروفون أو التعرف على الكلام. فعّله من إعدادات Safari ثم حاول مجدداً.' : (e.error === 'no-speech' ? 'لم يتم التقاط كلام واضح. حاول مرة أخرى أو اكتب المهمة.' : 'تعذر التعرف على الكلام: ' + e.error); };
-      recog.onend = () => { a.listening = false; recog = null; if (ui.sheet === 'assistant') render(); };
+      recog.onend = () => { a.listening = false; finishSession(aSession); if (ui.sheet === 'assistant') render(); };
       recog.start(); a.listening = true;
     } catch (err) { a.error = 'تعذر بدء الإملاء الصوتي.'; a.listening = false; }
     render();

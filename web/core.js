@@ -573,6 +573,35 @@
     // often sends interim only, so callers must render this, not final alone.
     sessionText(finalText, interim) {
       return [finalText, interim].map(s => String(s ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).join(' ');
+    },
+    // Session gate: a new recognition must never start while the previous
+    // one is still ending. On iOS, start() during that window fails or
+    // silently produces a dead session (mic works once, then never again
+    // after stop -> start). Taps while stopping queue the next target;
+    // ended() releases it. Pure state machine, unit-tested.
+    Gate: {
+      create() { return { phase: 'idle', target: null, pending: null }; },
+      tap(g, target) {
+        if (g.phase === 'idle') { g.phase = 'listening'; g.target = target; g.pending = null; return 'start'; }
+        if (g.phase === 'listening') {
+          g.phase = 'stopping';
+          g.pending = g.target === target ? null : target;
+          return 'stop';
+        }
+        g.pending = g.pending === target ? null : target; // toggle queued start
+        return 'queued';
+      },
+      // External stop (tab switch, error): end current, drop any queue.
+      halt(g) {
+        if (g.phase === 'idle') return 'idle';
+        g.phase = 'stopping'; g.pending = null; return 'stop';
+      },
+      ended(g) {
+        const next = g.pending;
+        g.pending = null;
+        if (next) { g.phase = 'listening'; g.target = next; return next; }
+        g.phase = 'idle'; g.target = null; return null;
+      }
     }
   };
 
