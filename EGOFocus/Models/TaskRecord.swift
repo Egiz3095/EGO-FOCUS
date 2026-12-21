@@ -77,6 +77,8 @@ final class TaskRecord {
     var reminderOffsetsRaw: String
     var createdAt: Date
     var updatedAt: Date
+    /// Optional link to a native note (added in schema V2; nil for older tasks).
+    var linkedNoteID: UUID?
 
     @Relationship(deleteRule: .cascade, inverse: \CompletionEvent.task)
     var completions: [CompletionEvent] = []
@@ -84,7 +86,8 @@ final class TaskRecord {
     init(id: UUID = UUID(), title: String, details: String = "", notes: String = "", dueDate: Date,
          priority: TaskPriority = .normal, category: TaskCategory = .personal,
          isCompleted: Bool = false, recurrence: TaskRecurrence = .none,
-         recurrenceAnchorDay: Int = 0, reminderOffsets: [Int] = [0], createdAt: Date = .now) {
+         recurrenceAnchorDay: Int = 0, reminderOffsets: [Int] = [0], createdAt: Date = .now,
+         linkedNoteID: UUID? = nil) {
         self.id = id
         self.title = title
         self.details = details
@@ -99,6 +102,7 @@ final class TaskRecord {
         self.reminderOffsetsRaw = TaskRecord.encode(reminderOffsets)
         self.createdAt = createdAt
         self.updatedAt = createdAt
+        self.linkedNoteID = linkedNoteID
     }
 
     var priority: TaskPriority {

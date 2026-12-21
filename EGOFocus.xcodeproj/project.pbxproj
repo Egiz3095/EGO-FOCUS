@@ -32,6 +32,11 @@
 		70144594739544CDCBC4786F /* StoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A5B3674E9C920F558E35D66 /* StoreTests.swift */; };
 		DBF7ADCEDA4081CD4E09F676 /* PersistenceAndNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BCE36F2A307200BA3D99BB4 /* PersistenceAndNotificationTests.swift */; };
 		304FD992818797045F343067 /* EGOFocusUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6292865C75734DF6942301FA /* EGOFocusUITests.swift */; };
+		A1B2C3D42E5F60718293A4B5 /* NoteRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1C2D3E42F5061728394A5B6 /* NoteRecord.swift */; };
+		C1D2E3F42A5B60718293A4B5 /* BackupService.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A42B5C60718293A4B5 /* BackupService.swift */; };
+		E1F2A3B42C5D60718293A4B5 /* NotesView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A2B3C42D5E60718293A4B5 /* NotesView.swift */; };
+		A2B3C4D52E6F708192A3B4C5 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E52F60718293A4B5C6 /* OnboardingView.swift */; };
+		C2D3E4F52A6B708192A3B4C5 /* Phase1Tests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F4A52B6C708192A3B4C5 /* Phase1Tests.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -81,6 +86,11 @@
 		4F0A058015A4F25BAB952F9F /* EGOFocus.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = EGOFocus.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		6DDBD012C4226BC87599B49A /* EGOFocusTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EGOFocusTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		56365554BAF07798578AC1F1 /* EGOFocusUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = EGOFocusUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1C2D3E42F5061728394A5B6 /* NoteRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoteRecord.swift; sourceTree = "<group>"; };
+		D1E2F3A42B5C60718293A4B5 /* BackupService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupService.swift; sourceTree = "<group>"; };
+		F1A2B3C42D5E60718293A4B5 /* NotesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotesView.swift; sourceTree = "<group>"; };
+		B2C3D4E52F60718293A4B5C6 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
+		D2E3F4A52B6C708192A3B4C5 /* Phase1Tests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Phase1Tests.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -144,6 +154,7 @@
 			isa = PBXGroup;
 			children = (
 				3E5E007A061966068418C1C2 /* TaskRecord.swift */,
+				B1C2D3E42F5061728394A5B6 /* NoteRecord.swift */,
 			);
 			path = Models;
 			sourceTree = "<group>";
@@ -162,6 +173,7 @@
 				043678E22B03EDA1488DAD79 /* NaturalLanguageTaskParser.swift */,
 				686CE005B17C7A7B2E79073C /* NotificationService.swift */,
 				78EBB945DFA6FDCF8CA77546 /* SpeechInputManager.swift */,
+				D1E2F3A42B5C60718293A4B5 /* BackupService.swift */,
 			);
 			path = Services;
 			sourceTree = "<group>";
@@ -187,6 +199,8 @@
 				28C4997732D723C55C7D0D5F /* RootView.swift */,
 				DE8CB682B88C9F166CDE1CFD /* SettingsView.swift */,
 				AFC54E4DAF2746D0A5624ABB /* TaskEditorView.swift */,
+				F1A2B3C42D5E60718293A4B5 /* NotesView.swift */,
+				B2C3D4E52F60718293A4B5C6 /* OnboardingView.swift */,
 			);
 			path = Views;
 			sourceTree = "<group>";
@@ -209,6 +223,7 @@
 				A2161721BC4F768C272F8E81 /* RecurrenceTests.swift */,
 				0A5B3674E9C920F558E35D66 /* StoreTests.swift */,
 				6BCE36F2A307200BA3D99BB4 /* PersistenceAndNotificationTests.swift */,
+				D2E3F4A52B6C708192A3B4C5 /* Phase1Tests.swift */,
 			);
 			path = EGOFocusTests;
 			sourceTree = "<group>";
@@ -378,6 +393,10 @@
 				E075F784257DF2CF24508003 /* RootView.swift in Sources */,
 				6D77F3E958782125C8E4D2BD /* SettingsView.swift in Sources */,
 				2C5FDDFF62CC4D9807BB0F63 /* TaskEditorView.swift in Sources */,
+				A1B2C3D42E5F60718293A4B5 /* NoteRecord.swift in Sources */,
+				C1D2E3F42A5B60718293A4B5 /* BackupService.swift in Sources */,
+				E1F2A3B42C5D60718293A4B5 /* NotesView.swift in Sources */,
+				A2B3C4D52E6F708192A3B4C5 /* OnboardingView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -390,6 +409,7 @@
 				C20E886C2402CBE0C899C504 /* RecurrenceTests.swift in Sources */,
 				70144594739544CDCBC4786F /* StoreTests.swift in Sources */,
 				DBF7ADCEDA4081CD4E09F676 /* PersistenceAndNotificationTests.swift in Sources */,
+				C2D3E4F52A6B708192A3B4C5 /* Phase1Tests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -486,7 +506,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -503,7 +523,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks;
 				PRODUCT_MODULE_NAME = EGOFocus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -522,7 +542,7 @@
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
@@ -539,7 +559,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks;
 				PRODUCT_MODULE_NAME = EGOFocus;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -557,10 +577,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -574,10 +594,10 @@
 			buildSettings = {
 				BUNDLE_LOADER = "$(TEST_HOST)";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks.tests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -590,10 +610,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;
@@ -606,10 +626,10 @@
 			isa = XCBuildConfiguration;
 			buildSettings = {
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 2;
+				CURRENT_PROJECT_VERSION = 3;
 				DEVELOPMENT_TEAM = "";
 				GENERATE_INFOPLIST_FILE = YES;
-				MARKETING_VERSION = 1.0.0;
+				MARKETING_VERSION = 1.1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.egofocus.tasks.uitests;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SWIFT_EMIT_LOC_STRINGS = NO;

@@ -61,6 +61,8 @@ enum SettingsKey {
     static let dailyBriefEnabled = "egofocus_daily_brief_enabled"
     static let dailyBriefHour = "egofocus_daily_brief_hour"
     static let dailyBriefMinute = "egofocus_daily_brief_minute"
+    static let onboarded = "egofocus_onboarded"
+    static let seededNoteFolders = "egofocus_seeded_note_folders"
 
     static func registerDefaults() {
         UserDefaults.standard.register(defaults: [
@@ -69,7 +71,9 @@ enum SettingsKey {
             defaultReminder: 0,
             dailyBriefEnabled: false,
             dailyBriefHour: 8,
-            dailyBriefMinute: 0
+            dailyBriefMinute: 0,
+            onboarded: false,
+            seededNoteFolders: false
         ])
     }
 

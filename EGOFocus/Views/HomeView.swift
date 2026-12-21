@@ -123,7 +123,7 @@ struct HomeView: View {
             }
             Spacer(minLength: 0)
             ZStack {
-                ProgressRing(progress: today.completionRate, lineWidth: 8, tint: Color(red: 0.43, green: 0.85, blue: 0.72))
+                ProgressRing(progress: today.completionRate, lineWidth: 8, tint: Brand.gold)
                 Text(AppFormat.percent(today.completionRate))
                     .font(.headline.monospacedDigit())
                     .foregroundStyle(.white)
@@ -145,7 +145,7 @@ struct HomeView: View {
 
     @ViewBuilder private var overdueSection: some View {
         if !store.overdue.isEmpty {
-            SectionHeader(title: "مهام متأخرة", count: store.overdue.count, tint: .red)
+            SectionHeader(title: "مهام متأخرة", count: store.overdue.count, tint: Brand.coral)
             ForEach(store.overdue) { task in
                 TaskRow(task: task) { editingTask = task }
             }

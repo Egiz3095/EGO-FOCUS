@@ -12,6 +12,7 @@ struct TaskDraft: Equatable {
     var category: TaskCategory = .personal
     var recurrence: TaskRecurrence = .none
     var reminderOffsets: [Int] = [0]
+    var linkedNoteID: UUID?
 
     init(dueDate: Date, reminderOffsets: [Int] = SettingsKey.defaultReminderOffsets) {
         self.dueDate = dueDate
@@ -27,6 +28,7 @@ struct TaskDraft: Equatable {
         category = task.category
         recurrence = task.recurrence
         reminderOffsets = task.reminderOffsets
+        linkedNoteID = task.linkedNoteID
     }
 
     var trimmedTitle: String { title.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -124,7 +126,11 @@ struct CalendarItem: Identifiable {
 final class TaskStore: ObservableObject {
     @Published private(set) var tasks: [TaskRecord] = []
     @Published private(set) var events: [CompletionEvent] = []
+    @Published private(set) var notes: [NoteRecord] = []
+    @Published private(set) var noteFolders: [NoteFolderRecord] = []
     @Published var lastError: String?
+    /// Snapshot of the most recently deleted task, offered for undo in the UI.
+    @Published private(set) var pendingUndo: DeletedTaskSnapshot?
 
     /// Retained so the context stays valid for the store's lifetime.
     let container: ModelContainer
@@ -156,6 +162,9 @@ final class TaskStore: ObservableObject {
         do {
             tasks = try context.fetch(FetchDescriptor<TaskRecord>(sortBy: [SortDescriptor(\.dueDate)]))
             events = try context.fetch(FetchDescriptor<CompletionEvent>(sortBy: [SortDescriptor(\.completedAt, order: .reverse)]))
+            notes = try context.fetch(FetchDescriptor<NoteRecord>(sortBy: [SortDescriptor(\.updatedAt, order: .reverse)]))
+            noteFolders = try context.fetch(FetchDescriptor<NoteFolderRecord>(
+                sortBy: [SortDescriptor(\.sortOrder), SortDescriptor(\.createdAt)]))
         } catch {
             lastError = "تعذر قراءة المهام: \(error.localizedDescription)"
         }
@@ -289,9 +298,11 @@ final class TaskStore: ObservableObject {
                               priority: draft.priority, category: draft.category,
                               recurrence: draft.recurrence,
                               recurrenceAnchorDay: draft.recurrence == .monthly ? calendar.component(.day, from: draft.dueDate) : 0,
-                              reminderOffsets: draft.reminderOffsets, createdAt: now)
+                              reminderOffsets: draft.reminderOffsets, createdAt: now,
+                              linkedNoteID: draft.linkedNoteID)
         context.insert(task)
         persist()
+        Haptics.added()
         return task
     }
 
@@ -312,22 +323,166 @@ final class TaskStore: ObservableObject {
             task.recurrenceAnchorDay = calendar.component(.day, from: newDue)
         }
         task.reminderOffsets = draft.reminderOffsets
+        task.linkedNoteID = draft.linkedNoteID
         task.updatedAt = now
         persist()
     }
 
     func toggleCompletion(_ task: TaskRecord) {
+        let wasCompleted = task.isCompleted
         if task.isCompleted {
             TaskOperations.reopen(task, in: context, now: now)
         } else {
             TaskOperations.complete(task, in: context, now: now, calendar: calendar)
         }
         persist()
+        if !wasCompleted { Haptics.success() }
     }
 
     func delete(_ task: TaskRecord) {
+        pendingUndo = DeletedTaskSnapshot(task: task)
         context.delete(task) // completion events are removed by the cascade rule
         persist()
+        Haptics.deleted()
+    }
+
+    /// Restores the task removed by the last `delete`, including its completion history.
+    @discardableResult
+    func undoDelete() -> TaskRecord? {
+        guard let snapshot = pendingUndo else { return nil }
+        pendingUndo = nil
+        let task = snapshot.makeTask()
+        context.insert(task)
+        for event in snapshot.events {
+            let restored = CompletionEvent(completedAt: event.completedAt, scheduledFor: event.scheduledFor)
+            context.insert(restored)
+            restored.task = task
+        }
+        persist()
+        Haptics.added()
+        return task
+    }
+
+    func dismissUndo() { pendingUndo = nil }
+
+    // MARK: Notes
+
+    var activeNotes: [NoteRecord] { notes.filter { $0.deletedAt == nil } }
+    var trashedNotes: [NoteRecord] {
+        notes.filter { $0.deletedAt != nil }
+            .sorted { ($0.deletedAt ?? .distantPast) > ($1.deletedAt ?? .distantPast) }
+    }
+
+    func ensureDefaultNoteFolders() {
+        guard !UserDefaults.standard.bool(forKey: SettingsKey.seededNoteFolders) else { return }
+        UserDefaults.standard.set(true, forKey: SettingsKey.seededNoteFolders)
+        guard noteFolders.isEmpty else { return }
+        let defaults = [("العمل", "#3F84B8"), ("شخصي", "#0E7C66"), ("أفكار", "#C8932F")]
+        for (index, item) in defaults.enumerated() {
+            context.insert(NoteFolderRecord(name: item.0, colorHex: item.1,
+                                            sortOrder: index, createdAt: now))
+        }
+        persist()
+    }
+
+    @discardableResult
+    func createNote(template: NoteTemplate = .blank, folder: NoteFolderRecord? = nil) -> NoteRecord {
+        let note = NoteRecord(title: template.makeTitle(now: now), body: template.body,
+                              folder: folder, createdAt: now)
+        context.insert(note)
+        persist()
+        Haptics.added()
+        return note
+    }
+
+    func updateNote(_ note: NoteRecord, title: String, body: String) {
+        guard note.title != title || note.body != body else { return }
+        note.title = title
+        note.body = body
+        note.updatedAt = now
+        persist()
+    }
+
+    func togglePin(_ note: NoteRecord) {
+        note.isPinned.toggle()
+        note.updatedAt = now
+        persist()
+    }
+
+    func moveNote(_ note: NoteRecord, to folder: NoteFolderRecord?) {
+        note.folder = folder
+        note.updatedAt = now
+        persist()
+    }
+
+    func setNoteLinkedDay(_ note: NoteRecord, day: Date?) {
+        note.linkedDay = day.map { calendar.startOfDay(for: $0) }
+        note.updatedAt = now
+        persist()
+    }
+
+    func trashNote(_ note: NoteRecord) {
+        note.deletedAt = now
+        note.isPinned = false
+        persist()
+        Haptics.deleted()
+    }
+
+    func restoreNote(_ note: NoteRecord) {
+        note.deletedAt = nil
+        note.updatedAt = now
+        persist()
+    }
+
+    func deleteNotePermanently(_ note: NoteRecord) {
+        context.delete(note)
+        persist()
+        Haptics.deleted()
+    }
+
+    @discardableResult
+    func createNoteFolder(name: String, colorHex: String = "#0E7C66") -> NoteFolderRecord? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let folder = NoteFolderRecord(name: trimmed, colorHex: colorHex,
+                                      sortOrder: (noteFolders.map(\.sortOrder).max() ?? -1) + 1,
+                                      createdAt: now)
+        context.insert(folder)
+        persist()
+        return folder
+    }
+
+    func deleteNoteFolder(_ folder: NoteFolderRecord) {
+        for note in notes where note.folder?.id == folder.id { note.folder = nil }
+        context.delete(folder)
+        persist()
+    }
+
+    /// Creates a task from the note title (or first body line), linked back to the note.
+    @discardableResult
+    func convertNoteToTask(_ note: NoteRecord) -> TaskRecord? {
+        var draft = TaskDraft(dueDate: TaskDraft.suggestedDueDate(now: now, calendar: calendar))
+        draft.title = note.displayTitle
+        draft.details = note.preview
+        draft.linkedNoteID = note.id
+        return add(draft)
+    }
+
+    // MARK: Backup
+
+    func exportBackupData() throws -> Data {
+        try BackupService.exportData(tasks: tasks, events: events, notes: notes,
+                                     folders: noteFolders, now: now)
+    }
+
+    @discardableResult
+    func importBackup(_ data: Data) throws -> BackupService.Summary {
+        let summary = try BackupService.importData(data, into: context, now: now)
+        pendingUndo = nil
+        refresh()
+        syncNotifications()
+        NotificationService.shared.scheduleDailyBrief()
+        return summary
     }
 
     /// Quick add from the home screen: title only, due at the next full hour.
@@ -357,5 +512,64 @@ final class TaskStore: ObservableObject {
     private static func clean(_ date: Date, _ calendar: Calendar) -> Date {
         let c = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
         return calendar.date(from: c) ?? date
+    }
+}
+
+
+/// Value snapshot used to undo a task deletion without keeping a deleted model alive.
+struct DeletedTaskSnapshot: Identifiable {
+    struct EventSnapshot {
+        var completedAt: Date
+        var scheduledFor: Date
+    }
+
+    let id: UUID
+    var title: String
+    var details: String
+    var notes: String
+    var dueDate: Date
+    var priority: TaskPriority
+    var category: TaskCategory
+    var isCompleted: Bool
+    var completedAt: Date?
+    var recurrence: TaskRecurrence
+    var recurrenceAnchorDay: Int
+    var reminderOffsets: [Int]
+    var createdAt: Date
+    var updatedAt: Date
+    var linkedNoteID: UUID?
+    var events: [EventSnapshot]
+
+    init(task: TaskRecord) {
+        id = task.id
+        title = task.title
+        details = task.details
+        notes = task.notes
+        dueDate = task.dueDate
+        priority = task.priority
+        category = task.category
+        isCompleted = task.isCompleted
+        completedAt = task.completedAt
+        recurrence = task.recurrence
+        recurrenceAnchorDay = task.recurrenceAnchorDay
+        reminderOffsets = task.reminderOffsets
+        createdAt = task.createdAt
+        updatedAt = task.updatedAt
+        linkedNoteID = task.linkedNoteID
+        events = task.completions.map {
+            EventSnapshot(completedAt: $0.completedAt, scheduledFor: $0.scheduledFor)
+        }
+    }
+
+    func makeTask() -> TaskRecord {
+        let task = TaskRecord(id: id, title: title, details: details, notes: notes,
+                              dueDate: dueDate, priority: priority, category: category,
+                              isCompleted: isCompleted, recurrence: recurrence,
+                              recurrenceAnchorDay: recurrenceAnchorDay,
+                              reminderOffsets: reminderOffsets, createdAt: createdAt,
+                              linkedNoteID: linkedNoteID)
+        task.completedAt = completedAt
+        task.updatedAt = updatedAt
+        return task
     }
 }
