@@ -33,6 +33,8 @@
     share: '<path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
+    camera: '<path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+    image: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/>',
     x: '<path d="M6 6l12 12M18 6L6 18"/>', expand: '<path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>',
     bulb: '<path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/>', drive: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M7 15h.01M11 15h6"/>'
   };
@@ -63,7 +65,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -72,6 +74,9 @@
     db.settings = Object.assign({}, defaults.settings, db.settings || {});
     db.fired = db.fired || [];
     db.focusSessions = window.EGOCore.Focus.sanitize(db.focusSessions);
+    db.templates = window.EGOCore.Ideas.sanitizeTemplates(db.templates);
+    db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
+    if (db.settings.briefEnabled && !db.settings.morningTime) db.settings.morningTime = db.settings.briefTime || '08:00';
     db.settings.top3 = window.EGOCore.Home.sanitizeTop3(db.settings.top3, now());
   }
   function save() {
@@ -96,14 +101,16 @@
       const t = { id: uid(), title, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
         priority: draft.priority || 'normal', category: draft.category || 'personal', recurrence: draft.recurrence || 'none',
         anchorDay: draft.recurrence === 'monthly' ? d.getDate() : 0, offsets: [...new Set(draft.offsets || [])].sort((a, b) => a - b),
-        completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null };
+        completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null,
+        subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId || null };
       db.tasks.push(t); persist(); return t;
     },
     update(t, draft) {
       const title = (draft.title || '').trim(); if (!title) return;
       const d = cleanMinute(draft.due); const changed = d.getTime() !== due(t).getTime() || draft.recurrence !== t.recurrence;
       Object.assign(t, { title, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
-        priority: draft.priority, category: draft.category, recurrence: draft.recurrence, offsets: [...new Set(draft.offsets)].sort((a, b) => a - b), updatedAt: now().toISOString() });
+        priority: draft.priority, category: draft.category, recurrence: draft.recurrence, offsets: [...new Set(draft.offsets)].sort((a, b) => a - b), updatedAt: now().toISOString(),
+        subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId ?? t.photoId ?? null });
       if (draft.recurrence !== 'monthly') t.anchorDay = 0; else if (changed || !t.anchorDay) t.anchorDay = d.getDate();
       persist();
     },
@@ -116,7 +123,7 @@
       } else {
         db.events.push({ id: uid(), taskId: t.id, category: t.category, completedAt: n.toISOString(), scheduledFor: t.due });
         if (t.recurrence === 'none') { t.completed = true; t.completedAt = n.toISOString(); }
-        else t.due = Recurrence.nextOccurrence(due(t), n, t.recurrence, t.anchorDay).toISOString();
+        else { t.due = Recurrence.nextOccurrence(due(t), n, t.recurrence, t.anchorDay).toISOString(); (t.subtasks || []).forEach(x => { x.done = false; }); }
       }
       t.updatedAt = n.toISOString(); buzz(t.completed || t.recurrence !== 'none' ? 30 : 15); persist();
     },
@@ -180,6 +187,102 @@
     return n;
   }
 
+  // ---------- Photos (3.8): IndexedDB, local only ----------
+  // Compressed client-side (max 1280px JPEG) and stored as blobs in
+  // IndexedDB so localStorage never blows up. Included in backups as
+  // data URLs. Nothing leaves the device except inside a backup the
+  // user exports themselves.
+  const Photos = {
+    _db: null, _urls: {},
+    open() {
+      if (Photos._db) return Photos._db;
+      Photos._db = new Promise((res, rej) => {
+        const req = indexedDB.open('egofocus-photos', 1);
+        req.onupgradeneeded = () => req.result.createObjectStore('photos');
+        req.onsuccess = () => res(req.result);
+        req.onerror = () => rej(req.error);
+      });
+      return Photos._db;
+    },
+    async _tx(mode, fn) {
+      const db = await Photos.open();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('photos', mode);
+        const req = fn(tx.objectStore('photos'));
+        tx.oncomplete = () => res(req && req.result);
+        tx.onerror = () => rej(tx.error);
+      });
+    },
+    put(id, blob) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.put(blob, id)); },
+    get(id) { return Photos._tx('readonly', s => s.get(id)); },
+    del(id) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.delete(id)); },
+    async all() {
+      const db = await Photos.open();
+      return new Promise((res, rej) => {
+        const out = {}, tx = db.transaction('photos', 'readonly');
+        const cur = tx.objectStore('photos').openCursor();
+        cur.onsuccess = () => { const c = cur.result; if (c) { out[c.key] = c.value; c.continue(); } else res(out); };
+        cur.onerror = () => rej(cur.error);
+      });
+    },
+    async url(id) {
+      if (!id) return null;
+      if (Photos._urls[id]) return Photos._urls[id];
+      const blob = await Photos.get(id).catch(() => null);
+      if (!blob) return null;
+      return (Photos._urls[id] = URL.createObjectURL(blob));
+    },
+    async compress(file) {
+      const bmp = await createImageBitmap(file).catch(() => null);
+      if (!bmp) return file;
+      const scale = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+      if (scale === 1 && file.size < 600000) return file;
+      const cv = document.createElement('canvas');
+      cv.width = Math.round(bmp.width * scale); cv.height = Math.round(bmp.height * scale);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      return new Promise(res => cv.toBlob(b => res(b || file), 'image/jpeg', 0.82));
+    },
+    blobToDataUrl(blob) {
+      return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); });
+    },
+    async dataUrlToBlob(u) { return (await fetch(u)).blob(); }
+  };
+  // Fill every <img data-photo="id"> after render (thumbnails in pages).
+  function hydratePhotos() {
+    document.querySelectorAll('img[data-photo]').forEach(async img => {
+      const u = await Photos.url(img.dataset.photo);
+      if (u && img.isConnected) img.src = u;
+    });
+  }
+  async function viewPhoto(id) {
+    const u = await Photos.url(id);
+    if (!u) { toast('الصورة غير موجودة على هذا الجهاز.'); return; }
+    document.querySelector('.photo-view')?.remove();
+    const el = document.createElement('div'); el.className = 'photo-view';
+    el.innerHTML = `<img src="${u}" alt="صورة مرفقة"><button aria-label="إغلاق">✕</button>`;
+    el.onclick = () => el.remove();
+    document.body.appendChild(el);
+  }
+  // Quick share (3.8): formatted Arabic text via the system share sheet
+  // (WhatsApp etc.), clipboard fallback.
+  async function shareText(title, text) {
+    try {
+      if (navigator.share) await navigator.share({ title, text });
+      else { await navigator.clipboard.writeText(text); toast('نُسخ النص — الصقه في أي مكان.'); }
+    } catch (e) { /* cancelled */ }
+  }
+  function taskShareText(x) {
+    const lines = ['📌 ' + x.title, '🗓 ' + Format.arabicDateTime(x.due instanceof Date ? x.due : new Date(x.due))];
+    if (x.priority && x.priority !== 'normal') lines.push('الأولوية: ' + label(PRIORITIES, x.priority));
+    if (x.recurrence && x.recurrence !== 'none') lines.push('التكرار: ' + label(RECURRENCES, x.recurrence));
+    const subs = window.EGOCore.Ideas.sanitizeSubtasks(x.subtasks);
+    if (subs.length) lines.push('', ...subs.map(s2 => (s2.done ? '☑ ' : '☐ ') + s2.title));
+    if ((x.details || '').trim()) lines.push('', x.details.trim());
+    if ((x.notes || '').trim()) lines.push(x.notes.trim());
+    lines.push('', '— من EGO FOCUS');
+    return lines.join('\n');
+  }
+
   // ---------- Reminders (while the app is open) ----------
   function plannedReminders() {
     if (!db.settings.remindersEnabled) return [];
@@ -221,12 +324,20 @@
       }
     }
     const s = db.settings;
-    if (s.briefEnabled) {
-      const [h, m] = s.briefTime.split(':').map(Number), at = D.atTime(n, h, m), key = D.startOfDay(n).toDateString();
-      if (n >= at && n - at < 30 * 60000 && s.lastBrief !== key) {
-        s.lastBrief = key; changed = true;
-        const c = S.todayOpen().length + S.overdue().length;
-        if (!db.settings.pushEnabled) notify('صباحك منظّم مع EGO FOCUS', c ? `لديك ${c} مهمة تنتظرك اليوم. ركّز على ما يهمك.` : 'لا مهام متبقية اليوم. ركّز على ما يهمك.');
+    // Morning/evening summaries (3.8), in-app when push is off; with push
+    // on the server delivers them (scheduled 30 days ahead, refreshed on
+    // every app open — content is a snapshot from the last sync).
+    if (s.summaryEnabled) {
+      const key = D.startOfDay(n).toDateString();
+      for (const [kind, time, lastKey, title] of [
+        ['morning', s.morningTime || '08:00', 'lastMorningSummary', 'صباحك منظّم مع EGO FOCUS'],
+        ['evening', s.eveningTime || '21:00', 'lastEveningSummary', 'ملخص يومك — EGO FOCUS']]) {
+        const [h, m] = String(time).split(':').map(Number), at = D.atTime(n, h || 0, m || 0);
+        if (n >= at && n - at < 30 * 60000 && s[lastKey] !== key) {
+          s[lastKey] = key; changed = true;
+          if (!s.pushEnabled) notify(title, window.EGOCore.Ideas.summaryText(kind, db.tasks, db.events, n,
+            db.settings.top3 && db.settings.top3.date === window.EGOCore.Home.dayKey(n) ? db.settings.top3.ids : []));
+        }
       }
     }
     if (db.fired.length > 400) { db.fired = db.fired.slice(-200); changed = true; }
@@ -284,12 +395,24 @@
                 : (c.kind === 'daily' ? 'لم يتم إنجاز مهمة — افتح EGO FOCUS' : 'لسه ما اتعملتش مهمة — افتح EGO FOCUS') });
         }
       }
-      if (s.briefEnabled) {
-        const [h, m] = s.briefTime.split(':').map(Number);
-        for (let i = 0; i < 14; i++) {
-          const at = D.atTime(D.addDays(n, i), h, m); if (at <= n) continue;
-          const c = S.itemsOn(at).filter(x => !x.t.completed).length;
-          out.push({ id: 'brief|' + at.getTime(), at: at.getTime(), title: 'صباحك منظّم مع EGO FOCUS', body: c ? `لديك ${c} مهمة اليوم. ركّز على ما يهمك.` : 'ركّز على ما يهمك. افتح التطبيق لتخطيط يومك.' });
+      // Morning/evening summaries scheduled 30 days ahead; every sync
+      // replaces the server list, so content refreshes on app open and
+      // reflects the tasks known at sync time (honest snapshot limit).
+      if (s.summaryEnabled) {
+        for (let i = 0; i < 30; i++) {
+          const day = D.addDays(n, i);
+          for (const [kind, time, title] of [
+            ['morning', s.morningTime || '08:00', 'صباحك منظّم مع EGO FOCUS'],
+            ['evening', s.eveningTime || '21:00', 'ملخص يومك — EGO FOCUS']]) {
+            const [h, m] = String(time).split(':').map(Number);
+            const at = D.atTime(day, h || 0, m || 0); if (at <= n) continue;
+            const dayTasks = S.itemsOn(day).map(x => x.t);
+            const body = s.pushShowTitles
+              ? window.EGOCore.Ideas.summaryText(kind, dayTasks, db.events, day,
+                  db.settings.top3 && db.settings.top3.date === window.EGOCore.Home.dayKey(day) ? db.settings.top3.ids : [])
+              : (kind === 'morning' ? 'افتح EGO FOCUS لتشوف مهام اليوم.' : 'افتح EGO FOCUS لملخص يومك وترحيل الباقي لبكرة.');
+            out.push({ id: 'summary|' + kind + '|' + at.getTime(), at: at.getTime(), title, body });
+          }
         }
       }
       const fs = window.EGOCore.Focus.active(db.focusSessions || []);
@@ -341,7 +464,9 @@
         ${t.details ? `<div class="details">${esc(t.details)}</div>` : ''}
         <div class="meta"><span class="${late ? 'late' : ''}">${icon(late ? 'alert' : 'clock')} ${when}</span><span>${icon(cat[2])} ${cat[1]}</span>
         ${t.recurrence !== 'none' ? `<span>${icon('repeat')} ${label(RECURRENCES, t.recurrence)}</span>` : ''}
-        ${t.offsets.length && !t.completed ? `<span>${icon('bell')}</span>` : ''}</div></div>${badge}${star}</div>`;
+        ${t.offsets.length && !t.completed ? `<span>${icon('bell')}</span>` : ''}
+        ${window.EGOCore.Ideas.subtaskProgress(t.subtasks) ? `<span>${icon('list')} ${window.EGOCore.Ideas.subtaskProgress(t.subtasks).done}/${window.EGOCore.Ideas.subtaskProgress(t.subtasks).total}</span>` : ''}
+        ${t.photoId ? `<span>${icon('image')}</span>` : ''}</div></div>${badge}${star}</div>`;
     if (opt.proj) return `<div class="swipe">${row}</div>`;
     return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg task-bg"><span class="done">${icon('trash')} حذف</span><span class="del">${t.completed ? icon('check') + ' إعادة فتح' : icon('clock') + ' تأجيل لبكرة'}</span></div>${row}</div>`;
   }
@@ -464,6 +589,14 @@
       html += secHead(title, items.length, cls) + items.map(t => taskRow(t)).join('');
     }
     if (!shown) html += empty('list', 'لا مهام', 'اضغط «مهمة جديدة» في الأعلى واكتبها أو املِها بصوتك.');
+    if ((db.templates || []).length) {
+      html += `<details class="templates-fold"><summary>قوالب جاهزة (${db.templates.length})</summary><div class="group">` +
+        db.templates.map(tpl => `<div class="item"><span>${esc(tpl.name)}<small class="tpl-meta"> · ${F.time(D.atTime(now(), tpl.hour, tpl.minute))}${tpl.subtasks && tpl.subtasks.length ? ' · ' + tpl.subtasks.length + ' فرعية' : ''}</small></span>
+          <button class="chip" data-act="tplAdd" data-id="${tpl.id}" data-d="0">اليوم</button>
+          <button class="chip" data-act="tplAdd" data-id="${tpl.id}" data-d="1">بكرة</button>
+          <button class="text-btn sub-del" data-act="tplDel" data-id="${tpl.id}" aria-label="حذف قالب ${esc(tpl.name)}">${icon('trash')}</button></div>`).join('') +
+        `</div></details>`;
+    }
     if (g.completed.length) {
       html += secHead('المكتملة', g.completed.length) + g.completed.slice(0, ui.showAllDone ? 30 : 3).map(t => taskRow(t)).join('');
       if (g.completed.length > 3) html += `<button class="link-btn" data-act="moreDone">${ui.showAllDone ? 'عرض أقل' : 'عرض المزيد'}</button>`;
@@ -535,6 +668,9 @@
         <label class="item"><span>تذكيرات المهام</span><span class="switch"><input type="checkbox" data-set="remindersEnabled" ${s.remindersEnabled ? 'checked' : ''}><span></span></span></label>
         <label class="item"><span>تذكير بالمهام الفائتة</span><span class="switch"><input type="checkbox" data-set="overdueReminders" ${s.overdueReminders ? 'checked' : ''}><span></span></span></label>
         <label class="item"><span>إضافة تلقائية بعد الإملاء</span><span class="switch"><input type="checkbox" data-set="autoAddAfterDictation" ${s.autoAddAfterDictation ? 'checked' : ''}><span></span></span></label>
+        <label class="item"><span>ملخص الصبح وآخر اليوم</span><span class="switch"><input type="checkbox" data-set="summaryEnabled" ${s.summaryEnabled ? 'checked' : ''}><span></span></span></label>
+        ${s.summaryEnabled ? `<div class="item"><span>ملخص الصبح</span><input type="time" data-set="morningTime" value="${s.morningTime || '08:00'}"></div>
+        <div class="item"><span>ملخص آخر اليوم</span><input type="time" data-set="eveningTime" value="${s.eveningTime || '21:00'}"></div>` : ''}
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         ${pushSection()}</div>
       <div class="group-foot">املِ المهمة كاملة بكلمات مفتاحية: «جرد مصنع بلجرشي 27/12 الساعة 10 الصبح مهمة صعبة تتكرر كل شهر ذكرني قبلها بيوم» — وبعد ما تسكت 3 ثواني هتتضاف لوحدها من غير ما تضغط حاجة (تقدر تلغي من الشريحة، وفيه تراجع بعد الإضافة). الكلمات: عاجلة/صعبة/بسيطة/مش مستعجلة، كل يوم/كل أسبوع/كل شهر/مرة واحدة، ذكرني قبلها بساعة/بيوم/بدون تذكير، تصنيف شغل/صحة/مالية، أهم مهمة.</div>
@@ -544,7 +680,7 @@
         <button class="item btn" data-act="export">${icon('share')} نسخة احتياطية عادية</button>
         <button class="item btn" data-act="import">${icon('drive')} استعادة من نسخة احتياطية</button>
         <div class="item"><span>آخر نسخة</span><span class="val">${s.lastBackupAt ? F.dateTime(new Date(s.lastBackupAt)) : 'لا توجد بعد'}</span></div></div>
-      <div class="group-foot">بياناتك على هذا الجهاز فقط. النسخة المشفرة محمية بكلمة سر تختارها ولا تُحفظ عندنا؛ لو نسيتها لا يمكن فتح النسخة.</div>
+      <div class="group-foot">بياناتك على هذا الجهاز فقط، والصور المرفقة محفوظة على الجهاز وتدخل في النسخة الاحتياطية. النسخة المشفرة محمية بكلمة سر تختارها ولا تُحفظ عندنا؛ لو نسيتها لا يمكن فتح النسخة.</div>
       <div class="group-title">Siri والاختصارات</div><div class="group">
         ${linkRow('add-task', 'إضافة مهمة')}${linkRow('add-note', 'ملاحظة جديدة')}${linkRow('today', 'مهام اليوم')}</div>
       <div class="group-foot">في تطبيق «الاختصارات» على الآيفون: اختصار جديد ← «فتح URL» ← الصق الرابط، وسمّه مثلاً «ضيف مهمة». بعدها قول: «يا Siri، ضيف مهمة» فيفتح التطبيق جاهزاً للكتابة أو الإملاء. تطبيق المتصفح لا يستطيع تسجيل أوامر Siri أصلية، فهذا هو الطريق المدعوم.</div>
@@ -552,10 +688,7 @@
         <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
         <div class="item"><span>الإملاء الصوتي</span><span class="val">${dictationModeLabel()}</span></div></div>
       <details class="advanced"><summary>متقدم</summary>
-      <div class="group-title">التذكير الصباحي</div><div class="group">
-        <label class="item"><span>الملخص الصباحي اليومي</span><span class="switch"><input type="checkbox" data-set="briefEnabled" ${s.briefEnabled ? 'checked' : ''}><span></span></span></label>
-        ${s.briefEnabled ? `<div class="item"><span>الوقت</span><input type="time" data-set="briefTime" value="${s.briefTime}"></div>` : ''}</div>
-      <div class="group-foot">يظهر عند فتح التطبيق خلال نصف ساعة من الوقت المختار. ${s.pushEnabled ? 'إشعارات التطبيق المغلق ترسلها خدمة Apple عبر خادم EGO FOCUS، ويُحفظ على الخادم موعد كل تذكير' + (s.pushShowTitles ? ' ونصّه.' : ' فقط، بدون أسماء المهام.') : ''}</div>
+      <div class="group-foot">ملخص الصبح يعرض عدد مهام اليوم وأهمها، وملخص آخر اليوم يعرض ما أنجزته وما تبقى لترحّله لبكرة بضغطة من الرئيسية. يُجدول 30 يوماً للأمام ويتحدث محتواه كل ما تفتح التطبيق. ${s.pushEnabled ? 'إشعارات التطبيق المغلق ترسلها خدمة Apple عبر خادم EGO FOCUS، ويُحفظ على الخادم موعد كل تذكير' + (s.pushShowTitles ? ' ونصّه.' : ' فقط، بدون أسماء المهام.') : ''}</div>
       <div class="group-title">البيانات والخصوصية</div><div class="group">
         <button class="item btn" data-act="privacy">${icon('lock')} بيان الخصوصية</button>
         <button class="item btn" data-act="testNotif">${icon('bell')} تجربة تنبيه داخل التطبيق</button>
@@ -607,6 +740,9 @@
     if (!d.remOn) sum.push('بدون تذكير');
     else if (!(d.offsets.length === 1 && d.offsets[0] === def)) sum.push('تذكير مخصص');
     if (d.details.trim() || d.notes.trim()) sum.push('وصف وملاحظات');
+    const subCount = (d.parsedSubtasks ? d.parsedSubtasks.length : (d.subtasks || []).length);
+    if (subCount) sum.push(subCount + ' فرعية');
+    if (d.photoId || d.pendingPhoto) sum.push('صورة');
     const open = !!ui.taskDetailsOpen;
     return `<div class="page task-page" role="dialog" aria-label="${t ? 'تعديل المهمة' : 'مهمة جديدة'}">
       <div class="page-bar"><button class="text-btn back" data-act="taskBack">${icon('prev')} إلغاء</button>
@@ -615,7 +751,7 @@
       <div class="page-body">
       <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
       <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
-      <div id="taskHint">${hintHtml(d.parsed, effDue)}</div><div id="autoAddChip"></div></div>
+      <div id="taskHint">${hintHtml(d, effDue)}</div><div id="autoAddChip"></div></div>
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
@@ -631,6 +767,17 @@
       <div class="group-title">الوصف والملاحظات</div><div class="group">
         <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف (اختياري)" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div>
         <div class="item" style="align-items:flex-start"><textarea id="editNotes" data-f="notes" placeholder="ملاحظات إضافية (اختياري)">${esc(d.notes)}</textarea>${micBtn('editNotes', 'إملاء ملاحظات المهمة')}</div></div>
+      <div class="group-title">مهام فرعية</div><div class="group">
+        ${(d.parsedSubtasks ? d.parsedSubtasks.map(x => ({ id: '', title: x, done: false })) : d.subtasks).map(x =>
+          `<div class="item sub-item"><button class="check sm ${x.done ? 'on' : ''}" data-act="subToggle" data-id="${x.id}" ${x.id ? '' : 'disabled'} aria-label="إنجاز ${esc(x.title)}">${icon('check')}</button><span class="${x.done ? 'sub-done' : ''}">${esc(x.title)}</span>${x.id ? `<button class="text-btn sub-del" data-act="subDel" data-id="${x.id}" aria-label="حذف ${esc(x.title)}">${icon('trash')}</button>` : ''}</div>`).join('')}
+        <div class="item"><input type="text" id="subInput" placeholder="مهمة فرعية جديدة…" enterkeyhint="done"><button class="text-btn" data-act="subAdd">إضافة</button></div></div>
+      <div class="group-foot">أو املِها في العنوان: «جرد المصنع: أولاً عد البلك، ثانياً مراجعة الفواتير، ثالثاً التقرير».</div>
+      <div class="group-title">صورة ومشاركة وقالب</div><div class="group">
+        ${(d.photoId || d.pendingPhoto) ? `<div class="item photo-item"><img class="photo-thumb" ${d.pendingPhoto ? `src="${URL.createObjectURL(d.pendingPhoto)}"` : `data-photo="${d.photoId}"`} alt="صورة مرفقة" data-act="taskPhotoView"><span>صورة مرفقة</span><button class="text-btn" data-act="taskPhoto">تغيير</button><button class="text-btn" style="color:var(--coral)" data-act="taskPhotoDel">حذف</button></div>`
+          : `<button class="item btn" data-act="taskPhoto">${icon('camera')} إرفاق صورة</button>`}
+        <button class="item btn" data-act="taskShare">${icon('share')} مشاركة كنص</button>
+        <button class="item btn" data-act="tplSave">${icon('list')} حفظ كقالب</button></div>
+      <input type="file" id="taskPhotoFile" accept="image/*" capture="environment" hidden>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
       ${t && ((db.settings.top3 && db.settings.top3.ids.includes(t.id)) || (!t.completed && due(t) < D.addDays(D.startOfDay(now()), 1)))
         ? `<div class="group" style="margin-top:22px"><button class="item btn" data-act="top3" data-id="${t.id}">${icon('star')} ${db.settings.top3 && db.settings.top3.ids.includes(t.id) ? 'إزالة من أهم 3 اليوم' : 'إضافة لأهم 3 اليوم'}</button></div>` : ''}
@@ -691,6 +838,7 @@
     autosizeTitle(document.getElementById('editTitle'));
     if (ui.page && ui.page.focusId) { const fid = ui.page.focusId; ui.page.focusId = null; document.getElementById(fid)?.focus({ preventScroll: true }); }
     if (EXT.afterRender) EXT.afterRender();
+    hydratePhotos();
     if (!db.settings.onboarded) { $app().insertAdjacentHTML('beforeend', onboarding()); document.body.style.overflow = 'hidden'; }
   }
 
@@ -714,16 +862,65 @@
     const r = parse(text, now(), def >= 0 ? [def] : []);
     return window.EGOCore.QuickNL.accept(r);
   }
-  function hintHtml(r, effDue) {
-    if (!r) return '';
-    const parts = [Format.arabicDateTime(effDue || r.date)];
+  // Parse the title field live: several tasks in one dictation, voice
+  // subtasks («جرد المصنع: أولاً… ثانياً…»), or one ordinary task.
+  function applyTitleParse(d, text) {
+    const def = +db.settings.defaultReminder, offs = def >= 0 ? [def] : [];
+    d.parsedMulti = null; d.parsedSubtasks = null;
+    const sub = window.EGOCore.Ideas.parseSubtasks(text);
+    if (sub) {
+      d.parsedSubtasks = sub.subtasks;
+      d.parsed = parseQuick(sub.head) || { title: sub.head, date: d.due, recurrence: 'none', recurrenceExplicit: false,
+        reminderOffsets: offs, reminderExplicit: false, reminderOff: false, priority: null, category: null, top3: false, subtaskOnly: true };
+      return;
+    }
+    const multi = window.EGOCore.Ideas.splitTasks(text, now(), offs);
+    if (multi) { d.parsedMulti = multi; d.parsed = multi[0]; return; }
+    d.parsed = text.trim().length > 3 ? parseQuick(text) : null;
+  }
+  function parsedParts(r) {
+    const parts = [Format.arabicDateTime(r.date)];
     if (r.priority) parts.push('أولوية ' + label(PRIORITIES, r.priority));
     if (r.category) parts.push(label(CATEGORIES, r.category));
     if (r.recurrenceExplicit) parts.push(label(RECURRENCES, r.recurrence));
     if (r.reminderOff) parts.push('بدون تذكير');
     else if (r.reminderExplicit && r.reminderOffsets.length) parts.push(r.reminderOffsets.map(o => reminderLabel(o)).join('، '));
     if (r.top3) parts.push('أهم 3 اليوم');
-    return `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(r.title)}</b> · ${esc(parts.join(' · '))}</span></div>`;
+    return parts;
+  }
+  // Preview + non-blocking warnings: conflict (same minute as an open
+  // task, one-tap +1h) and duplicate (similar open task, open it or add
+  // anyway). Auto-add pauses while a duplicate is unanswered.
+  function hintHtml(d, effDue) {
+    if (!d || !d.parsed) return '';
+    let html = '';
+    if (d.parsedMulti) {
+      html += `<div class="qhint multi">${icon('list')}<span>سيُضاف <b>${d.parsedMulti.length} مهام</b>:</span></div>` +
+        d.parsedMulti.map(r => `<div class="qhint sub"><span>• <b>${esc(r.title)}</b> · ${esc(parsedParts(r).join(' · '))}</span></div>`).join('');
+    } else {
+      const parts = parsedParts(Object.assign({}, d.parsed, { date: effDue || d.parsed.date }));
+      html += `<div class="qhint">${icon('calendar')}<span>سيُضاف: <b>${esc(d.parsed.title)}</b> · ${esc(parts.join(' · '))}</span></div>`;
+      if (d.parsedSubtasks && d.parsedSubtasks.length)
+        html += `<div class="qhint sub"><span>${icon('list')} مهام فرعية: ${d.parsedSubtasks.map(esc).join(' · ')}</span></div>`;
+    }
+    const titles = d.parsedMulti ? d.parsedMulti.map(r => r.title) : [d.parsed.title];
+    const dup = titles.map(t => window.EGOCore.Ideas.findDuplicate(db.tasks, t, ui.editId)).find(Boolean);
+    if (dup && d.dupDismissedFor !== dup.id)
+      html += `<div class="qhint warn">${icon('alert')}<span>موجودة أصلاً: <b>${esc(dup.title)}</b> · ${esc(Format.arabicDateTime(due(dup)))}</span>
+        <button type="button" class="hint-act" data-act="dupOpen" data-id="${dup.id}">افتحها</button>
+        <button type="button" class="hint-act" data-act="dupAnyway" data-id="${dup.id}">ضيفها برضه</button></div>`;
+    const dates = d.parsedMulti ? d.parsedMulti.map(r => r.date) : [effDue || d.parsed.date];
+    const conflict = dates.map(dt => window.EGOCore.Ideas.findConflict(db.tasks, dt, ui.editId)).find(Boolean);
+    if (conflict)
+      html += `<div class="qhint warn">${icon('clock')}<span>عندك <b>${esc(conflict.title)}</b> في نفس المعاد</span>
+        <button type="button" class="hint-act" data-act="conflictMove">حرّكها ساعة</button></div>`;
+    return html;
+  }
+  function duplicatePending(d) {
+    if (!d || !d.parsed || ui.editId) return false;
+    const titles = d.parsedMulti ? d.parsedMulti.map(r => r.title) : [d.parsed.title];
+    const dup = titles.map(t => window.EGOCore.Ideas.findDuplicate(db.tasks, t, null)).find(Boolean);
+    return !!(dup && d.dupDismissedFor !== dup.id);
   }
   const effDueOf = d => (d.parsed && !d.manualDue ? d.parsed.date : d.due);
   // Reflect a newly understood (or manually chosen) date in the due row
@@ -736,7 +933,7 @@
     const chip = document.getElementById('taskDueChip'); if (chip) chip.classList.toggle('on', which === -1);
     const lab = document.getElementById('taskDueLabel'); if (lab) lab.textContent = which === -1 ? Format.arabicDateTime(eff) : 'موعد… · ' + F.time(eff);
     const inp = document.getElementById('taskDueInput'); if (inp) inp.value = toLocalInput(eff);
-    const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d.parsed, eff);
+    const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d, eff);
   }
   // Open the task full page. preset: {title, noteId, focus} (note convert);
   // day: calendar day the new task belongs to.
@@ -746,11 +943,11 @@
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
     const def = +db.settings.defaultReminder;
     ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'personal', recurrence: 'none',
-      offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, manualDue: !!day, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: null };
+      offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, parsedMulti: null, parsedSubtasks: null, subtasks: [], photoId: null, pendingPhoto: null, removePhoto: false, dupDismissedFor: null, manualDue: !!day, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: null };
     if (preset) {
       if (preset.title) ui.editDraft.title = preset.title;
       if (preset.noteId) ui.editDraft.noteId = preset.noteId;
-      ui.editDraft.parsed = preset.title && preset.title.trim().length > 3 ? parseQuick(preset.title) : null;
+      if (preset.title && preset.title.trim().length > 3) applyTitleParse(ui.editDraft, preset.title);
     }
     ui.taskDetailsOpen = false; autoCancelled = false;
     ui.page = { type: 'task', focusId: !preset || preset.focus !== false ? 'editTitle' : null };
@@ -762,13 +959,15 @@
     stopDictation();
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
-      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, manualDue: false, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: t.noteId || null };
+      recurrence: t.recurrence, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, parsedMulti: null, parsedSubtasks: null,
+      subtasks: window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks), photoId: t.photoId || null, pendingPhoto: null, removePhoto: false, dupDismissedFor: null,
+      manualDue: false, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: t.noteId || null };
     ui.taskDetailsOpen = false;
     ui.page = { type: 'task', focusId: null };
     ui.editSnap = draftSnap();
     render();
   }
-  const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.offsets, d.remOn]) : ''; };
+  const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.offsets, d.remOn, d.subtasks, d.photoId, !!d.pendingPhoto, d.removePhoto]) : ''; };
   function closeTaskPage() { stopDictation(); cancelAutoAdd(); ui.page = null; ui.editId = null; ui.editDraft = null; }
   function taskBack() {
     if (draftSnap() !== ui.editSnap && !confirm('تجاهل التغييرات؟')) return;
@@ -792,7 +991,7 @@
     const d = ui.editDraft;
     const ok = window.EGOCore.AutoAdd.eligible({ enabled: db.settings.autoAddAfterDictation,
       editing: !!ui.editId, cancelled: autoCancelled, composing: composingTitle,
-      title: d && d.title, parsed: d && d.parsed });
+      title: d && d.title, parsed: d && d.parsed }) && !duplicatePending(d);
     if (!ok) return;
     let left = Math.round(window.EGOCore.AutoAdd.DELAY_MS / 1000);
     const paint = () => {
@@ -803,22 +1002,60 @@
     autoTick = setInterval(() => { left -= 1; if (left > 0) paint(); }, 1000);
     autoTimer = setTimeout(() => { cancelAutoAdd(); saveCurrentTask(true); }, window.EGOCore.AutoAdd.DELAY_MS);
   }
+  function draftFromParsed(r, d) {
+    return { title: r.title, details: d.details, notes: d.notes, due: r.date,
+      priority: r.priority || 'normal', category: r.category || 'personal',
+      recurrence: r.recurrenceExplicit ? r.recurrence : 'none',
+      offsets: r.reminderOff ? [] : (r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : d.offsets),
+      noteId: d.noteId || null, subtasks: [] };
+  }
+  async function applyDraftPhoto(task, d) {
+    if (!task) return;
+    if (d.pendingPhoto) {
+      await Photos.put(task.id, d.pendingPhoto).catch(() => {});
+      task.photoId = task.id; save(); render();
+    } else if (d.removePhoto && task.photoId) {
+      await Photos.del(task.photoId).catch(() => {});
+      task.photoId = null; save(); render();
+    }
+  }
   function saveCurrentTask(auto) {
     const d = ui.editDraft; if (!d || !d.title.trim()) return;
+    // Several tasks in one dictation: add them all, undo removes all.
+    if (d.parsedMulti && !ui.editId) {
+      const drafts = d.parsedMulti.map(r => draftFromParsed(r, d));
+      closeTaskPage();
+      const added = drafts.map(x => S.add(x)).filter(Boolean);
+      added.forEach((t, i) => {
+        if (d.parsedMulti[i].top3 && D.sameDay(due(t), now())) {
+          const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, t.id, now());
+          if (tr.ok) { db.settings.top3 = tr.state; save(); render(); }
+        }
+      });
+      undoBar('اتضافوا ' + added.length + ' مهام', () => {
+        const ids = new Set(added.map(t => t.id));
+        db.tasks = db.tasks.filter(x => !ids.has(x.id)); persist();
+      });
+      maybeAskNotifications(drafts[0] || {});
+      return;
+    }
     const r = d.parsed;
     const draft = { title: r ? r.title : d.title, details: d.details, notes: d.notes,
-      due: r && !d.manualDue ? r.date : d.due,
+      due: r && !d.manualDue && !r.subtaskOnly ? r.date : d.due,
       priority: r && r.priority && !d.manualPrio ? r.priority : d.priority,
       category: r && r.category && !d.manualCat ? r.category : d.category,
       recurrence: r && r.recurrenceExplicit && !d.manualRec ? r.recurrence : d.recurrence,
       offsets: r && r.reminderOff && !d.manualRemind ? []
         : (d.remOn || (r && r.reminderExplicit && !d.manualRemind))
           ? (r && !d.manualRemind && r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : d.offsets) : [],
-      noteId: d.noteId || null };
+      noteId: d.noteId || null,
+      subtasks: d.parsedSubtasks ? d.parsedSubtasks.map(x => ({ id: uid(), title: x, done: false })) : d.subtasks,
+      photoId: d.removePhoto ? null : d.photoId };
     const t = ui.editId && S.get(ui.editId);
     closeTaskPage();
-    if (t) { S.update(t, draft); return; }
+    if (t) { S.update(t, draft); applyDraftPhoto(t, d); return; }
     const added = S.add(draft);
+    if (added) applyDraftPhoto(added, d);
     if (added && r && r.top3 && D.sameDay(due(added), now())) {
       const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, added.id, now());
       if (tr.ok) { db.settings.top3 = tr.state; save(); render(); }
@@ -855,7 +1092,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.7';
+  const WEB_VERSION = '3.8';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1087,11 +1324,51 @@
       case 'autoCancel': autoCancelled = true; cancelAutoAdd(); break;
       case 'sheetToggle': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.toggle(t); } } break;
       case 'delete': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.remove(t); } } break;
+      case 'conflictMove': { const d = ui.editDraft; if (d) { d.due = D.addMinutes(effDueOf(d), 60); d.manualDue = true; render(); scheduleAutoAdd(); } } break;
+      case 'dupAnyway': if (ui.editDraft) { ui.editDraft.dupDismissedFor = id; updateDueRow(); scheduleAutoAdd(); } break;
+      case 'dupOpen': { const t = S.get(id); if (t) openEditor(t); } break;
+      case 'subToggle': { const d = ui.editDraft, sub = d && d.subtasks.find(x => x.id === id); if (sub) { sub.done = !sub.done; render(); } } break;
+      case 'subDel': { const d = ui.editDraft; if (d) { d.subtasks = d.subtasks.filter(x => x.id !== id); render(); } } break;
+      case 'subAdd': { const d = ui.editDraft, inp = document.getElementById('subInput');
+        if (d && inp && inp.value.trim()) { d.subtasks.push({ id: uid(), title: inp.value.trim(), done: false }); render();
+          document.getElementById('subInput')?.focus(); } } break;
+      case 'taskPhoto': document.getElementById('taskPhotoFile')?.click(); break;
+      case 'taskPhotoView': { const d = ui.editDraft;
+        if (d && d.pendingPhoto) { const u = URL.createObjectURL(d.pendingPhoto);
+          document.querySelector('.photo-view')?.remove();
+          const v = document.createElement('div'); v.className = 'photo-view';
+          v.innerHTML = `<img src="${u}" alt="صورة مرفقة"><button aria-label="إغلاق">✕</button>`;
+          v.onclick = () => v.remove(); document.body.appendChild(v);
+        } else if (d && d.photoId) viewPhoto(d.photoId); } break;
+      case 'taskPhotoDel': { const d = ui.editDraft; if (d) { d.pendingPhoto = null; d.removePhoto = true; d.photoId = null; render(); } } break;
+      case 'taskShare': { const d = ui.editDraft, t = ui.editId && S.get(ui.editId);
+        const x = t || (d && { title: d.parsed ? d.parsed.title : d.title, due: effDueOf(d), priority: d.priority,
+          recurrence: d.recurrence, details: d.details, notes: d.notes,
+          subtasks: d.parsedSubtasks ? d.parsedSubtasks.map(y => ({ title: y, done: false })) : d.subtasks });
+        if (x && x.title.trim()) shareText(x.title, taskShareText(x)); } break;
+      case 'tplSave': { const d = ui.editDraft; if (!d) break;
+        const src = { title: d.parsed ? d.parsed.title : d.title, details: d.details, notes: d.notes,
+          due: effDueOf(d), priority: d.priority, category: d.category, recurrence: d.recurrence,
+          offsets: d.remOn ? d.offsets : [],
+          subtasks: d.parsedSubtasks ? d.parsedSubtasks.map(y => ({ id: uid(), title: y, done: false })) : d.subtasks };
+        const tpl = window.EGOCore.Ideas.templateFromTask(src, uid());
+        if (tpl) { db.templates = [tpl, ...(db.templates || [])].slice(0, 30); save(); toast('اتحفظ قالب «' + tpl.name + '» — هتلاقيه في تبويب المهام.'); } } break;
+      case 'tplAdd': { const tpl = (db.templates || []).find(x => x.id === id); if (!tpl) break;
+        const day = D.addDays(D.startOfDay(now()), +el.dataset.d || 0);
+        const added = S.add(window.EGOCore.Ideas.instantiateTemplate(tpl, day, now()));
+        if (added) undoBar('اتضافت «' + added.title + '» من القالب', () => { db.tasks = db.tasks.filter(x => x.id !== added.id); persist(); }); } break;
+      case 'tplDel': { const tpl = (db.templates || []).find(x => x.id === id);
+        db.templates = (db.templates || []).filter(x => x.id !== id); save(); render();
+        if (tpl) undoBar('حُذف قالب «' + tpl.name + '»', () => { db.templates.push(tpl); save(); render(); }); } break;
       default: if (EXT.acts[act]) EXT.acts[act](el, e);
     }
   });
 
-  document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'editTitle') { e.preventDefault(); document.getElementById('saveBtn')?.click(); } });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Enter') return;
+    if (e.target.id === 'editTitle') { e.preventDefault(); document.getElementById('saveBtn')?.click(); }
+    if (e.target.id === 'subInput') { e.preventDefault(); document.querySelector('[data-act="subAdd"]')?.click(); }
+  });
   document.addEventListener('compositionstart', e => { if (e.target.id === 'editTitle') { composingTitle = true; cancelAutoAdd(); } });
   document.addEventListener('compositionend', e => { if (e.target.id === 'editTitle') { composingTitle = false; scheduleAutoAdd(); } });
   document.addEventListener('input', e => {
@@ -1110,7 +1387,7 @@
           // or keyboard dictation), in add and edit alike; the preview
           // chip and the due row show it before saving. A manual due
           // choice (اليوم/غداً/picker) still wins over the parsed date.
-          d.parsed = el.value.trim().length > 3 ? parseQuick(el.value) : null;
+          if (el.value.trim().length > 3) applyTitleParse(d, el.value); else { d.parsed = null; d.parsedMulti = null; d.parsedSubtasks = null; }
           updateDueRow();
           scheduleAutoAdd();
         }
@@ -1129,6 +1406,10 @@
       return;
     }
     if (el.id === 'importFile') { importData(el.files[0]); el.value = ''; return; }
+    if (el.id === 'taskPhotoFile') { const f = el.files[0]; el.value = '';
+      if (f && ui.editDraft) Photos.compress(f).then(blob => { ui.editDraft.pendingPhoto = blob; ui.editDraft.removePhoto = false; render(); })
+        .catch(() => toast('تعذر قراءة الصورة.'));
+      return; }
     if (el.dataset.f && ui.editDraft) {
       const f = el.dataset.f, d = ui.editDraft;
       if (f === 'due') { const v = fromLocalInput(el.value); if (v) { d.due = v; d.manualDue = true; } render(); }
@@ -1153,11 +1434,19 @@
     else { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); }
     db.settings.lastBackupAt = now().toISOString(); save();
   }
-  function plainBackupText() {
-    return JSON.stringify({ app: 'EGO FOCUS', version: 1, exportedAt: new Date().toISOString(), data: db }, null, 2);
+  // Backups include attached photos (IndexedDB blobs as data URLs) so a
+  // restore brings everything back; if photos cannot be read the backup
+  // still exports and says so.
+  async function plainBackupText() {
+    let photos = {};
+    try {
+      const all = await Photos.all();
+      for (const [id, blob] of Object.entries(all)) photos[id] = await Photos.blobToDataUrl(blob);
+    } catch (e) { photos = {}; toast('تعذر قراءة الصور — النسخة بدون صور.'); }
+    return JSON.stringify({ app: 'EGO FOCUS', version: 1, exportedAt: new Date().toISOString(), data: db, photos }, null, 2);
   }
-  function exportData() {
-    shareBackup(plainBackupText(), 'EGO-FOCUS-backup-' + toLocalInput(now()).slice(0, 10) + '.json');
+  async function exportData() {
+    shareBackup(await plainBackupText(), 'EGO-FOCUS-backup-' + toLocalInput(now()).slice(0, 10) + '.json');
   }
   async function exportEncrypted() {
     const pw = prompt('اختر كلمة سر للنسخة الاحتياطية المشفرة (لن تُحفظ عندنا):');
@@ -1165,18 +1454,28 @@
     if (pw.length < 6) { toast('كلمة السر قصيرة — 6 أحرف على الأقل.'); return; }
     if (prompt('أعد كتابة كلمة السر للتأكيد:') !== pw) { toast('كلمتا السر غير متطابقتين.'); return; }
     try {
-      const enc = await window.EGOCore.Backup.encrypt(plainBackupText(), pw);
+      const enc = await window.EGOCore.Backup.encrypt(await plainBackupText(), pw);
       shareBackup(JSON.stringify(enc, null, 2), 'EGO-FOCUS-backup-encrypted-' + toLocalInput(now()).slice(0, 10) + '.json');
       toast('حُفظت النسخة المشفرة. احتفظ بكلمة السر في مكان آمن.');
     } catch (e) { toast('تعذر التشفير في هذا المتصفح.'); }
   }
-  function restoreBackup(j) {
+  async function restoreBackup(j) {
     const d = j.data || j;
     if (!Array.isArray(d.tasks)) throw new Error('bad');
     const nFocus = window.EGOCore.Focus.sanitize(d.focusSessions).length;
-    if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''} من النسخة الاحتياطية؟`)) return;
+    const nPhotos = j.photos ? Object.keys(j.photos).length : 0;
+    if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''}${nPhotos ? ' و' + nPhotos + ' صورة' : ''} من النسخة الاحتياطية؟`)) return;
     db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {});
     db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
+    db.templates = window.EGOCore.Ideas.sanitizeTemplates(db.templates);
+    db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
+    if (j.photos) {
+      try {
+        const old = await Photos.all();
+        for (const id of Object.keys(old)) await Photos.del(id);
+        for (const [id, u] of Object.entries(j.photos)) await Photos.put(id, await Photos.dataUrlToBlob(u));
+      } catch (e) { toast('استُعيدت البيانات، لكن تعذر استعادة الصور.'); }
+    }
     save(); render(); toast('تمت استعادة البيانات.');
   }
   function importData(file) {
@@ -1236,7 +1535,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openTaskPage, closeTaskPage, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openTaskPage, closeTaskPage, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
