@@ -136,7 +136,7 @@
       this.dayOffset = null; this.explicitDay = null; this.weekdayTarget = null; this.relativeDate = null;
       this.hour = null; this.minute = 0; this.period = null; this.timeIsApproximate = false;
       this.recurrence = 'none'; this.monthlyDay = null; this.reminderOffsets = []; this.hasReminderVerb = false;
-      this.issues = []; this.hints = []; this.nextWeekRequested = false;
+      this.issues = []; this.hints = []; this.nextWeekRequested = false; this.weekdayNext = false;
     }
 
     take(pattern) {
@@ -193,7 +193,31 @@
       let g;
       if ((g = this.take('(?<![\\p{L}])(?:ال)?ساعه\\s*' + NUM + minutePart + fraction + periodPart + '?'))) return this.applyTime(g[1], g[2], g[3], g[4]);
       if ((g = this.take('(?<![\\p{L}\\p{N}/])' + NUM + minutePart + fraction + periodPart))) return this.applyTime(g[1], g[2], g[3], g[4]);
-      if ((g = this.take('(?<![\\p{N}/])(\\d{1,2}):(\\d{2})(?![\\p{N}])' + periodPart + '?'))) this.applyTime(g[1], g[2], null, g[3]);
+      if ((g = this.take('(?<![\\p{N}/])(\\d{1,2}):(\\d{2})(?![\\p{N}])' + periodPart + '?'))) return this.applyTime(g[1], g[2], null, g[3]);
+      // Bare fraction time with no «الساعة» and no period word, the way it
+      // is dictated: «اجتماع بكرة 9 ونص», «اتصال 10 وربع», «10 إلا ربع».
+      // The fraction is required, so a plain number in a title («شراء 3 كتب»)
+      // is never read as a time; the preview chip shows the interpretation.
+      const fracReq = '(\\s*(?:و\\s*(?:نص|النص|نصف|النصف|ربع|الربع|ثلث|الثلث)|الا\\s*(?:ربع|الربع|ثلث|الثلث)))';
+      if ((g = this.take('(?<![\\p{L}\\p{N}/])' + NUM + fracReq + periodPart + '?'))) return this.applyTime(g[1], null, g[2], g[3]);
+      // Bare hour glued to a date phrase: «اجتماع بكرة 9», «اجتماع 9 بكرة»,
+      // «جرد 27/12 10». Only the hour token is consumed; the date phrase
+      // stays for parseDates. A number elsewhere in the title is untouched.
+      const datePhrase = '(?:بعد\\s*(?:بكره|بكرا|غد|الغد)|بكره|بكرا|غدا|الغد|اليوم|النهارده|انهارده|(?:يوم\\s*(?:ال)?|ال)(?:' + WD + ')(?:\\s*(?:' + NEXT_WORDS + '))?|\\d{1,2}\\s*[/\\-]\\s*\\d{1,2}(?:\\s*[/\\-]\\s*\\d{2,4})?)';
+      const bareHour = '(\\d{1,2}|' + Object.keys(NUMBER_WORDS).sort((a, b) => b.length - a.length).join('|') + ')';
+      let m = new RegExp('(?<![\\p{L}\\p{N}])(?:' + datePhrase + ')\\s+(?:الساعه\\s*)?' + bareHour + '(?![\\p{L}\\p{N}])', 'iu').exec(this.norm);
+      const hourLast = !!m; // hour after the date phrase is the last token
+      if (!m) m = new RegExp('(?<![\\p{L}\\p{N}/])' + bareHour + '\\s+(?:' + datePhrase + ')(?![\\p{L}\\p{N}])', 'iu').exec(this.norm);
+      if (m) {
+        const h = number(m[1]);
+        if (h != null && h >= 1 && h <= 12) {
+          const at = m.index + (hourLast ? m[0].lastIndexOf(m[1]) : m[0].indexOf(m[1]));
+          const blank = ' '.repeat(m[1].length);
+          this.norm = this.norm.slice(0, at) + blank + this.norm.slice(at + m[1].length);
+          this.base = this.base.slice(0, at) + blank + this.base.slice(at + m[1].length);
+          this.applyTime(m[1], null, null, null);
+        }
+      }
     }
 
     applyTime(hourTok, minTok, fraction, periodWord) {
@@ -282,14 +306,27 @@
         } else if (g[4]) { if (g[4] === 'يوم') this.dayOffset = 1; else if (g[4] === 'اسبوع') this.dayOffset = 7; else this.relativeMonths(1); }
       }
 
-      if (this.weekdayTarget == null && (g = this.take(w('(?:يوم\\s*(?:ال)?|ال)(' + WD + ')(?:\\s*(?:' + NEXT_WORDS + '))?')))) this.weekdayTarget = weekday(g[1]);
+      if (this.weekdayTarget == null && (g = this.take(w('(?:يوم\\s*(?:ال)?|ال)(' + WD + ')(\\s*(?:' + NEXT_WORDS + '))?')))) {
+        this.weekdayTarget = weekday(g[1]);
+        // «الخميس الجاي» said on a Thursday means next week's Thursday.
+        if (g[2] && g[2].trim()) this.weekdayNext = true;
+      }
 
-      if (!this.explicitDay && (g = this.take('(?<![\\p{N}:.])(\\d{1,2})\\s*[/\\-]\\s*(\\d{1,2})(?:\\s*[/\\-]\\s*(\\d{2,4}))?(?![\\p{N}:])')))
+      // ISO order first: 2026-12-27 / 2026/12/27.
+      if (!this.explicitDay && (g = this.take('(?<![\\p{N}:.])(?:يوم\\s*|بتاريخ\\s*|تاريخ\\s*)?(\\d{4})\\s*[/\\-]\\s*(\\d{1,2})\\s*[/\\-]\\s*(\\d{1,2})(?![\\p{N}:])')))
+        this.setExplicit(parseInt(g[3], 10), parseInt(g[2], 10), parseInt(g[1], 10));
+
+      if (!this.explicitDay && (g = this.take('(?<![\\p{N}:.])(?:يوم\\s*|بتاريخ\\s*|تاريخ\\s*)?(\\d{1,2})\\s*[/\\-]\\s*(\\d{1,2})(?:\\s*[/\\-]\\s*(\\d{2,4}))?(?![\\p{N}:])')))
         this.setExplicit(parseInt(g[1], 10), parseInt(g[2], 10), g[3] ? parseInt(g[3], 10) : null);
 
       if (!this.explicitDay && (g = this.take(w('(?:يوم\\s*)?(\\d{1,2})\\s*(?:من\\s*)?(?:شهر\\s*)?(' + MONTH_P + ')(?:\\s*(\\d{4}))?')))) {
         const mo = (MONTHS.find(x => x[0] === g[2]) || [])[1];
         this.setExplicit(parseInt(g[1], 10), mo, g[3] ? parseInt(g[3], 10) : null);
+      }
+
+      if (!this.explicitDay && (g = this.take(w('(?:يوم\\s*)?(' + MONTH_P + ')\\s*(\\d{1,2})(?:\\s*(\\d{4}))?')))) {
+        const mo = (MONTHS.find(x => x[0] === g[1]) || [])[1];
+        this.setExplicit(parseInt(g[2], 10), mo, g[3] ? parseInt(g[3], 10) : null);
       }
 
       const monthMod = 'هذا\\s*الشهر|الشهر\\s*(?:' + NEXT_WORDS + ')|الشهر|شهر';
@@ -309,7 +346,7 @@
         const n = this.now; this.explicitDay = new Date(n.getFullYear(), n.getMonth(), D.daysInMonth(n.getFullYear(), n.getMonth()));
       }
       if (this.take(w('الاسبوع\\s*(?:' + NEXT_WORDS + ')'))) {
-        if (this.weekdayTarget == null && this.dayOffset == null && !this.explicitDay) { this.dayOffset = 7; this.issues.push('حدّد يوم المهمة في الأسبوع القادم.'); }
+        if (this.weekdayTarget == null && this.dayOffset == null && !this.explicitDay) this.dayOffset = 7;
         else this.nextWeekRequested = true;
       }
       if (this.take(w('الشهر\\s*(?:' + NEXT_WORDS + ')')) && !this.explicitDay && this.dayOffset == null && this.weekdayTarget == null) {
@@ -390,7 +427,7 @@
         let delta = (this.weekdayTarget - now.getDay() + 7) % 7;
         if (delta === 0) {
           const fh = this.finalHour();
-          delta = (fh != null && D.atTime(now, fh, this.minute) > now) ? 0 : 7;
+          delta = (!this.weekdayNext && fh != null && D.atTime(now, fh, this.minute) > now) ? 0 : 7;
         }
         if (this.nextWeekRequested && delta < 7) delta += 7;
         day = D.addDays(D.startOfDay(now), delta);
