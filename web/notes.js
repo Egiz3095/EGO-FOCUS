@@ -192,7 +192,7 @@
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
     if (!list.length) {
       return q.trim() ? A.empty('list', 'لا نتائج', 'لا توجد ملاحظة تطابق «' + esc(q.trim()) + '».')
-        : A.empty('list', 'ابدأ أول ملاحظة', 'اكتب عنوان ملاحظة في الأعلى واضغط إضافة، أو اضغط الميكروفون وقلها بصوتك.');
+        : A.empty('list', 'ابدأ أول ملاحظة', 'اضغط «ملاحظة جديدة» في الأعلى واكتبها أو املِها بصوتك.');
     }
     const groups = [['مثبتة', list.filter(n => n.pinned)]];
     for (const g of ['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'أقدم']) groups.push([g, list.filter(n => !n.pinned && groupOf(n) === g)]);
@@ -204,7 +204,7 @@
     return `<div class="view notes-view">
       <div class="notes-head"><div class="large-title" style="margin:14px 0 10px">الملاحظات</div>
         <div class="row" style="gap:8px"><button class="circle-btn" data-act="noteTemplates" aria-label="القوالب">${ni('tpl')}</button><button class="circle-btn" data-act="notesMenu" aria-label="المزيد">${ni('more')}</button></div></div>
-      ${A.captureBar('note')}
+      ${A.addButton('note')}
       <input class="search" id="notesSearch" type="search" placeholder="ابحث في العناوين والمحتوى" value="${esc(ui.notes.q)}" autocomplete="off">
       <div class="fchips"><button class="fchip ${folder === 'all' ? 'on' : ''}" data-act="noteFolder" data-v="all">الكل <b>${counts('all')}</b></button>
         ${d.noteFolders.map(f => `<button class="fchip ${folder === f.id ? 'on' : ''}" data-act="noteFolder" data-v="${f.id}"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)} <b>${counts(f.id)}</b></button>`).join('')}
@@ -227,12 +227,12 @@
     const body = n.locked ? (ui.pageText ?? '') : (n.html || '');
     const anim = p.anim ? 'anim' : ''; p.anim = false;
     return `<div class="page ${anim}" role="dialog" aria-label="${esc(displayTitle(n))}">
-      <div class="page-bar"><button class="text-btn back" data-act="noteBack">${ni('back')} الملاحظات</button><span class="spacer"></span>
-        ${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}
-        <button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات">${ni('more')}</button></div>
+      <div class="page-bar"><button class="text-btn back" data-act="noteBack">${ni('back')} الملاحظات</button>
+        <h3 class="page-title">${n.locked ? 'ملاحظة مقفلة' : 'ملاحظة'}</h3>
+        <button class="page-save" data-act="noteBack">تم</button></div>
       <div class="page-body">
         <div class="row" style="align-items:center;gap:6px"><input class="np-title" id="noteTitle" placeholder="${esc(n.title ? '' : (firstLine(body) || 'العنوان'))}" value="${esc(n.title)}" autocomplete="off" enterkeyhint="next" style="flex:1">${A.micBtn('noteTitle', 'إملاء عنوان الملاحظة')}</div>
-        <div class="np-meta">${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}</div>
+        <div class="np-meta">${n.pinned ? `<span class="pinmark big">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark big">${ni('lock')}</span>` : ''}${f ? `<button class="mchip" data-act="noteMenu"><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</button>` : ''}${n.date ? `<button class="mchip" data-act="noteGoDay">${ni('cal')} ${F.dayMonth(new Date(n.date + 'T00:00'))}</button>` : ''}${n.color ? `<i class="fdot" style="background:${n.color}"></i>` : ''}<span class="spacer"></span><button class="circle-btn sm" data-act="dictate" data-for="noteBody" aria-label="إملاء صوتي في متن الملاحظة">${A.icon('mic')}</button><button class="circle-btn sm" data-act="noteShare" aria-label="مشاركة">${ni('share')}</button><button class="circle-btn sm" data-act="noteMenu" aria-label="خيارات الملاحظة">${ni('more')}</button></div>
         <div class="rich" id="noteBody" contenteditable="true" data-placeholder="اكتب ملاحظتك…" spellcheck="true">${body}</div>
         ${linkedTasksHtml(n)}
         <div class="np-foot" id="noteFoot">${footText(n, body)}</div>
@@ -273,7 +273,9 @@
       date: opts.date || null, versions: [], lastVersionAt: 0, createdAt: ts, updatedAt: ts };
     db().notes.push(n); A.save();
     openNote(n.id);
-    setTimeout(() => { const el = document.getElementById(opts.title ? 'noteBody' : 'noteTitle'); el && el.focus(); }, 380);
+    // Focus inside the tap gesture so the iOS keyboard opens on the blank page.
+    const el = document.getElementById(opts.title ? 'noteBody' : 'noteTitle');
+    if (el) el.focus({ preventScroll: true });
   }
 
   // ---------- Autosave + versions ----------
@@ -344,7 +346,7 @@
     text = text.replace(/\s+/g, ' ').trim().slice(0, 140);
     if (!text) { A.toast('ضع المؤشر على سطر أو حدّد نصاً لتحويله إلى مهمة.'); return; }
     flushSave(); document.getElementById('noteBody')?.blur();
-    A.openQuick(null, { title: text, noteId: ui.page.id, focus: false });
+    A.openTaskPage(null, { title: text, noteId: ui.page.id, focus: false });
   }
   // Keep the toolbar just above the iOS keyboard.
   function placeToolbar() {
@@ -473,7 +475,7 @@
     noteCapture: title => newNote(title ? { title } : {}),
     noteNewBlank: () => { ui.sheet = null; newNote(); },
     noteOpen: el => openNote(el.dataset.id),
-    noteOpenFromTask: el => { ui.sheet = null; ui.editId = null; openNote(el.dataset.id); },
+    noteOpenFromTask: el => { A.closeTaskPage(); openNote(el.dataset.id); },
     noteBack: () => closeNote(),
     noteFolder: el => { ui.notes.folder = el.dataset.v; A.render(); },
     noteTemplates: () => A.openSheet('noteTemplatesSheet'),
@@ -509,7 +511,7 @@
       n.title = v.title; n.html = v.html; n.updatedAt = new Date().toISOString(); ui.snap = { title: n.title, html: n.html };
       ui.sheet = null; A.persist(); A.toast('تمت استعادة النسخة.');
     },
-    noteTask: el => { const t = A.S.get(el.dataset.id); if (t) A.S.toggle(t); },
+    noteTask: el => { flushSave(); const t = A.S.get(el.dataset.id); if (t) A.S.toggle(t); },
     noteTrash: () => A.openSheet('noteTrashSheet'),
     trashRestore: el => {
       const n = db().noteTrash.find(x => x.id === el.dataset.id); if (!n) return;

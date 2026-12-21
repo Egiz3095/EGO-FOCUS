@@ -34,25 +34,26 @@ async def main():
         ok("brand fonts loaded", await pg.evaluate("document.fonts.check('600 20px \"Readex Pro\"') && document.fonts.check('16px \"IBM Plex Sans Arabic\"')"))
         await pg.screenshot(path=f"{OUT}/1-home-empty.png")
 
-        # Quick add sheet with natural-language hint
-        await pg.click(".fab"); await pg.wait_for_timeout(300)
-        ok("quick add sheet opens", await pg.locator(".sheet.mini #qaTitle").count() == 1)
-        await pg.fill("#qaTitle", "اجتماع الفريق بكرة الساعة 10 صباحا"); await pg.wait_for_timeout(150)
-        ok("live date hint", await pg.locator("#qaHint .qhint").count() == 1)
-        await pg.screenshot(path=f"{OUT}/2-quick-add.png")
-        await pg.click("[data-act=qaPrio][data-v=urgent]")
-        await pg.click("#qaSave"); await pg.wait_for_timeout(300)
+        # Add button opens a full page (no sheet) with natural-language hint
+        ok("add button on home", await pg.locator(".add-page-btn").count() == 1)
+        await pg.click(".add-page-btn"); await pg.wait_for_timeout(300)
+        ok("task full page opens, no sheet", await pg.locator(".page.task-page #editTitle").count() == 1 and await pg.locator(".sheet").count() == 0)
+        await pg.fill("#editTitle", "اجتماع الفريق بكرة الساعة 10 صباحا"); await pg.wait_for_timeout(150)
+        ok("live date hint", await pg.locator("#taskHint .qhint").count() == 1)
+        await pg.screenshot(path=f"{OUT}/2-task-page.png")
+        await pg.click("[data-act=prio][data-v=urgent]")
+        await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         ok("parsed task added with clean title", await pg.locator(".task .title", has_text="اجتماع الفريق").count() == 1)
 
-        # Quick add plain + more details → full editor
-        await pg.click(".fab"); await pg.fill("#qaTitle", "مهمة اختبار الويب"); await pg.click("[data-act=qaMore]"); await pg.wait_for_timeout(200)
-        ok("details opens full editor with title", await pg.input_value("[data-f=title]") == "مهمة اختبار الويب")
+        # Plain add on the same full page
+        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة اختبار الويب"); await pg.wait_for_timeout(200)
+        ok("full page title field", await pg.input_value("[data-f=title]") == "مهمة اختبار الويب")
         await pg.click("[data-act=prio][data-v=high]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         ok("task created", await pg.locator(".task .title", has_text="مهمة اختبار الويب").count() == 1)
 
-        # Home quick input
-        await pg.fill("#quickInput", "مهمة سريعة"); await pg.press("#quickInput", "Enter"); await pg.wait_for_timeout(300)
-        ok("quick input add", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
+        # Enter in the title saves from the full page
+        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة سريعة"); await pg.press("#editTitle", "Enter"); await pg.wait_for_timeout(300)
+        ok("enter saves task", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
 
         # Edit
         await pg.click(".task .title >> text=مهمة اختبار الويب"); await pg.fill("[data-f=title]", "مهمة معدلة"); await pg.fill("[data-f=details]", "وصف تجريبي"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
@@ -76,33 +77,17 @@ async def main():
         await pg.click(".undo button"); await pg.wait_for_timeout(300)
         ok("undo restores", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
 
-        # Assistant
-        await pg.click("[data-act=assistant]"); await pg.click(".example >> nth=0"); await pg.wait_for_timeout(250)
-        v = await pg.input_value("[data-af=title]"); ok("assistant preview title (" + v + ")", v == "مراجعة الفواتير")
-        await pg.screenshot(path=f"{OUT}/5-assistant.png")
-        await pg.click("[data-act=assistSave]"); await pg.wait_for_timeout(300)
-        ok("assistant task added", await pg.locator(".task .title", has_text="مراجعة الفواتير").count() == 1)
-        await pg.click("[data-act=assistant]"); await pg.click(".example >> nth=1"); await pg.wait_for_timeout(250)
-        ok("ambiguous blocks save", not await pg.is_enabled("[data-act=assistSave]"))
-        await pg.check("[data-af=confirmed]"); await pg.wait_for_timeout(150)
-        ok("confirm enables save", await pg.is_enabled("[data-act=assistSave]"))
-        await pg.click(".sheet-bar [data-act=close]")
-
         # Recurring via full editor
-        await pg.click(".fab"); await pg.fill("#qaTitle", "مهمة يومية"); await pg.click("[data-act=qaMore]")
-        await pg.select_option("[data-f=recurrence]", "daily"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
+        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة يومية")
+        await pg.click("[data-act=taskRec][data-v=daily]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         await pg.click(".task:has-text('مهمة يومية') .check"); await pg.wait_for_timeout(600)
         ok("recurring stays open, not duplicated", await pg.locator(".task .title", has_text="مهمة يومية").count() == 1 and await pg.locator(".task.done .title", has_text="مهمة يومية").count() == 0)
         await pg.screenshot(path=f"{OUT}/1-home.png", full_page=True)
 
-        await pg.click("[data-act=tab][data-v=calendar]"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=tab][data-v=tasks]"); await pg.click("[data-act=goCalendar]"); await pg.wait_for_timeout(300)
         m1 = await pg.inner_text(".cal-head h2"); await pg.click("[data-act=calNext]"); m2 = await pg.inner_text(".cal-head h2"); await pg.click("[data-act=calToday]"); m3 = await pg.inner_text(".cal-head h2")
         ok(f"calendar nav ({m1} → {m2})", m1 != m2 and m1 == m3)
         await pg.screenshot(path=f"{OUT}/6-calendar.png")
-        await pg.click("[data-act=tab][data-v=reports]"); await pg.wait_for_timeout(900)
-        ok("reports completed count == 1", int(await pg.inner_text(".tile >> nth=0 >> b")) == 1)
-        await pg.screenshot(path=f"{OUT}/7-reports.png")
-
         # Delete from editor + undo
         await pg.click("[data-act=tab][data-v=home]"); await pg.wait_for_timeout(200)
         await pg.click(".task .title >> text=مهمة معدلة"); await pg.click("[data-act=delete]"); await pg.wait_for_timeout(300)
@@ -111,11 +96,11 @@ async def main():
         await pg.click("[data-act=tab][data-v=settings]"); await pg.click("[data-act=theme][data-v=dark]"); await pg.wait_for_timeout(300)
         ok("dark theme", await pg.evaluate("document.documentElement.dataset.theme") == "dark")
         await pg.screenshot(path=f"{OUT}/8-settings-dark.png")
-        for tab, name in [("home", "9-home-dark"), ("calendar", "10-calendar-dark"), ("reports", "11-reports-dark")]:
+        for tab, name in [("home", "9-home-dark"), ("tasks", "10-tasks-dark"), ("notes", "11-notes-dark")]:
             await pg.click(f"[data-act=tab][data-v={tab}]"); await pg.wait_for_timeout(900); await pg.screenshot(path=f"{OUT}/{name}.png")
-        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".fab"); await pg.fill("#qaTitle", "تجربة الوضع الداكن"); await pg.wait_for_timeout(200)
-        await pg.screenshot(path=f"{OUT}/12-quick-dark.png"); await pg.click(".qa [data-act=close]")
-        await pg.click("[data-act=all]"); await pg.wait_for_timeout(250); await pg.screenshot(path=f"{OUT}/13-all-dark.png"); await pg.click(".sheet-bar [data-act=close]")
+        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".add-page-btn"); await pg.fill("#editTitle", "تجربة الوضع الداكن"); await pg.wait_for_timeout(200)
+        await pg.screenshot(path=f"{OUT}/12-task-page-dark.png")
+        pg.on("dialog", lambda d: d.accept()); await pg.click("[data-act=taskBack]"); await pg.wait_for_timeout(250)
         ok("RTL", await pg.evaluate("getComputedStyle(document.body).direction") == "rtl")
         ok("no JS errors " + str(errors[:3]), not errors)
         await b.close()
