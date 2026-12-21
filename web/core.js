@@ -848,6 +848,19 @@
     }
   };
 
-  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation };
+  // Arabic due-date label for pickers: «الاثنين 21 ديسمبر · 9:00 م».
+  // Built from parts so RTL order is correct and no English month leaks in
+  // (the native datetime-local rendering showed «Dec 2026 at 21:00 21»).
+  const Format = {
+    arabicDateTime(d) {
+      const date = new Intl.DateTimeFormat('ar-u-nu-latn-ca-gregory',
+        { weekday: 'long', day: 'numeric', month: 'long' }).format(d);
+      const time = new Intl.DateTimeFormat('ar-u-nu-latn-ca-gregory',
+        { hour: 'numeric', minute: '2-digit' }).format(d);
+      return date + ' · ' + time;
+    }
+  };
+
+  const api = { D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

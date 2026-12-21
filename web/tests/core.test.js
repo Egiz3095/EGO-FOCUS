@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -265,6 +265,17 @@ function fakeRecogFactory(instances, opts = {}) {
 }
 const flush = () => new Promise(r => setImmediate(r));
 t('dictation manager: stop then immediate start writes again', async () => {});
+t('arabic due label: RTL order, Arabic month, no English', () => {
+  const label = Format.arabicDateTime(new Date(2026, 11, 21, 21, 0)); // Mon 21 Dec 2026 21:00
+  assert.ok(label.includes('الاثنين'), label);
+  assert.ok(label.includes('21'), label);
+  assert.ok(label.includes('ديسمبر'), label);
+  assert.ok(label.includes('9:00'), label);
+  assert.ok(!/[A-Za-z]/.test(label), label);
+  assert.ok(label.indexOf('الاثنين') < label.indexOf('ديسمبر'), label);
+  assert.ok(label.indexOf('ديسمبر') < label.indexOf('9:00'), label);
+});
+
 (async () => {
   const clock = fakeClock(), instances = [], texts = [];
   const m = Dictation.Manager.create({ createRecognition: fakeRecogFactory(instances),
