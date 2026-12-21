@@ -959,14 +959,15 @@
   };
 
   // ---------- Swipe actions ----------
-  // RTL rows: swipe right (dx>0) completes/reopens, swipe left (dx<0)
-  // postpones an open task to tomorrow; a completed task swiped left is
-  // deleted (postponing a done task means nothing). Threshold in px.
+  // Three useful gestures, no duplicates (3.7): the circle completes/
+  // reopens, swipe right (dx>0) deletes (with undo), swipe left (dx<0)
+  // postpones an open task to tomorrow — a completed task swiped left
+  // reopens instead (postponing a done task means nothing). Threshold px.
   const Swipe = {
     THRESHOLD: 90,
     action(dx, completed) {
-      if (dx > Swipe.THRESHOLD) return completed ? 'reopen' : 'complete';
-      if (dx < -Swipe.THRESHOLD) return completed ? 'delete' : 'postpone';
+      if (dx > Swipe.THRESHOLD) return 'delete';
+      if (dx < -Swipe.THRESHOLD) return completed ? 'reopen' : 'postpone';
       return null;
     },
     // Tomorrow at the same clock time; an overdue task lands tomorrow, never

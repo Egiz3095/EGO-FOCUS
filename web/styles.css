@@ -863,3 +863,17 @@ svg.i { stroke-width: 1.8; }
 .auto-chip { margin: 10px 0 2px; padding: 10px 14px; border: 0; border-radius: 14px; width: 100%;
   background: var(--primary); color: var(--on-primary, #fff); font: inherit; font-size: 13.5px; font-weight: 600;
   cursor: pointer; animation: viewIn .2s var(--ease); }
+
+/* Three task gestures (3.7): circle = complete/reopen, swipe right =
+   delete (coral panel revealed on the left), swipe left = postpone
+   (amber; reopen on primary for completed). Notes keep pin/delete. */
+.swipe.right .swipe-bg.task-bg { background: color-mix(in srgb, var(--coral) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.right .swipe-bg.task-bg { background: var(--coral); }
+.swipe-bg.task-bg .done { color: #fff; }
+.swipe.left .swipe-bg.task-bg { background: color-mix(in srgb, var(--primary) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.left .swipe-bg.task-bg { background: var(--primary); }
+.swipe.left.can-postpone .swipe-bg.task-bg { background: color-mix(in srgb, var(--amber) calc(55% + 45% * var(--swipe-p)), var(--card)); }
+.swipe.armed.left.can-postpone .swipe-bg.task-bg { background: var(--amber); }
+/* Bigger tap target for the completion circle without a bigger circle */
+.check { position: relative; }
+.check::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }

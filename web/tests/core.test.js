@@ -430,10 +430,10 @@ t('smart dt: plain numbers in a title are not times', () => {
 
 // ---------- v2.5: swipe ----------
 t('swipe actions + postpone date', () => {
-  assert.equal(Swipe.action(120, false), 'complete');
-  assert.equal(Swipe.action(120, true), 'reopen');
+  assert.equal(Swipe.action(120, false), 'delete');
+  assert.equal(Swipe.action(120, true), 'delete');
   assert.equal(Swipe.action(-120, false), 'postpone');
-  assert.equal(Swipe.action(-120, true), 'delete');
+  assert.equal(Swipe.action(-120, true), 'reopen');
   assert.equal(Swipe.action(40, false), null);
   assert.deepEqual(ymdhm(Swipe.postponeDate(new Date(2026,10,20,9,30), NOW)), [2026,11,22,9,30]); // overdue -> tomorrow same time
 });
