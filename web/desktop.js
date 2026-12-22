@@ -77,7 +77,7 @@
     text = (text || '').trim(); if (!text) return [];
     const def = +A.db.settings.defaultReminder, offs = def >= 0 ? [def] : [];
     const rs = parseLine(text) || [{ title: text, date: D.suggestedDue(A.now()), recurrence: 'none', recurrenceExplicit: false, reminderOffsets: offs, reminderExplicit: false, reminderOff: false, priority: null, category: null }];
-    const added = rs.map(r => S.add({ title: r.title, due: r.date, priority: r.priority || 'normal', category: r.category || 'personal',
+    const added = rs.map(r => S.add({ title: r.title, due: r.date, priority: r.priority || 'normal', category: r.category || 'work',
       recurrence: r.recurrenceExplicit ? r.recurrence : 'none', offsets: r.reminderOff ? [] : (r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : offs) })).filter(Boolean);
     if (added.length) A.undoBar(added.length === 1 ? 'اتضافت «' + added[0].title + '»' : 'اتضافوا ' + added.length + ' مهام', () => {
       const ids = new Set(added.map(t => t.id)); A.db.tasks = A.db.tasks.filter(x => !ids.has(x.id)); A.persist();

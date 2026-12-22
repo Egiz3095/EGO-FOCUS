@@ -101,7 +101,7 @@
       const title = (draft.title || '').trim(); if (!title) return null;
       const d = cleanMinute(draft.due), ts = now().toISOString();
       const t = { id: uid(), title, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
-        priority: draft.priority || 'normal', category: draft.category || 'personal', recurrence: draft.recurrence || 'none',
+        priority: draft.priority || 'normal', category: draft.category || 'work', recurrence: draft.recurrence || 'none',
         anchorDay: draft.recurrence === 'monthly' ? d.getDate() : 0, offsets: [...new Set(draft.offsets || [])].sort((a, b) => a - b),
         completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null,
         subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId || null };
@@ -799,7 +799,7 @@
     const def = +db.settings.defaultReminder;
     const sum = [];
     if (d.priority !== 'normal') sum.push(label(PRIORITIES, d.priority));
-    if (d.category !== 'personal') sum.push(label(CATEGORIES, d.category));
+    if (d.category !== 'work') sum.push(label(CATEGORIES, d.category));
     if ((d.parsed && !d.manualRec ? d.parsed.recurrence : d.recurrence) !== 'none') sum.push(label(RECURRENCES, d.parsed && !d.manualRec ? d.parsed.recurrence : d.recurrence));
     if (!d.remOn) sum.push('بدون تذكير');
     else if (!(d.offsets.length === 1 && d.offsets[0] === def)) sum.push('تذكير مخصص');
@@ -1041,7 +1041,7 @@
     ui.sheet = null; ui.editId = null;
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
     const def = +db.settings.defaultReminder;
-    ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'personal', recurrence: 'none',
+    ui.editDraft = { title: '', details: '', notes: '', due: d, priority: 'normal', category: 'work', recurrence: 'none',
       offsets: def >= 0 ? [def] : [], remOn: def >= 0, parsed: null, parsedMulti: null, parsedSubtasks: null, subtasks: [], photoId: null, pendingPhoto: null, removePhoto: false, dupDismissedFor: null, manualDue: !!day, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: null };
     if (preset) {
       if (preset.title) ui.editDraft.title = preset.title;
@@ -1112,7 +1112,7 @@
   }
   function draftFromParsed(r, d) {
     return { title: r.title, details: d.details, notes: d.notes, due: r.date,
-      priority: r.priority || 'normal', category: r.category || 'personal',
+      priority: r.priority || 'normal', category: r.category || 'work',
       recurrence: r.recurrenceExplicit ? r.recurrence : 'none',
       offsets: r.reminderOff ? [] : (r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : d.offsets),
       noteId: d.noteId || null, subtasks: [] };
@@ -1200,7 +1200,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '4.2';
+  const WEB_VERSION = '4.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
