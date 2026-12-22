@@ -1020,9 +1020,6 @@
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
       <div class="group-title">التكرار</div><div class="group"><div class="item chips">${RECURRENCES.map(r => `<button class="chip ${er.recurrence === r[0] ? 'on' : ''}" data-act="taskRec" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>${recControls}</div>
       ${recNote ? `<div class="group-foot">${recNote}</div>` : ''}
-      <div class="group-title">التذكير</div><div class="group">
-        <label class="item"><span>${icon('bell')} تفعيل التذكير</span><span class="switch"><input type="checkbox" data-f="remOn" ${d.remOn ? 'checked' : ''}><span></span></span></label>
-        ${d.remOn ? ALLOWED_OFFSETS.map(o => `<label class="item"><span>${reminderLabel(o)}</span><span class="switch"><input type="checkbox" data-off="${o}" ${d.offsets.includes(o) ? 'checked' : ''}><span></span></span></label>`).join('') : ''}</div>
       <div class="group-title">الوصف والملاحظات</div><div class="group">
         <div class="item"><input type="text" id="editDetails" data-f="details" placeholder="الوصف (اختياري)" value="${esc(d.details)}">${micBtn('editDetails', 'إملاء وصف المهمة')}</div>
         <div class="item" style="align-items:flex-start"><textarea id="editNotes" data-f="notes" placeholder="ملاحظات إضافية (اختياري)">${esc(d.notes)}</textarea>${micBtn('editNotes', 'إملاء ملاحظات المهمة')}</div></div>
@@ -1411,7 +1408,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.0';
+  const WEB_VERSION = '5.1';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
