@@ -446,7 +446,7 @@
   const SPLIT_TABS = ['tasks', 'notes'];
 
   // ---------- Extension hooks (used by notes.js) ----------
-  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, settingsExtra: null, sidebarExtra: [], onVisible: [], onHidden: [], onSave: [], onPhoto: [], miniSheets: [] };
+  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, settingsExtra: null, sidebarExtra: [], tasksTop: null, calendarDesk: null, reportsExtra: null, onVisible: [], onHidden: [], onSave: [], onPhoto: [], miniSheets: [] };
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
@@ -472,7 +472,7 @@
     const inTop3 = db.settings.top3 && db.settings.top3.ids.includes(t.id);
     const star = opt.star && !opt.proj && (inTop3 || (!t.completed && due(t) < D.addDays(D.startOfDay(n), 1)))
       ? `<button class="star-btn ${inTop3 ? 'on' : ''}" data-act="top3" data-id="${t.id}" aria-label="${inTop3 ? 'إزالة من أهم 3' : 'إضافة لأهم 3 اليوم'}">${icon('star')}</button>` : '';
-    const row = `<div class="task p-${t.priority} ${t.completed ? 'done' : ''} ${ui.page && ui.editId === t.id ? 'current' : ''}" data-act="edit" data-id="${t.id}">
+    const row = `<div class="task p-${t.priority} ${t.completed ? 'done' : ''} ${ui.page && ui.editId === t.id ? 'current' : ''} ${ui.picked && ui.picked.includes(t.id) ? 'picked' : ''}" data-act="edit" data-id="${t.id}"${!opt.proj && isDesk() ? ' draggable="true"' : ''}>
       <button class="check" data-act="toggle" data-id="${t.id}" ${opt.proj ? 'disabled' : ''} aria-label="${t.completed ? 'إعادة فتح' : 'إكمال'} ${esc(t.title)}">${icon('check')}</button>
       <div class="body"><div class="title">${esc(t.title)}</div>
         ${t.details ? `<div class="details">${esc(t.details)}</div>` : ''}
@@ -614,7 +614,7 @@
     let html = `<div class="view"><div class="home-head"><div><div class="large-title" style="padding:0">المهام</div>
       <div class="slogan">${g.overdue.length + g.today.length ? (g.overdue.length + g.today.length) + ' تنتظرك اليوم' + (g.overdue.length ? ' · ' + g.overdue.length + ' متأخرة' : '') : 'يومك خفيف، لا مهام اليوم'}</div></div>
       <button class="circle-btn" data-act="goCalendar" aria-label="التقويم">${icon('calendar')}</button></div>
-      ${addButton('task')}`;
+      ${addButton('task')}${isDesk() && EXT.tasksTop ? EXT.tasksTop() : ''}`;
     let shown = 0;
     for (const [key, title, cls] of groups) {
       const items = g[key]; if (!items.length) continue; shown += items.length;
@@ -649,6 +649,7 @@
       cells += `<button class="${cls}" data-act="pick" data-day="${day.getTime()}" aria-label="${F.fullDate(day)}">${d}<span class="dot ${top ? 'p-' + top : ''}" style="${top ? '' : 'visibility:hidden'}"></span></button>`;
     }
     const items = S.itemsOn(ui.calSel), isToday = D.sameDay(ui.calSel, n);
+    if (isDesk() && EXT.calendarDesk) return EXT.calendarDesk(wds);
     if (isDesk()) {
       let big = '';
       for (let i = 0; i < first.getDay(); i++) big += '<div class="bday empty-day"></div>';
@@ -702,7 +703,8 @@
       <div class="card" style="margin-top:12px"><b>نظرة عامة</b>
         <div class="kv"><span>كل المهام المسجلة</span><b>${db.tasks.length}</b></div><div class="kv"><span>المهام المفتوحة</span><b>${S.pending().length}</b></div>
         <div class="kv"><span>المتأخرة حالياً</span><b>${S.overdue().length}</b></div><div class="kv"><span>مرات الإنجاز المسجلة</span><b>${db.events.length}</b></div>
-        <div class="kv"><span>نسبة الإنجاز الإجمالية</span><b>${F.pct(total ? db.events.length / total : 0)}</b></div></div></div>`;
+        <div class="kv"><span>نسبة الإنجاز الإجمالية</span><b>${F.pct(total ? db.events.length / total : 0)}</b></div></div>
+      ${layout() !== 'phone' && EXT.reportsExtra ? EXT.reportsExtra() : ''}</div>`;
   }
 
   function viewSettings() {
@@ -860,11 +862,12 @@
   }
 
   function sheetShortcuts() {
-    const rows = [['N', 'مهمة جديدة (في الملاحظات: ملاحظة جديدة)'], ['/', 'بحث'], ['Esc', 'إغلاق الصفحة أو النافذة'], ['Ctrl + Enter', 'حفظ المهمة أو إغلاق الملاحظة'],
-      ['1 – 6', 'التنقل بين الأقسام'], ['?', 'عرض الاختصارات']];
+    const rows = [['Ctrl + K', 'شريط الأوامر: بحث في كل حاجة أو أي أمر'], ['N', 'مهمة جديدة (في الملاحظات: ملاحظة جديدة)'], ['/', 'بحث'], ['Esc', 'إغلاق الصفحة أو النافذة أو إلغاء التحديد'],
+      ['Ctrl + Enter', 'حفظ المهمة أو إغلاق الملاحظة'], ['1 – 6', 'التنقل بين الأقسام'], ['Ctrl + Click', 'تحديد أكتر من مهمة (Shift للمدى)'], ['Ctrl + A', 'تحديد كل مهام القائمة'],
+      ['Ctrl + \\', 'طي القائمة الجانبية أو فتحها'], ['Ctrl + B / I', 'عريض / مائل في الملاحظة'], ['# - [] 1.', 'في أول السطر + مسافة: عنوان، قائمة، قائمة ✓، ترقيم'], ['?', 'عرض الاختصارات']];
     return `<div class="qa"><div class="row"><h3 class="head" style="margin:6px 0 0;font-size:17px">اختصارات لوحة المفاتيح</h3><span class="spacer"></span><button class="text-btn" data-act="close">تم</button></div>
       <div class="group" style="margin-top:12px">${rows.map(r => `<div class="item"><span>${r[1]}</span><kbd class="kbd">${r[0]}</kbd></div>`).join('')}</div>
-      <p class="group-foot">على الكمبيوتر: اقف على أي مهمة يظهرلك تأجيل وحذف، وكليك يمين يفتح قائمة سريعة.</p></div>`;
+      <p class="group-foot">اسحب أي مهمة على يوم في التقويم عشان تغيّر معادها. اقف على مهمة يظهرلك تأجيل وحذف، وكليك يمين يفتح قائمة سريعة.</p></div>`;
   }
   function sheetPrivacy() {
     const pts = [['drive', 'على جهازك أولاً', 'المهام والملاحظات والإعدادات محفوظة على هذا الجهاز، والتطبيق يشتغل كامل من غير نت.'],
@@ -1197,7 +1200,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '4.1';
+  const WEB_VERSION = '4.2';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1718,7 +1721,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, pushSync: () => Push.sync(), applyTheme, openTaskPage, closeTaskPage, closeAnyPage, isDesk, layout, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, pushSync: () => Push.sync(), applyTheme, openTaskPage, openEditor, closeTaskPage, closeAnyPage, isDesk, layout, parseQuick, parsedParts, PRIORITIES, RECURRENCES, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();
