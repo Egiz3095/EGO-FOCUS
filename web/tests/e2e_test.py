@@ -45,14 +45,15 @@ async def main():
         wrap = await pg.evaluate("() => { const el = document.getElementById('editTitle'); return { tag: el.tagName, noHScroll: el.scrollWidth <= el.clientWidth + 1, grown: el.clientHeight > 44 }; }")
         ok("long task title wraps full width", wrap["tag"] == "TEXTAREA" and wrap["noHScroll"] and wrap["grown"])
         await pg.screenshot(path=f"{OUT}/2-task-page.png")
-        await pg.click("[data-act=prio][data-v=urgent]")
+        await pg.fill("#editTitle", "اجتماع الفريق بكرة الساعة 10 صباحا"); await pg.wait_for_timeout(150)
+        await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=prio][data-v=urgent]")
         await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
-        ok("parsed task added with clean title", await pg.locator(".task .title", has_text="اجتماع الفريق").count() == 1)
+        ok("parsed task added with clean title", await pg.evaluate("window.EGO_API.db.tasks.some(t => t.title === 'اجتماع الفريق' && t.priority === 'urgent' && new Date(t.due).getHours() === 10)"))
 
         # Plain add on the same full page
         await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة اختبار الويب"); await pg.wait_for_timeout(200)
         ok("full page title field", await pg.input_value("[data-f=title]") == "مهمة اختبار الويب")
-        await pg.click("[data-act=prio][data-v=high]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=prio][data-v=high]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         ok("task created", await pg.locator(".task .title", has_text="مهمة اختبار الويب").count() == 1)
 
         # Enter in the title saves from the full page
@@ -60,7 +61,7 @@ async def main():
         ok("enter saves task", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
 
         # Edit
-        await pg.click(".task .title >> text=مهمة اختبار الويب"); await pg.fill("[data-f=title]", "مهمة معدلة"); await pg.fill("[data-f=details]", "وصف تجريبي"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
+        await pg.click(".task .title >> text=مهمة اختبار الويب"); await pg.fill("[data-f=title]", "مهمة معدلة"); await pg.click("[data-act=taskDetails]"); await pg.fill("[data-f=details]", "وصف تجريبي"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         ok("task edited", await pg.locator(".task .title", has_text="مهمة معدلة").count() == 1 and await pg.locator(".details", has_text="وصف تجريبي").count() == 1)
 
         # Complete via check (animated)
@@ -69,21 +70,28 @@ async def main():
         await pg.reload(); await pg.wait_for_timeout(600)
         ok("persists after reload (no onboarding again)", await pg.locator(".task.done .title", has_text="مهمة معدلة").count() == 1 and await pg.locator(".onb").count() == 0)
 
-        # Swipe right = reopen, swipe left = delete + undo
-        await pg.evaluate(SWIPE, ["[data-swipe] .task.done", 140]); await pg.wait_for_timeout(600)
-        ok("swipe right reopens", await pg.locator(".task:not(.done) .title", has_text="مهمة معدلة").count() == 1)
+        # Circle reopens; swipe right = delete + undo; swipe left = postpone (3.7)
+        await pg.click("[data-act=tab][data-v=tasks]"); await pg.wait_for_timeout(200)
+        await pg.click(".task.done:has-text('مهمة معدلة') .check"); await pg.wait_for_timeout(600)
+        ok("circle reopens", await pg.locator(".task:not(.done) .title", has_text="مهمة معدلة").count() == 1)
         tid = await pg.locator(".task", has_text="مهمة سريعة").get_attribute("data-id")
         sel = f'[data-swipe="{tid}"] .task'
-        await pg.evaluate(SWIPE, [sel, -140]); await pg.wait_for_timeout(600)
-        ok("swipe left deletes", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 0)
+        await pg.evaluate(SWIPE, [sel, 140]); await pg.wait_for_timeout(600)
+        ok("swipe right deletes", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 0)
         ok("undo bar shown", await pg.locator(".undo").count() == 1)
         await pg.screenshot(path=f"{OUT}/3-undo.png")
         await pg.click(".undo button"); await pg.wait_for_timeout(300)
         ok("undo restores", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
+        before = await pg.evaluate(f"window.EGO_API.S.get('{tid}').due")
+        await pg.evaluate(SWIPE, [sel, -140]); await pg.wait_for_timeout(600)
+        after = await pg.evaluate(f"window.EGO_API.S.get('{tid}').due")
+        ok("swipe left postpones to tomorrow", after != before and await pg.evaluate(f"new Date(window.EGO_API.S.get('{tid}').due) > new Date(new Date().setHours(23,59,59))"))
+        await pg.evaluate("document.querySelector('.undo')?.remove()")
 
         # Recurring via full editor
-        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة يومية")
-        await pg.click("[data-act=taskRec][data-v=daily]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة يومية")
+        await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=taskRec][data-v=daily]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=tab][data-v=tasks]"); await pg.wait_for_timeout(200)
         await pg.click(".task:has-text('مهمة يومية') .check"); await pg.wait_for_timeout(600)
         ok("recurring stays open, not duplicated", await pg.locator(".task .title", has_text="مهمة يومية").count() == 1 and await pg.locator(".task.done .title", has_text="مهمة يومية").count() == 0)
         await pg.screenshot(path=f"{OUT}/1-home.png", full_page=True)
@@ -94,7 +102,8 @@ async def main():
         await pg.screenshot(path=f"{OUT}/6-calendar.png")
         # Delete from editor + undo
         await pg.click("[data-act=tab][data-v=home]"); await pg.wait_for_timeout(200)
-        await pg.click(".task .title >> text=مهمة معدلة"); await pg.click("[data-act=delete]"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=tab][data-v=tasks]"); await pg.wait_for_timeout(200)
+        await pg.click(".task .title >> text=مهمة معدلة"); await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=delete]"); await pg.wait_for_timeout(300)
         ok("editor delete (no blocking dialog)", await pg.locator(".task .title", has_text="مهمة معدلة").count() == 0)
 
         await pg.click("[data-act=tab][data-v=settings]"); await pg.click("[data-act=theme][data-v=dark]"); await pg.wait_for_timeout(300)

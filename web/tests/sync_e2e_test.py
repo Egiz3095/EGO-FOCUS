@@ -107,6 +107,19 @@ async def main():
         await B.click('[data-act=noteBack]'); await run(B)
         ok('remote change applied after closing', await B.evaluate("window.EGO_API.db.notes.find(n => n.id === 'note-a1').html.includes('نص جديد')"))
 
+        # Same note edited on both devices before syncing: last edit wins,
+        # the other text is kept in the note history on both devices.
+        await A.evaluate("() => { const n = window.EGO_API.db.notes.find(n => n.id === 'note-a1'); n.html = '<p>نسخة الآيفون</p>'; n.updatedAt = new Date().toISOString(); window.EGO_API.save(); }")
+        await A.wait_for_timeout(400)
+        await B.evaluate("() => { const n = window.EGO_API.db.notes.find(n => n.id === 'note-a1'); n.html = '<p>نسخة الكمبيوتر</p>'; n.updatedAt = new Date().toISOString(); window.EGO_API.save(); }")
+        await B.wait_for_timeout(400)
+        await run(A); await run(B); await run(A); await run(B)
+        ha = await A.evaluate("window.EGO_API.db.notes.find(n => n.id === 'note-a1').html"); hb = await B.evaluate("window.EGO_API.db.notes.find(n => n.id === 'note-a1').html")
+        ok('note conflict: last edit wins on both', ha == hb == '<p>نسخة الكمبيوتر</p>')
+        va = await A.evaluate("window.EGO_API.db.notes.find(n => n.id === 'note-a1').versions.filter(v => v.conflict).map(v => v.html)")
+        vb = await B.evaluate("window.EGO_API.db.notes.find(n => n.id === 'note-a1').versions.filter(v => v.conflict).map(v => v.html)")
+        ok('note conflict: the other text is kept in history on both devices', '<p>نسخة الآيفون</p>' in va and '<p>نسخة الآيفون</p>' in vb)
+
         # Add device sheet + copy, stop sync.
         await B.click('[data-act=tab][data-v=settings]'); await B.click('[data-act=syncAddDevice]')
         await B.click('[data-act=syncCopyCode]'); await B.wait_for_timeout(200)

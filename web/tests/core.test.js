@@ -731,3 +731,92 @@ t('syncCode', () => {
   assert.equal(Sync.normCode('EGO-1234'), null); assert.equal(Sync.normCode(''), null);
   assert.notEqual(Sync.makeCode(new Uint8Array(20).fill(1)), code);
 });
+
+// ---------- Flexible recurrence (5.0) ----------
+{
+  const { Recurrence: R } = require('../core.js');
+  const at = (y, m, d, h = 9, mi = 0) => new Date(y, m - 1, d, h, mi);
+  const ymd = x => [x.getFullYear(), x.getMonth() + 1, x.getDate(), x.getHours()];
+  t('flexEveryN', () => {
+    assert.deepEqual(ymd(R.next(at(2026, 12, 22), 'daily', 0, { every: 3 })), [2026, 12, 25, 9]);
+    assert.deepEqual(ymd(R.next(at(2026, 12, 22), 'weekly', 0, { every: 2 })), [2027, 1, 5, 9]);
+    assert.deepEqual(ymd(R.next(at(2026, 12, 31), 'monthly', 31, { every: 2 })), [2027, 2, 28, 9]);
+    assert.equal(R.occursOn(at(2026, 12, 28), at(2026, 12, 22), 'daily', 0, { every: 3 }), true);
+    assert.equal(R.occursOn(at(2026, 12, 27), at(2026, 12, 22), 'daily', 0, { every: 3 }), false);
+    assert.equal(R.occursOn(at(2027, 1, 5), at(2026, 12, 22), 'weekly', 0, { every: 2 }), true);
+    assert.equal(R.occursOn(at(2026, 12, 29), at(2026, 12, 22), 'weekly', 0, { every: 2 }), false);
+  });
+  t('flexWeekdays', () => { // Tue 22 Dec 2026; Sunday + Wednesday
+    const x = { days: [3, 0] };
+    assert.deepEqual(ymd(R.next(at(2026, 12, 23), 'weekly', 0, x)), [2026, 12, 27, 9]); // Wed -> Sun
+    assert.deepEqual(ymd(R.next(at(2026, 12, 27), 'weekly', 0, x)), [2026, 12, 30, 9]); // Sun -> Wed
+    assert.equal(R.occursOn(at(2026, 12, 30), at(2026, 12, 23), 'weekly', 0, x), true);
+    assert.equal(R.occursOn(at(2026, 12, 29), at(2026, 12, 23), 'weekly', 0, x), false);
+    // every 2 weeks on Sun + Wed: Wed 23 -> Sun 3 Jan (skips a week)
+    assert.deepEqual(ymd(R.next(at(2026, 12, 23), 'weekly', 0, { days: [0, 3], every: 2 })), [2027, 1, 3, 9]);
+    assert.deepEqual(ymd(R.align(at(2026, 12, 22), 'weekly', x)), [2026, 12, 23, 9]);
+  });
+  t('flexLastDay', () => {
+    const x = { last: true };
+    assert.deepEqual(ymd(R.next(at(2026, 12, 31), 'monthly', 31, x)), [2027, 1, 31, 9]);
+    assert.deepEqual(ymd(R.next(at(2027, 1, 31), 'monthly', 31, x)), [2027, 2, 28, 9]);
+    assert.deepEqual(ymd(R.next(at(2027, 2, 28), 'monthly', 28, x)), [2027, 3, 31, 9]);
+    assert.equal(R.occursOn(at(2027, 4, 30), at(2026, 12, 31), 'monthly', 31, x), true);
+    assert.equal(R.occursOn(at(2027, 4, 29), at(2026, 12, 31), 'monthly', 31, x), false);
+    assert.deepEqual(ymd(R.align(at(2027, 2, 10), 'monthly', x)), [2027, 2, 28, 9]);
+  });
+  t('flexLabels', () => {
+    assert.equal(R.label('daily', {}), 'يومياً'); assert.equal(R.label('daily', { every: 2 }), 'كل يومين');
+    assert.equal(R.label('daily', { every: 3 }), 'كل 3 أيام');
+    assert.equal(R.label('weekly', { days: [0, 3] }), 'كل أحد وأربعاء');
+    assert.equal(R.label('weekly', { every: 2 }), 'كل أسبوعين');
+    assert.equal(R.label('weekly', { every: 2, days: [0, 3] }), 'كل أسبوعين: أحد وأربعاء');
+    assert.equal(R.label('monthly', { last: true }), 'آخر يوم في كل شهر');
+    assert.equal(R.label('monthly', { every: 3 }), 'كل 3 شهور');
+    assert.equal(R.label('none', {}), 'بدون تكرار');
+  });
+  t('flexParser', () => {
+    const now = at(2026, 12, 22, 8); // Tuesday 8:00
+    let r = parse('اجتماع المتابعة كل أحد وأربعاء الساعة 10 الصبح', now);
+    assert.equal(r.title, 'اجتماع المتابعة'); assert.equal(r.recurrence, 'weekly'); assert.deepEqual(r.recDays, [0, 3]);
+    assert.deepEqual(ymd(r.date), [2026, 12, 23, 10]); // next Wednesday
+    r = parse('تقرير المبيعات كل أسبوعين يوم الخميس 9 الصبح', now);
+    assert.equal(r.title, 'تقرير المبيعات'); assert.equal(r.recurrence, 'weekly'); assert.equal(r.recEvery, 2); assert.equal(r.date.getDay(), 4);
+    r = parse('سقي الزرع كل 3 أيام 7 الصبح', now);
+    assert.equal(r.title, 'سقي الزرع'); assert.equal(r.recurrence, 'daily'); assert.equal(r.recEvery, 3);
+    r = parse('صرف الرواتب آخر يوم في كل شهر 10 الصبح', now);
+    assert.equal(r.title, 'صرف الرواتب'); assert.equal(r.recurrence, 'monthly'); assert.equal(r.recLast, true); assert.deepEqual(ymd(r.date), [2026, 12, 31, 10]);
+    r = parse('جرد المخزن كل شهرين', now);
+    assert.equal(r.title, 'جرد المخزن'); assert.equal(r.recurrence, 'monthly'); assert.equal(r.recEvery, 2);
+    r = parse('اجتماع كل يوم 9 الصبح', now); assert.equal(r.recurrence, 'daily'); assert.equal(r.recEvery, 1);
+    r = parse('رياضة كل خميس 6 مساء', now); assert.equal(r.recurrence, 'weekly'); assert.equal(r.recDays, null);
+  });
+}
+
+// ---------- Weekly review + calendar feed (5.0) ----------
+{
+  const { Review, Calendar } = require('../core.js');
+  const at = (y, m, d, h = 9) => new Date(y, m - 1, d, h, 0);
+  t('reviewPick', () => {
+    const now = at(2026, 12, 25, 17); // Friday
+    const tasks = [{ id: 'a', due: at(2026, 12, 28).toISOString(), postponeCount: 3 }, { id: 'b', due: at(2026, 12, 20).toISOString() },
+      { id: 'c', due: at(2026, 12, 30).toISOString() }, { id: 'd', due: at(2026, 12, 19).toISOString(), postponeCount: 2, completed: true }];
+    const r = Review.pick(tasks, [{ completedAt: at(2026, 12, 22).toISOString() }, { completedAt: at(2026, 12, 10).toISOString() }], now);
+    assert.deepEqual(r.postponed.map(t => t.id), ['a']); assert.deepEqual(r.overdue.map(t => t.id), ['b']); assert.equal(r.done, 1);
+    assert.equal(Review.due(now, { reviewDay: 5, lastReview: '' }), true);
+    assert.equal(Review.due(now, { reviewDay: 5, lastReview: Review.weekKey(now) }), false);
+    assert.equal(Review.due(at(2026, 12, 24), { reviewDay: 5 }), false);
+    assert.equal(Review.due(now, { weeklyReview: false }), false);
+    const ds = Review.splitDates(at(2026, 12, 20), 3, now);
+    assert.equal(ds.length, 3); assert.ok(ds[0] > now); assert.equal(ds[1] - ds[0], 86400000);
+  });
+  t('calendarFeed', () => {
+    const ics = Calendar.build([{ id: 'x1', title: 'اجتماع، مهم; جداً', due: at(2026, 12, 23, 10).toISOString(), recurrence: 'weekly', recDays: [0, 3] },
+      { id: 'x2', title: 'رواتب', due: at(2026, 12, 31, 10).toISOString(), recurrence: 'monthly', recLast: true },
+      { id: 'x3', title: 'منتهية زمان', due: at(2026, 11, 1).toISOString(), completed: true, completedAt: at(2026, 11, 1).toISOString() }], at(2026, 12, 22));
+    assert.ok(ics.startsWith('BEGIN:VCALENDAR\r\n') && ics.endsWith('END:VCALENDAR\r\n'));
+    assert.ok(ics.includes('RRULE:FREQ=WEEKLY;BYDAY=SU,WE')); assert.ok(ics.includes('RRULE:FREQ=MONTHLY;BYMONTHDAY=-1'));
+    assert.ok(ics.includes('DTSTART;TZID=Asia/Riyadh:20261223T100000')); assert.ok(!ics.includes('منتهية'));
+    assert.ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75));
+  });
+}

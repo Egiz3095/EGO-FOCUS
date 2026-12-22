@@ -136,15 +136,36 @@ async function syncPush(req, env, data) {
   return json(req, { ok: true, now: Date.now() });
 }
 
+// ---------- Calendar feed (opt-in, readable by calendar apps) ----------
+const validToken = t => typeof t === 'string' && /^[A-Za-z0-9_-]{32,64}$/.test(t);
+const tokenId = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('ics|' + t)))].map(b => b.toString(16).padStart(2, '0')).join('');
+async function icsGet(req, env, token) {
+  if (!validToken(token)) return new Response('not found', { status: 404 });
+  const row = await env.DB.prepare('SELECT body FROM ics_feeds WHERE id = ?').bind(await tokenId(token)).first();
+  if (!row) return new Response('not found', { status: 404 });
+  return new Response(row.body, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'max-age=300', 'Content-Disposition': 'inline; filename="ego-focus.ics"' } });
+}
+
 async function handle(req, env) {
   if (env.EXTRA_ORIGINS) extraOrigins = String(env.EXTRA_ORIGINS).split(',');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
   if (req.method === 'GET' && url.pathname === '/vapid') return json(req, { publicKey: (await getVapid(env)).publicKey });
   if (req.method === 'GET' && url.pathname === '/health') return json(req, { ok: true });
+  const icsPath = /^\/ics\/([A-Za-z0-9_-]+)\.ics$/.exec(url.pathname);
+  if ((req.method === 'GET' || req.method === 'HEAD') && icsPath) return icsGet(req, env, icsPath[1]);
   if (req.method !== 'POST') return json(req, { error: 'not found' }, 404);
 
   let data; try { data = await req.json(); } catch (e) { return json(req, { error: 'bad json' }, 400); }
+  if (url.pathname === '/ics/put' || url.pathname === '/ics/delete') {
+    if (!validToken(data.token)) return json(req, { error: 'bad token' }, 400);
+    const id = await tokenId(data.token);
+    if (url.pathname === '/ics/delete') { await env.DB.prepare('DELETE FROM ics_feeds WHERE id = ?').bind(id).run(); return json(req, { ok: true }); }
+    const body = String(data.body || '');
+    if (!body.startsWith('BEGIN:VCALENDAR') || body.length > 1500000) return json(req, { error: 'bad calendar' }, 400);
+    await env.DB.prepare('INSERT INTO ics_feeds (id, body, updated_at) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at').bind(id, body, Date.now()).run();
+    return json(req, { ok: true });
+  }
   if (url.pathname === '/sync/pull' || url.pathname === '/sync/push') {
     if (!validSpace(data.space)) return json(req, { error: 'bad space' }, 400);
     return url.pathname === '/sync/pull' ? syncPull(req, env, data) : syncPush(req, env, data);

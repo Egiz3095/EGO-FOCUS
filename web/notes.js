@@ -269,6 +269,7 @@
     ui.pageText = null; ui.page = { type: 'note', id, anim: anim && !ui.page }; ui.snap = { title: n.title, html: n.html };
     A.render();
   }
+  EXT.reopenNote = id => openNote(id, false);
   function closeNote() {
     if (composing) { pendingClose = true; document.activeElement?.blur(); return; }
     A.stopDictation(); flushSave();
@@ -464,7 +465,7 @@
     const n = getNote(ui.page?.id); if (!n) return '';
     const v = n.versions || [];
     return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>سجل التعديلات</h3><span style="min-width:56px"></span></div>
-      <div class="sheet-body">${v.length ? v.map((x, i) => `<div class="note-row static"><div class="nr-top"><div class="nr-title">${esc((x.title || '').trim() || firstLine(x.html) || 'بدون عنوان')}</div><span class="nr-date">${F.dateTime(new Date(x.at))}</span></div>
+      <div class="sheet-body">${v.length ? v.map((x, i) => `<div class="note-row static"><div class="nr-top"><div class="nr-title">${esc((x.title || '').trim() || firstLine(x.html) || 'بدون عنوان')}</div><span class="nr-date">${F.dateTime(new Date(x.at))}</span></div>${x.conflict ? '<div class="conf-tag">نسخة من تعديل على جهاز تاني (تعارض مزامنة)</div>' : ''}
         <div class="nr-prev">${esc(plainText(x.html).slice(0, 160)) || '<span class="faint">فارغة</span>'}</div>
         <div class="row" style="margin-top:10px"><button class="chip" data-act="versionRestore" data-v="${i}">${ni('restore')} استعادة هذه النسخة</button></div></div>`).join('')
         : A.empty('list', 'لا توجد نسخ سابقة بعد', 'تُحفظ نسخة تلقائياً كل بضع دقائق أثناء التعديل.')}</div>`;
@@ -478,7 +479,7 @@
   };
   EXT.editorExtra = function (t) {
     const n = t.noteId && getNote(t.noteId); if (!n) return '';
-    return `<div class="group" style="margin-top:22px"><button class="item btn" data-act="noteOpenFromTask" data-id="${n.id}">${ni('note')} فتح الملاحظة: ${esc(displayTitle(n))}</button></div>`;
+    return `<div class="group" style="margin-top:10px"><button class="item btn" data-act="noteOpenFromTask" data-id="${n.id}">${ni('note')} فتح الملاحظة: ${esc(displayTitle(n))}</button></div>`;
   };
 
   // ---------- Actions ----------

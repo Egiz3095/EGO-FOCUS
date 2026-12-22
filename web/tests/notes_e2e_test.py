@@ -37,7 +37,7 @@ async def main():
 
         await pg.click("[data-act=tab][data-v=notes]"); await pg.wait_for_timeout(300)
         ok("notes tab with empty state", await pg.locator(".notes-view .empty").count() == 1)
-        ok("five tabs", await pg.locator(".tabbar button").count() == 5)
+        ok("four tabs (home, tasks, notes, settings)", await pg.locator(".tabbar button").count() == 4)
         await pg.screenshot(path=f"{OUT}/n0-empty.png")
 
         # 1) New note with title + body
@@ -90,14 +90,14 @@ async def main():
         # 5) Convert a line to a linked task
         await pg.click("#noteBody ul.chk > li >> nth=0"); await pg.dispatch_event("#fmtBar [data-fmt=task]", "pointerdown"); await pg.wait_for_timeout(400)
         ok("task page prefilled from the line", (await pg.input_value("#editTitle")) == "البند الثاني")
-        await pg.click("#qaSave"); await pg.wait_for_timeout(400)
+        await pg.click("#saveBtn"); await pg.wait_for_timeout(400)
         ok("linked task shown in note", await pg.locator(".np-linked .np-task", has_text="البند الثاني").count() == 1)
         ok("task stores noteId", await pg.evaluate(f"!!{DB}.tasks.find(t => t.title === 'البند الثاني' && t.noteId)"))
 
         # 6) Menu: pin, folder, color, day link, share, print
         await pg.click("[data-act=noteMenu]"); await pg.click("[data-act=notePin]"); await pg.wait_for_timeout(200)
         await pg.select_option("[data-nset=folderId]", "work"); await pg.wait_for_timeout(150)
-        await pg.click("[data-act=noteColor][data-v='#C8932F']"); await pg.wait_for_timeout(150)
+        await pg.click("[data-act=noteColor][data-v='#96650F']"); await pg.wait_for_timeout(150)
         today = await pg.evaluate("(() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth()+1).padStart(2,'0') + '-' + String(d.getDate()).padStart(2,'0'); })()")
         await pg.fill("[data-nset=date]", today); await pg.dispatch_event("[data-nset=date]", "change"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=f"{OUT}/n2-menu.png")
@@ -108,9 +108,11 @@ async def main():
         await pg.evaluate("window.dispatchEvent(new Event('afterprint'))")
         await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
         ok("pinned section", await pg.locator(".nsec", has_text="مثبتة").count() == 1)
-        ok("folder chip count", "1" in await pg.inner_text("[data-act=noteFolder][data-v=work]"))
+        ok("folder chip count (new notes default to Work)", "2" in await pg.inner_text("[data-act=noteFolder][data-v=work]"))
         await pg.click("[data-act=noteFolder][data-v=work]"); await pg.wait_for_timeout(200)
-        ok("folder filter", await pg.locator(".note-row").count() == 1)
+        ok("folder filter", await pg.locator(".note-row").count() == 2)
+        await pg.click("[data-act=noteFolder][data-v=personal]"); await pg.wait_for_timeout(200)
+        ok("other folder empty", await pg.locator(".note-row").count() == 0)
         await pg.click("[data-act=noteFolder][data-v=all]"); await pg.wait_for_timeout(200)
 
         # 7) Search with highlight
@@ -120,7 +122,7 @@ async def main():
         await pg.fill("#notesSearch", ""); await pg.wait_for_timeout(200)
 
         # 8) Calendar shows the linked note
-        await pg.click("[data-act=tab][data-v=calendar]"); await pg.wait_for_timeout(300)
+        await pg.click("[data-act=tab][data-v=tasks]"); await pg.click("[data-act=goCalendar]"); await pg.wait_for_timeout(300)
         ok("calendar day shows note", await pg.locator(".note-row .nr-title", has_text="أفكار المشروع").count() == 1)
         await pg.click("[data-act=tab][data-v=notes]"); await pg.wait_for_timeout(300)
 
