@@ -82,7 +82,8 @@
   }
   function save() {
     try { localStorage.setItem(KEY, JSON.stringify(db)); }
-    catch (e) { toast('تعذر الحفظ على الجهاز — المساحة ممتلئة؟'); }
+    catch (e) { toast('تعذر الحفظ على الجهاز — المساحة ممتلئة؟'); return; }
+    EXT.onSave.forEach(f => { try { f(); } catch (e) { /* sync must never break saving */ } });
   }
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
   const due = t => new Date(t.due);
@@ -214,9 +215,9 @@
         tx.onerror = () => rej(tx.error);
       });
     },
-    put(id, blob) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.put(blob, id)); },
+    put(id, blob, quiet) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.put(blob, id)).then(r => { if (!quiet) EXT.onPhoto.forEach(f => f(id, false)); return r; }); },
     get(id) { return Photos._tx('readonly', s => s.get(id)); },
-    del(id) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.delete(id)); },
+    del(id, quiet) { delete Photos._urls[id]; return Photos._tx('readwrite', s => s.delete(id)).then(r => { if (!quiet) EXT.onPhoto.forEach(f => f(id, true)); return r; }); },
     async all() {
       const db = await Photos.open();
       return new Promise((res, rej) => {
@@ -435,7 +436,7 @@
   }
 
   // ---------- Extension hooks (used by notes.js) ----------
-  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, onVisible: [], onHidden: [], miniSheets: [] };
+  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, settingsExtra: null, onVisible: [], onHidden: [], onSave: [], onPhoto: [], miniSheets: [] };
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
@@ -664,6 +665,7 @@
     const base = location.origin + location.pathname;
     const linkRow = (action, label) => `<div class="item"><span>${label}</span><button class="text-btn" data-act="copyLink" data-v="${base}?action=${action}">نسخ الرابط</button></div>`;
     return `<div class="view"><div class="large-title">الإعدادات</div>
+      ${EXT.settingsExtra ? EXT.settingsExtra() : ''}
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
       <div class="group-title">ألوان التطبيق</div>
       <div class="theme-grid">${window.EGOCore.Themes.list.map(t => `
@@ -812,9 +814,11 @@
   }
 
   function sheetPrivacy() {
-    const pts = [['drive', 'تخزين محلي فقط', 'المهام والإعدادات وسجل الإنجاز محفوظة في ذاكرة هذا المتصفح على جهازك. لا خادم، لا حساب، لا مزامنة سحابية.'],
+    const pts = [['drive', 'على جهازك أولاً', 'المهام والملاحظات والإعدادات محفوظة على هذا الجهاز، والتطبيق يشتغل كامل من غير نت.'],
+      ['lock', 'المزامنة مشفّرة من طرف لطرف', 'لو شغّلت المزامنة، كل حاجة بتتشفر على جهازك بكود المزامنة قبل ما تطلع، وخادم EGO FOCUS بيشيل نسخة مشفرة ما يقدرش يقراها. أي حد معاه الكود يقدر يفتح بياناتك، فخليه سر.'],
+      ['bell', 'الإشعارات والتطبيق مقفول', 'لو فعّلتها، مواعيد التذكيرات (وأسماء المهام لو سايب إظهارها شغال) بتتبعت لخادم EGO FOCUS عشان يبعت الإشعار في وقته، وبتتمسح بعد ما توصل.'],
       ['user', 'بدون حساب', 'لا تسجيل ولا تسجيل دخول، ولا نجمع اسمك أو بريدك أو أي بيانات شخصية.'],
-      ['chart', 'بدون تتبع', 'لا أدوات تحليلات أو إعلانات. الصفحة لا ترسل بياناتك إلى أي مكان.'],
+      ['chart', 'بدون تتبع', 'لا أدوات تحليلات أو إعلانات.'],
       ['msg', 'المساعد الذكي محلي', 'تحليل الأوامر العربية يتم داخل جهازك بقواعد محلية دون أي خدمة ذكاء اصطناعي خارجية.'],
       ['mic', 'الإملاء الصوتي', 'على الآيفون يتم عبر ميكروفون لوحة المفاتيح (إملاء Apple الأصلي)، وعلى الأجهزة الأخرى عبر خدمة التعرف على الكلام في المتصفح؛ وقد تُعالَج عبر خوادم Apple أو المتصفح. لا نحتفظ بأي تسجيل.'],
       ['trash', 'الحذف', 'حذف مهمة يزيلها مع سجلها. مسح بيانات Safari أو حذف التطبيق يمسح كل شيء من الجهاز؛ احتفظ بنسخة احتياطية.']];
@@ -1106,7 +1110,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '3.9';
+  const WEB_VERSION = '4.0';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1551,7 +1555,7 @@
 
   // ---------- Boot ----------
   load();
-  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, openTaskPage, closeTaskPage, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
+  window.EGO_API = { get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, pushSync: () => Push.sync(), applyTheme, openTaskPage, closeTaskPage, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();

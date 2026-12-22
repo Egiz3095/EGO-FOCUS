@@ -8,3 +8,6 @@ Payload/
 *.xcuserstate
 xcuserdata/
 .DS_Store
+server/tests/node_modules/
+server/tests/package*.json
+server/tests/worker.mjs

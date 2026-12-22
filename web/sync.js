@@ -1,0 +1,324 @@
+/* EGO FOCUS — encrypted multi-device sync (4.0).
+   One secret sync code links all of a person's devices. Everything is
+   encrypted on the device with a key derived from that code (AES-GCM);
+   the server (Cloudflare Worker + D1) stores ciphertext it cannot read,
+   keyed by a hash of the code. No account, no email.
+   Records ("kind:id") merge one by one, last write wins; deletions are
+   tombstones. Photos sync too. Changes are detected by hashing records on
+   every save, so the rest of the app needs no sync-specific code. */
+(window.EGO_PLUGINS = window.EGO_PLUGINS || []).push(function (A) {
+  'use strict';
+  const { ui, esc, EXT } = A;
+  const Sync = window.EGOCore.Sync;
+  const SKEY = 'egofocus.sync.v1';
+  const url = () => (window.EGO_SYNC_URL || window.EGO_PUSH_URL || '').replace(/\/$/, '');
+  const te = new TextEncoder(), td = new TextDecoder();
+
+  // ---------- State (device-local, never in backups) ----------
+  let st = null;
+  try { st = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { st = null; }
+  const saveState = () => { try { if (st) localStorage.setItem(SKEY, JSON.stringify(st)); else localStorage.removeItem(SKEY); } catch (e) { /* full */ } };
+  let key = null, status = st ? 'idle' : 'off', lastError = '';
+  const seen = {}; // last hash seen per record in this session (refreshes change times)
+  const deferred = {}; // remote changes to records open in an editor right now
+
+  // ---------- Crypto ----------
+  const b64 = u8 => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode.apply(null, u8.subarray(i, i + 0x8000)); return btoa(s); };
+  const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  const sha = async s => new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(s)));
+  const hex = u8 => [...u8].map(b => b.toString(16).padStart(2, '0')).join('');
+  async function keysFor(code) {
+    const raw = await sha('ego-sync-key|' + code);
+    return { space: hex(await sha('ego-sync-space|' + code)), key: await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['encrypt', 'decrypt']) };
+  }
+  async function seal(k, value) {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: te.encode(k) }, key, te.encode(JSON.stringify(value))));
+    return b64(iv) + '.' + b64(ct);
+  }
+  async function open(k, data) {
+    const [iv, ct] = data.split('.');
+    return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb64(iv), additionalData: te.encode(k) }, key, unb64(ct))));
+  }
+
+  // ---------- Server ----------
+  async function post(path, body) {
+    const r = await fetch(url() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ space: st.space }, body)) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    if (typeof j.now === 'number') st.offset = j.now - Date.now();
+    return j;
+  }
+  const serverNow = () => Date.now() + ((st && st.offset) || 0);
+
+  // ---------- Change detection ----------
+  function scan() {
+    if (!st) return;
+    const cur = Sync.records(A.db), now = serverNow();
+    for (const [k, r] of cur) {
+      const h = Sync.hash(JSON.stringify(r));
+      if (h !== (seen[k] ?? st.hashes[k])) st.dirty[k] = now;
+      seen[k] = h;
+    }
+    for (const k of Object.keys(st.hashes)) if (!k.startsWith('p:') && !cur.has(k) && seen[k] !== null) { st.dirty[k] = now; seen[k] = null; }
+    saveState();
+  }
+  let scanTimer = null;
+  EXT.onSave.push(() => { if (!st || applying) return; clearTimeout(scanTimer); scanTimer = setTimeout(() => { scan(); schedule(1500); }, 250); });
+  EXT.onPhoto.push((id, del) => { if (!st || applying) return; st.photoDirty[id] = { ts: serverNow(), del: !!del }; saveState(); schedule(1500); });
+
+  // Record currently open in a full-page editor: remote changes to it wait
+  // until it closes, so typing is never overwritten mid-sentence.
+  function isOpen(k) {
+    const p = ui.page; if (!p) return false;
+    return (p.type === 'note' && k === 'n:' + p.id) || (p.type === 'task' && ui.editId && k === 't:' + ui.editId);
+  }
+
+  // ---------- One sync cycle: pull + merge, then push ----------
+  let running = false, again = false, applying = false, timer = null;
+  function schedule(ms) { if (!st) return; clearTimeout(timer); timer = setTimeout(run, ms); }
+  async function run() {
+    if (!st || !url()) return;
+    if (running) { again = true; return; }
+    running = true; again = false; setStatus('syncing');
+    try {
+      if (!key) key = (await keysFor(st.code)).key;
+      clearTimeout(scanTimer); scan();
+      let changed = applyDeferred();
+      changed = (await pull()) || changed;
+      if (changed) commit();
+      await push();
+      st.lastSync = Date.now(); lastError = ''; saveState(); setStatus('idle');
+    } catch (e) {
+      lastError = e.status === 507 ? 'full' : (e.status ? 'server' : 'offline');
+      setStatus('error');
+    } finally {
+      running = false;
+      if (again) schedule(300);
+    }
+  }
+  function applyOne(k, value) {
+    const did = Sync.apply(A.db, k, value);
+    if (value === null) { delete st.hashes[k]; seen[k] = null; }
+    else { const h = Sync.hash(JSON.stringify(value)); st.hashes[k] = h; seen[k] = h; }
+    delete st.dirty[k];
+    return did;
+  }
+  function applyDeferred() {
+    let changed = false;
+    for (const k of Object.keys(deferred)) {
+      if (isOpen(k)) continue;
+      const d = deferred[k]; delete deferred[k];
+      if (Sync.remoteWins(st.dirty[k], d.ts)) changed = applyOne(k, d.value) || changed;
+    }
+    return changed;
+  }
+  async function pull() {
+    let changed = false;
+    for (let guard = 0; guard < 200; guard++) {
+      const p = await post('/sync/pull', { since: st.cursor || 0 });
+      for (const it of p.items) {
+        try {
+          if (it.k.startsWith('p:')) { changed = (await pullPhoto(it)) || changed; continue; }
+          if (!Sync.remoteWins(st.dirty[it.k], it.ts)) continue; // newer local edit: it gets pushed
+          const value = it.del ? null : await open(it.k, it.data);
+          if (value !== null && st.hashes[it.k] === Sync.hash(JSON.stringify(value)) && !(it.k in st.dirty)) continue; // our own echo
+          if (value === null && !(it.k in st.hashes) && !Sync.records(A.db).has(it.k)) continue;
+          if (isOpen(it.k)) { deferred[it.k] = { ts: it.ts, value }; continue; }
+          applying = true; changed = applyOne(it.k, value) || changed;
+        } catch (e) { /* undecryptable (wrong key) or malformed: skip, never crash */ }
+        finally { applying = false; }
+      }
+      st.cursor = p.cursor; saveState();
+      if (!p.more) break;
+    }
+    return changed;
+  }
+  async function pullPhoto(it) {
+    const id = it.k.slice(2), mine = st.photoDirty[id];
+    if (mine && mine.ts >= it.ts) return false;
+    applying = true;
+    try {
+      if (it.del) { await A.Photos.del(id, true).catch(() => {}); delete st.hashes[it.k]; }
+      else {
+        const dataUrl = await open(it.k, it.data);
+        if (st.hashes[it.k] === Sync.hash(dataUrl)) return false;
+        await A.Photos.put(id, await (await fetch(dataUrl)).blob(), true);
+        st.hashes[it.k] = Sync.hash(dataUrl);
+      }
+      delete st.photoDirty[id];
+      return true;
+    } finally { applying = false; }
+  }
+  // Save merged data and refresh. With an editor or dialog open the screen
+  // is not re-rendered (that would drop the keyboard); it refreshes when
+  // the user closes it.
+  function commit() {
+    applying = true;
+    try { if (ui.page || ui.sheet) { A.save(); A.pushSync(); } else A.persist(); }
+    finally { applying = false; }
+  }
+  async function push() {
+    const cur = Sync.records(A.db);
+    const keys = Object.keys(st.dirty);
+    for (let i = 0; i < keys.length;) {
+      const batch = [], sent = [];
+      let bytes = 0;
+      while (i < keys.length && batch.length < 40 && bytes < 2500000) {
+        const k = keys[i++], ts = st.dirty[k];
+        if (ts == null) continue;
+        const r = cur.get(k), del = r === undefined;
+        if (del && !(k in st.hashes)) { delete st.dirty[k]; continue; } // never synced, already gone
+        const data = del ? '' : await seal(k, r);
+        batch.push({ k, ts, del, data }); sent.push({ k, ts, h: del ? null : Sync.hash(JSON.stringify(r)) }); bytes += data.length;
+      }
+      if (!batch.length) continue;
+      await post('/sync/push', { items: batch });
+      for (const x of sent) {
+        if (st.dirty[x.k] === x.ts) delete st.dirty[x.k];
+        if (x.h === null) delete st.hashes[x.k]; else st.hashes[x.k] = x.h;
+      }
+      saveState();
+    }
+    // Photos, a few per request (each can be ~1 MB).
+    for (const id of Object.keys(st.photoDirty)) {
+      const job = st.photoDirty[id], k = 'p:' + id;
+      if (!Sync.ID.test(id)) { delete st.photoDirty[id]; continue; }
+      let item;
+      if (job.del) {
+        if (!(k in st.hashes)) { delete st.photoDirty[id]; continue; }
+        item = { k, ts: job.ts, del: true, data: '' };
+      } else {
+        const blob = await A.Photos.get(id).catch(() => null);
+        if (!blob) { delete st.photoDirty[id]; continue; }
+        const dataUrl = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+        item = { k, ts: job.ts, del: false, data: await seal(k, dataUrl), h: Sync.hash(dataUrl) };
+      }
+      const h = item.h; delete item.h;
+      await post('/sync/push', { items: [item] });
+      if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id];
+      if (job.del) delete st.hashes[k]; else st.hashes[k] = h;
+      saveState();
+    }
+  }
+
+  // ---------- Turning sync on / off ----------
+  async function photoIds() { try { return Object.keys(await A.Photos.all()); } catch (e) { return []; } }
+  async function start(code, mode) {
+    const ks = await keysFor(code);
+    st = { code, space: ks.space, cursor: 0, hashes: {}, dirty: {}, photoDirty: {}, offset: 0, lastSync: 0, since: Date.now() };
+    key = ks.key;
+    if (mode === 'join') {
+      // Probe first: a mistyped code would silently start a new, empty sync.
+      const probe = await post('/sync/pull', { since: 0 });
+      if (!probe.items.length && !confirm('مفيش بيانات متزامنة على الكود ده. متأكد إنه الكود الصح؟\n\n«موافق» يبدأ مزامنة جديدة بالكود ده.')) { st = null; key = null; return false; }
+    }
+    const now = serverNow();
+    for (const k of Object.keys(seen)) delete seen[k];
+    for (const [k, r] of Sync.records(A.db)) { st.dirty[k] = mode === 'join' ? Sync.localTime(k, r) : now; seen[k] = Sync.hash(JSON.stringify(r)); }
+    for (const id of await photoIds()) st.photoDirty[id] = { ts: mode === 'join' ? 0 : now, del: false };
+    saveState(); status = 'idle';
+    await run();
+    return true;
+  }
+  function stop() { st = null; key = null; saveState(); setStatus('off'); }
+
+  // ---------- UI ----------
+  function statusText() {
+    if (!st) return '';
+    if (status === 'syncing') return 'جارٍ المزامنة…';
+    if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? 'الخادم رفض المزامنة — هنحاول تاني' : 'مش متصل — هتتزامن لما يرجع النت';
+    if (!st.lastSync) return 'في انتظار أول مزامنة';
+    const pend = Object.keys(st.dirty).length + Object.keys(st.photoDirty).length;
+    return 'متزامن ✓ · ' + A.F.time(new Date(st.lastSync)) + (pend ? ' · ' + pend + ' تغيير منتظر' : '');
+  }
+  function setStatus(s) {
+    status = s;
+    const el = document.getElementById('syncStatus'); if (el) el.textContent = statusText();
+    el && el.classList.toggle('bad', s === 'error');
+  }
+  const pretty = norm => 'EGO-' + norm.match(/.{1,4}/g).join('-');
+  const joinLink = () => location.origin + location.pathname + '#sync=' + pretty(st.code);
+
+  EXT.settingsExtra = function () {
+    if (!url()) return '';
+    if (!st) return `<div class="group-title">المزامنة</div><div class="group">
+        <button class="item btn" data-act="syncCreate">${A.icon('repeat')} تشغيل المزامنة على هذا الجهاز</button>
+        <button class="item btn" data-act="syncJoinOpen">${A.icon('lock')} عندي كود مزامنة من جهاز تاني</button></div>
+      <div class="group-foot">افتح مهامك وملاحظاتك وصورك من أي جهاز: الآيفون، الآيباد، أو الكمبيوتر. كل حاجة بتتشفر على جهازك قبل ما تطلع، من غير حساب ولا إيميل.</div>`;
+    return `<div class="group-title">المزامنة</div><div class="group">
+        <div class="item"><span>الحالة</span><span class="val sync-status" id="syncStatus">${esc(statusText())}</span></div>
+        <button class="item btn" data-act="syncNow">${A.icon('repeat')} مزامنة الآن</button>
+        <button class="item btn" data-act="syncAddDevice">${A.icon('plus')} إضافة جهاز تاني</button>
+        <button class="item btn red" data-act="syncStop">إيقاف المزامنة على هذا الجهاز</button></div>
+      <div class="group-foot">التغييرات بتتزامن لوحدها كل ما تعدّل وكل ما تفتح التطبيق. لو عدّلت نفس الحاجة على جهازين، آخر تعديل هو اللي بيفضل.</div>`;
+  };
+  EXT.miniSheets.push('syncAdd', 'syncJoin');
+  EXT.sheets.syncAdd = function () {
+    if (!st) return '';
+    return `<div class="qa"><div class="row"><h3 class="head" style="margin:6px 0 0;font-size:17px">إضافة جهاز تاني</h3><span class="spacer"></span><button class="text-btn" data-act="close">تم</button></div>
+      <p class="subtle small" style="line-height:1.8;margin:12px 2px 8px">ده كود المزامنة بتاعك. <b>أي حد معاه الكود يقدر يشوف بياناتك</b>، فما تبعتهوش لحد غيرك.</p>
+      <div class="sync-code" id="syncCode" dir="ltr">${pretty(st.code)}</div>
+      <div class="qa-row"><button class="btn-main" style="flex:1" data-act="syncCopyCode">نسخ الكود</button><button class="btn-ghost" style="flex:1" data-act="syncCopyLink">نسخ رابط الربط</button></div>
+      <div class="group" style="margin-top:14px">
+        <div class="item sync-step"><b>آيفون أو آيباد</b><span>افتح EGO FOCUS من أيقونته ← الإعدادات ← «عندي كود مزامنة» والصق الكود.</span></div>
+        <div class="item sync-step"><b>كمبيوتر</b><span>ابعت رابط الربط لنفسك وافتحه في المتصفح، أو افتح التطبيق والصق الكود من الإعدادات.</span></div></div>
+      <p class="group-foot">على الآيفون، التطبيق اللي على الشاشة الرئيسية ليه بيانات منفصلة عن Safari، فالصق الكود جوه التطبيق نفسه.</p></div>`;
+  };
+  EXT.sheets.syncJoin = function () {
+    return `<div class="qa"><div class="row"><h3 class="head" style="margin:6px 0 0;font-size:17px">ربط بالمزامنة</h3><span class="spacer"></span><button class="text-btn" data-act="close">إلغاء</button></div>
+      <p class="subtle small" style="line-height:1.8;margin:12px 2px 8px">من الجهاز اللي عليه المزامنة: الإعدادات ← المزامنة ← «إضافة جهاز تاني» ← نسخ الكود، والصقه هنا.</p>
+      <input class="field sync-input" id="syncCodeInput" dir="ltr" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="EGO-XXXX-XXXX-…" value="${esc(ui.syncPrefill || '')}">
+      <div class="pin-err" id="syncErr"></div>
+      <button class="btn-main wide" data-act="syncJoin">ربط الجهاز ده</button>
+      <p class="group-foot">بيانات الجهاز ده هتتدمج مع البيانات المتزامنة، ومفيش حاجة هتتمسح.</p></div>`;
+  };
+  async function copy(text, msg) {
+    try { await navigator.clipboard.writeText(text); A.toast(msg); }
+    catch (e) { prompt('انسخ:', text); }
+  }
+  Object.assign(EXT.acts, {
+    syncCreate: async () => {
+      if (!confirm('تشغيل المزامنة؟ هيتعمل كود سري تربط بيه أجهزتك، والبيانات هتتشفر على جهازك قبل ما تطلع.')) return;
+      const bytes = crypto.getRandomValues(new Uint8Array(20));
+      await start(Sync.normCode(Sync.makeCode(bytes)), 'create');
+      A.render(); A.openSheet('syncAdd');
+    },
+    syncJoinOpen: () => { ui.syncPrefill = ''; A.openSheet('syncJoin'); setTimeout(() => document.getElementById('syncCodeInput')?.focus(), 80); },
+    syncJoin: async () => {
+      const input = document.getElementById('syncCodeInput'), err = document.getElementById('syncErr');
+      const code = Sync.normCode(input && input.value);
+      if (!code) { err.textContent = 'الكود مش صحيح — لازم يكون زي EGO-XXXX-… (32 حرف ورقم).'; return; }
+      if ((A.db.notes || []).some(n => n.locked)) { err.textContent = 'فيه ملاحظات مقفلة على الجهاز ده: افتح قفلها الأول (قائمة الملاحظة ← إزالة القفل)، وبعدين اربط.'; return; }
+      err.textContent = 'جارٍ الربط…';
+      try {
+        if (!(await start(code, 'join'))) { err.textContent = ''; return; }
+        ui.sheet = null; ui.syncPrefill = ''; A.applyTheme(); A.render();
+        A.toast('اتربط الجهاز ده بالمزامنة ✓');
+      } catch (e) { st = null; key = null; saveState(); err.textContent = 'تعذر الاتصال بالخادم — اتأكد من النت وجرّب تاني.'; }
+    },
+    syncNow: () => run(),
+    syncAddDevice: () => A.openSheet('syncAdd'),
+    syncCopyCode: () => copy(pretty(st.code), 'نُسخ كود المزامنة.'),
+    syncCopyLink: () => copy(joinLink(), 'نُسخ رابط الربط — افتحه على الجهاز التاني.'),
+    syncStop: () => {
+      if (!confirm('إيقاف المزامنة على الجهاز ده؟ بياناتك هتفضل على الجهاز، بس مش هتتزامن تاني إلا لو ربطته بالكود من جديد.')) return;
+      stop(); A.render(); A.toast('اتوقفت المزامنة على الجهاز ده.');
+    }
+  });
+
+  // ---------- Triggers ----------
+  EXT.onVisible.push(() => schedule(200));
+  EXT.onHidden.push(() => { if (st && (Object.keys(st.dirty).length || Object.keys(st.photoDirty).length)) run(); });
+  setInterval(() => { if (st && !document.hidden) run(); }, 30000);
+  // Join link: #sync=EGO-… (the fragment never reaches any server).
+  const fromLink = Sync.normCode(location.hash);
+  if (fromLink) {
+    history.replaceState(null, '', location.pathname + location.search);
+    if (!st) { ui.tab = 'settings'; ui.syncPrefill = pretty(fromLink); setTimeout(() => A.openSheet('syncJoin'), 300); }
+  }
+  if (st) schedule(600);
+
+  // Test hook (automated browser tests only).
+  window.__egoSync = { run, state: () => st, status: () => status, scan };
+});

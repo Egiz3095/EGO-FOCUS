@@ -1,6 +1,6 @@
 // Run: node web/tests/core.test.js  — same cases as the iOS ParserTests/RecurrenceTests.
 const assert = require('assert');
-const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas, Themes } = require('../core.js');
+const { parse, Recurrence, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas, Themes, Sync } = require('../core.js');
 const NOW = new Date(2026, 10, 21, 8, 0); // Sat 21 Nov 2026 08:00
 const P = s => parse(s, NOW, [15]);
 const ymdhm = d => [d.getFullYear(), d.getMonth() + 1, d.getDate(), d.getHours(), d.getMinutes()];
@@ -694,3 +694,40 @@ t('themesMeta', () => { assert.equal(Themes.meta('blue', false), '#EEF2F8');
   assert.equal(Themes.meta('blue', true), '#0D1522');
   assert.equal(Themes.meta('black', true), '#101010');
   assert.equal(Themes.meta('junk', false), '#F7F8F7'); });
+
+// ---------- Sync (4.0) ----------
+t('syncRecords', () => {
+  const db = { tasks: [{ id: 'a1', title: 'x' }, { id: 'bad id!', title: 'y' }], notes: [{ id: 'n1' }], noteFolders: [{ id: 'work' }],
+    events: [], settings: { appearance: 'dark', deviceId: 'dev', pushEnabled: true, lastBackupAt: 'x', top3: { date: 'd', ids: [] } } };
+  const r = Sync.records(db);
+  assert.deepEqual([...r.keys()].sort(), ['f:work', 'n:n1', 's:appearance', 's:top3', 't:a1']);
+});
+t('syncApply', () => {
+  const db = { tasks: [{ id: 'a', v: 1 }], settings: { appearance: 'light' } };
+  assert.equal(Sync.apply(db, 't:a', { id: 'a', v: 2 }), true); assert.equal(db.tasks[0].v, 2);
+  assert.equal(Sync.apply(db, 't:b', { id: 'b', v: 1 }), true); assert.equal(db.tasks.length, 2);
+  assert.equal(Sync.apply(db, 't:a', null), true); assert.deepEqual(db.tasks.map(x => x.id), ['b']);
+  assert.equal(Sync.apply(db, 't:zzz', null), false);
+  assert.equal(Sync.apply(db, 'n:n1', { id: 'n1' }), true); assert.equal(db.notes.length, 1);
+  assert.equal(Sync.apply(db, 's:appearance', 'dark'), true); assert.equal(db.settings.appearance, 'dark');
+  assert.equal(Sync.apply(db, 's:deviceId', 'evil'), false); assert.equal(db.settings.deviceId, undefined);
+  assert.equal(Sync.apply(db, 't:c', { id: 'other' }), false);
+  assert.equal(Sync.apply(db, 'x:1', { id: '1' }), false);
+});
+t('syncHashAndWins', () => {
+  assert.equal(Sync.hash('abc'), Sync.hash('abc')); assert.notEqual(Sync.hash('abc'), Sync.hash('abd'));
+  assert.equal(Sync.remoteWins(null, 5), true); assert.equal(Sync.remoteWins(10, 5), false);
+  assert.equal(Sync.remoteWins(5, 5), false); assert.equal(Sync.remoteWins(5, 6), true);
+  assert.equal(Sync.localTime('s:appearance', 'x'), 0);
+  assert.equal(Sync.localTime('t:a', { updatedAt: '2026-12-01T00:00:00Z' }), Date.parse('2026-12-01T00:00:00Z'));
+  assert.equal(Sync.localTime('e:a', {}), 0);
+});
+t('syncCode', () => {
+  const code = Sync.makeCode(new Uint8Array(20).map((_, i) => i * 13));
+  assert.match(code, /^EGO-([0-9A-Z]{4}-){7}[0-9A-Z]{4}$/);
+  const n = Sync.normCode(code); assert.equal(n.length, 32);
+  assert.equal(Sync.normCode(code.toLowerCase().replace(/-/g, ' ')), n);
+  assert.equal(Sync.normCode('https://x/web/#sync=' + code), n);
+  assert.equal(Sync.normCode('EGO-1234'), null); assert.equal(Sync.normCode(''), null);
+  assert.notEqual(Sync.makeCode(new Uint8Array(20).fill(1)), code);
+});

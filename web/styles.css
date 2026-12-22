@@ -1026,3 +1026,13 @@ svg.i { stroke-width: 1.8; }
 .theme-btn { display: block; height: 16px; border-radius: 999px; margin-top: 7px; }
 .theme-name { display: block; margin-top: 8px; font-size: 13.5px; font-weight: 600; color: var(--ink); }
 .theme-check { color: var(--primary); font-weight: 800; }
+
+/* ================= Sync (4.0) ================= */
+.sync-status { font-size: 14px; }
+.sync-status.bad { color: var(--coral); }
+.sync-code { margin: 6px 0 4px; padding: 16px 12px; border-radius: var(--r); background: var(--card-2); border: var(--border);
+  font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 17px; font-weight: 600; letter-spacing: .5px;
+  text-align: center; line-height: 1.7; word-break: normal; overflow-wrap: normal; -webkit-user-select: all; user-select: all; }
+.sync-input { font-family: ui-monospace, 'SF Mono', Menlo, monospace; text-align: center; margin-top: 6px; }
+.group > .item.sync-step { flex-direction: column; align-items: flex-start; gap: 2px; }
+.sync-step span { color: var(--text2); font-size: 13.5px; line-height: 1.7; }
