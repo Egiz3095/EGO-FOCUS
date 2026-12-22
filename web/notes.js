@@ -280,7 +280,8 @@
   }
   function newNote(opts = {}) {
     const ts = new Date().toISOString();
-    const folder = ui.notes.folder !== 'all' ? ui.notes.folder : (opts.folderId || null);
+    // Default folder is «العمل» (if it still exists); an open folder filter wins.
+    const folder = ui.notes.folder !== 'all' ? ui.notes.folder : (opts.folderId || (db().noteFolders.some(f => f.id === 'work') ? 'work' : null));
     const n = { id: A.uid(), title: opts.title || '', html: opts.html || '', folderId: folder, color: '', pinned: false, locked: false, enc: null,
       date: opts.date || null, versions: [], lastVersionAt: 0, createdAt: ts, updatedAt: ts };
     db().notes.push(n); A.save();

@@ -1200,7 +1200,7 @@
       return { id: id || ('tpl-' + Math.random().toString(36).slice(2, 9)),
         name: String(t.title).trim().slice(0, 80), title: String(t.title).trim(),
         details: t.details || '', notes: t.notes || '',
-        priority: t.priority || 'normal', category: t.category || 'personal',
+        priority: t.priority || 'normal', category: t.category || 'work',
         recurrence: t.recurrence || 'none', offsets: [...(t.offsets || [])],
         hour: isNaN(dueDate) ? 9 : dueDate.getHours(), minute: isNaN(dueDate) ? 0 : dueDate.getMinutes(),
         subtasks: Ideas.sanitizeSubtasks(t.subtasks).map(s => ({ ...s, done: false })) };
@@ -1217,7 +1217,7 @@
       let dueDate = D.atTime(day, tpl.hour ?? 9, tpl.minute ?? 0);
       if (dueDate <= now && D.sameDay(day, now)) dueDate = D.suggestedDue(now);
       return { title: tpl.title, details: tpl.details || '', notes: tpl.notes || '', due: dueDate,
-        priority: tpl.priority || 'normal', category: tpl.category || 'personal',
+        priority: tpl.priority || 'normal', category: tpl.category || 'work',
         recurrence: tpl.recurrence || 'none', offsets: [...(tpl.offsets || [])],
         subtasks: Ideas.sanitizeSubtasks(tpl.subtasks).map(s => ({ ...s, done: false })) };
     },
