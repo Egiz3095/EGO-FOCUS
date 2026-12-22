@@ -131,7 +131,11 @@ t('voice kw: keyword-only task accepted, plain title still not', () => {
 t('auto-add eligibility: add mode only, cancel/compose/setting stop it', () => {
   const base = { enabled: true, editing: false, cancelled: false, composing: false,
     title: 'جرد بكرة', parsed: { title: 'جرد' } };
-  assert.equal(AutoAdd.DELAY_MS, 3000);
+  assert.equal(AutoAdd.DELAY_MS, 8000);
+  assert.equal(AutoAdd.delayMs({ autoAddAfterDictation: true }), 8000);          // old installs get the new default
+  assert.equal(AutoAdd.delayMs({ autoAddAfterDictation: true, autoAddDelay: 12 }), 12000);
+  assert.equal(AutoAdd.delayMs({ autoAddAfterDictation: true, autoAddDelay: 3 }), 8000);  // not a choice any more
+  assert.equal(AutoAdd.delayMs({ autoAddAfterDictation: false, autoAddDelay: 5 }), 0);
   assert.ok(AutoAdd.eligible(base));
   assert.ok(!AutoAdd.eligible({ ...base, editing: true }));   // edit never auto-saves
   assert.ok(!AutoAdd.eligible({ ...base, enabled: false }));

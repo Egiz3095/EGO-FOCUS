@@ -65,7 +65,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'calm', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'calm', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -904,7 +904,8 @@
         ${perm === 'default' ? `<button class="item btn" data-act="askNotif">${icon('bell')} السماح بالإشعارات</button>` : ''}
         <label class="item"><span>تذكيرات المهام</span><span class="switch"><input type="checkbox" data-set="remindersEnabled" ${s.remindersEnabled ? 'checked' : ''}><span></span></span></label>
         <label class="item"><span>تذكير بالمهام الفائتة</span><span class="switch"><input type="checkbox" data-set="overdueReminders" ${s.overdueReminders ? 'checked' : ''}><span></span></span></label>
-        <label class="item"><span>إضافة تلقائية بعد الإملاء</span><span class="switch"><input type="checkbox" data-set="autoAddAfterDictation" ${s.autoAddAfterDictation ? 'checked' : ''}><span></span></span></label>
+        <div class="item"><span>إضافة تلقائية بعد الإملاء</span><select data-set="autoAddMode">${[...window.EGOCore.AutoAdd.CHOICES.map(k => [String(k), 'بعد ' + k + (k <= 10 ? ' ثواني' : ' ثانية')]), ['0', 'بدون (أضغط حفظ بنفسي)']].map(([v, l]) =>
+          `<option value="${v}" ${String(window.EGOCore.AutoAdd.delayMs(s) / 1000) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <label class="item"><span>ملخص الصبح وآخر اليوم</span><span class="switch"><input type="checkbox" data-set="summaryEnabled" ${s.summaryEnabled ? 'checked' : ''}><span></span></span></label>
         ${s.summaryEnabled ? `<div class="item"><span>ملخص الصبح</span><input type="time" data-set="morningTime" value="${s.morningTime || '08:00'}"></div>
         <div class="item"><span>ملخص آخر اليوم</span><input type="time" data-set="eveningTime" value="${s.eveningTime || '21:00'}"></div>` : ''}
@@ -1303,19 +1304,28 @@
   function scheduleAutoAdd() {
     cancelAutoAdd();
     const d = ui.editDraft;
-    const ok = window.EGOCore.AutoAdd.eligible({ enabled: db.settings.autoAddAfterDictation,
+    const delay = window.EGOCore.AutoAdd.delayMs(db.settings);
+    const ok = window.EGOCore.AutoAdd.eligible({ enabled: delay > 0,
       editing: !!ui.editId, cancelled: autoCancelled, composing: composingTitle,
       title: d && d.title, parsed: d && d.parsed }) && !duplicatePending(d);
     if (!ok) return;
-    let left = Math.round(window.EGOCore.AutoAdd.DELAY_MS / 1000);
+    let left = Math.round(delay / 1000);
     const paint = () => {
       const chip = document.getElementById('autoAddChip');
-      if (chip) chip.innerHTML = `<button type="button" class="auto-chip" data-act="autoCancel">هتتضاف خلال ${left} ثواني — اضغط للإلغاء</button>`;
+      if (chip) chip.innerHTML = `<button type="button" class="auto-chip" data-act="autoCancel">هتتضاف خلال ${left} ${left <= 10 ? 'ثواني' : 'ثانية'} — اضغط للإلغاء</button>`;
     };
     paint();
     autoTick = setInterval(() => { left -= 1; if (left > 0) paint(); }, 1000);
-    autoTimer = setTimeout(() => { cancelAutoAdd(); saveCurrentTask(true); }, window.EGOCore.AutoAdd.DELAY_MS);
+    autoTimer = setTimeout(() => { cancelAutoAdd(); saveCurrentTask(true); }, delay);
   }
+  // Touching the title while the countdown runs pauses it (still thinking);
+  // it starts again with the next dictated or typed word.
+  document.addEventListener('pointerdown', e => {
+    if (!autoTimer || !e.target.closest || !e.target.closest('#editTitle')) return;
+    cancelAutoAdd();
+    const chip = document.getElementById('autoAddChip');
+    if (chip) chip.innerHTML = '<span class="auto-chip paused">العد اتوقف — هيبدأ تاني لما تكمّل كلام</span>';
+  });
   function draftFromParsed(r, d) {
     return { title: r.title, details: d.details, notes: d.notes, due: r.date,
       priority: r.priority || 'normal', category: r.category || 'work',
@@ -1408,7 +1418,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.2';
+  const WEB_VERSION = '5.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1733,6 +1743,7 @@
     const el = e.target;
     if (el.dataset.set) {
       const k = el.dataset.set, s = db.settings;
+      if (k === 'autoAddMode') { s.autoAddAfterDictation = el.value !== '0'; if (el.value !== '0') s.autoAddDelay = +el.value; save(); render(); return; }
       s[k] = el.type === 'checkbox' ? el.checked : (k === 'defaultReminder' || k === 'reviewDay' ? +el.value : el.value);
       save(); render(); Push.sync();
       if (k === 'remindersEnabled' && el.checked && !s.pushEnabled) maybeAskNotifications({ offsets: [0] });
