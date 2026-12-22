@@ -246,10 +246,10 @@
         <div class="np-foot" id="noteFoot">${footText(n, body)}</div>
       </div>
       <div class="fmt" id="fmtBar" hidden>
-        <button data-fmt="h" aria-label="عنوان فرعي">${ni('heading')}</button><button data-fmt="b" aria-label="عريض">${ni('bold')}</button>
-        <button data-fmt="mark" aria-label="تمييز">${ni('mark')}</button><button data-fmt="ul" aria-label="قائمة">${ni('ul')}</button>
-        <button data-fmt="chk" aria-label="قائمة مهام">${ni('chk')}</button><button data-fmt="hr" aria-label="فاصل">${ni('hr')}</button>
-        <button data-fmt="task" class="accent" aria-label="تحويل لمهمة">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
+        <button data-fmt="h" aria-label="عنوان فرعي" title="عنوان فرعي (# + مسافة)">${ni('heading')}</button><button data-fmt="b" aria-label="عريض" title="عريض (Ctrl+B)">${ni('bold')}</button>
+        <button data-fmt="mark" aria-label="تمييز" title="تمييز (Ctrl+Shift+H)">${ni('mark')}</button><button data-fmt="ul" aria-label="قائمة" title="قائمة (- + مسافة)">${ni('ul')}</button>
+        <button data-fmt="chk" aria-label="قائمة مهام" title="قائمة ✓ ([] + مسافة أو Ctrl+Shift+L)">${ni('chk')}</button><button data-fmt="hr" aria-label="فاصل" title="فاصل (--- ثم Enter)">${ni('hr')}</button>
+        <button data-fmt="task" class="accent" aria-label="تحويل لمهمة" title="تحويل لمهمة (Ctrl+Shift+T)">${ni('task')}</button><button data-fmt="done" aria-label="إخفاء لوحة المفاتيح">${ni('kbd')}</button>
       </div></div>`;
   };
   const footText = (n, html) => `آخر تعديل: ${F.full(new Date(n.updatedAt))} · ${wordCount(html)} كلمة`;
@@ -702,6 +702,48 @@
     A.toast('نُسخ نص الملاحظة. الصقه في أي مكان.');
   }
 
+  // ---------- Keyboard editing (tablet/desktop) ----------
+  // Markdown-style starts: "# " heading, "## " small heading, "- " or "* "
+  // list, "[] " checklist, "1. " numbered list, "---" + Enter divider.
+  const kbdEditing = () => A.layout && A.layout() !== 'phone';
+  function clearBlock(b) {
+    const sel = getSelection(), r = document.createRange(); r.selectNodeContents(b);
+    sel.removeAllRanges(); sel.addRange(r); document.execCommand('delete');
+  }
+  function markdownStart() {
+    if (!kbdEditing() || composing) return false;
+    const b = currentBlock(); const root = document.getElementById('noteBody');
+    let text, block = b;
+    if (b) text = b.textContent; else { // first line typed straight into the editor
+      const sel = getSelection(); const node = sel.anchorNode;
+      if (!node || node.nodeType !== 3 || node.parentNode !== root) return false;
+      text = node.textContent; block = null;
+    }
+    const m = /^(##|#|[-*]|\[ ?\]|1\.)[\u00a0 ]$/.exec(text); if (!m) return false;
+    if (block) clearBlock(block); else { const node = getSelection().anchorNode; const r = document.createRange(); r.selectNodeContents(node); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('delete'); }
+    const k = m[1];
+    if (k === '#') document.execCommand('formatBlock', false, 'h2');
+    else if (k === '##') document.execCommand('formatBlock', false, 'h3');
+    else if (k === '1.') document.execCommand('insertOrderedList');
+    else if (k.startsWith('[')) toggleChecklist();
+    else if (!(currentBlock() && currentBlock().tagName === 'LI')) document.execCommand('insertUnorderedList');
+    scheduleSave(); return true;
+  }
+  document.addEventListener('keydown', e => {
+    if (!e.target.closest?.('#noteBody') || e.isComposing) return;
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.shiftKey && e.code === 'KeyL') { e.preventDefault(); toggleChecklist(); scheduleSave(); return; }
+    if (mod && e.shiftKey && e.code === 'KeyH') { e.preventDefault(); toggleMark(); scheduleSave(); return; }
+    if (mod && e.shiftKey && e.code === 'Digit7') { e.preventDefault(); document.execCommand('insertOrderedList'); scheduleSave(); return; }
+    if (mod && e.shiftKey && e.code === 'KeyT') { e.preventDefault(); convertToTask(); return; }
+    if (mod && e.code === 'KeyB' && !e.shiftKey) { e.preventDefault(); document.execCommand('bold'); scheduleSave(); return; }
+    if (mod && e.code === 'KeyI' && !e.shiftKey) { e.preventDefault(); document.execCommand('italic'); scheduleSave(); return; }
+    if (e.key === 'Enter' && !e.shiftKey && kbdEditing()) {
+      const b = currentBlock();
+      if (b && b.textContent.trim() === '---') { e.preventDefault(); clearBlock(b); document.execCommand('insertHorizontalRule'); scheduleSave(); }
+    }
+  });
+
   // ---------- Editor events ----------
   const inNoteField = el => el.id === 'noteTitle' || el.id === 'noteBody' || el.closest?.('#noteBody');
   document.addEventListener('compositionstart', e => { if (inNoteField(e.target)) composing = true; });
@@ -716,6 +758,7 @@
     if (el.id === 'notesSearch') { ui.notes.q = el.value; const l = document.getElementById('notesList'); if (l) l.innerHTML = listHtml(); return; }
     if (inNoteField(el)) {
       if (e.isComposing) composing = true;
+      if (el.id === 'noteBody' && e.inputType === 'insertText' && e.data === ' ') markdownStart();
       syncEmpty(document.getElementById('noteBody'));
       scheduleSave();
       requestAnimationFrame(scrollCaretIntoView);
