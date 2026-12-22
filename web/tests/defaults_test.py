@@ -2,7 +2,7 @@ import asyncio, functools, http.server, threading
 from playwright.async_api import async_playwright
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
-srv=http.server.ThreadingHTTPServer(("127.0.0.1",8789),functools.partial(Q,directory="web")); threading.Thread(target=srv.serve_forever,daemon=True).start()
+srv=http.server.ThreadingHTTPServer(("127.0.0.1",8789),functools.partial(Q,directory=__import__("os").path.join(__import__("os").path.dirname(__file__), ".."))); threading.Thread(target=srv.serve_forever,daemon=True).start()
 r=[]
 def ok(n,c): r.append(c); print(('PASS ' if c else 'FAIL ')+n)
 async def main():
@@ -15,11 +15,11 @@ async def main():
         ok('row shows العمل', 'العمل' in await pg.inner_text('.task'))
         await pg.click('[data-act=addTask]'); await pg.fill('#editTitle','موعد الدكتور تصنيف صحة بكرة 5 مساء'); await pg.click('#saveBtn'); await pg.wait_for_timeout(300)
         ok('spoken category still wins', await pg.evaluate("window.EGO_API.db.tasks.find(t=>t.title.includes('الدكتور')).category") == 'health')
-        await pg.click('[data-act=tab][data-v=notes]'); await pg.click('[data-act=noteNew]'); await pg.wait_for_timeout(300)
-        await pg.keyboard.type('ملاحظة شغل'); await pg.click('[data-act=noteBack]'); await pg.wait_for_timeout(300)
-        ok('new note defaults to work folder', await pg.evaluate("window.EGO_API.db.notes[0].folderId") == 'work')
-        await pg.click('[data-act=noteFolder][data-v=personal]'); await pg.click('[data-act=noteNew]'); await pg.wait_for_timeout(300)
-        await pg.keyboard.type('ملاحظة شخصية'); await pg.click('[data-act=noteBack]'); await pg.wait_for_timeout(300)
+        await pg.click('[data-act=tab][data-v=notes]'); await pg.click('[data-act=noteNew]'); await pg.wait_for_selector('#noteTitle')
+        await pg.fill('#noteTitle', 'ملاحظة شغل'); await pg.wait_for_timeout(600); await pg.click('[data-act=noteBack]'); await pg.wait_for_timeout(300)
+        ok('new note defaults to work folder', await pg.evaluate("window.EGO_API.db.notes.find(n=>n.title==='ملاحظة شغل').folderId") == 'work')
+        await pg.click('[data-act=noteFolder][data-v=personal]'); await pg.click('[data-act=noteNew]'); await pg.wait_for_selector('#noteTitle')
+        await pg.fill('#noteTitle', 'ملاحظة شخصية'); await pg.wait_for_timeout(600); await pg.click('[data-act=noteBack]'); await pg.wait_for_timeout(300)
         ok('open folder filter still wins', await pg.evaluate("window.EGO_API.db.notes.find(n=>n.title==='ملاحظة شخصية').folderId") == 'personal')
         await b.close()
 asyncio.run(main()); srv.shutdown(); print(sum(r),'/',len(r))

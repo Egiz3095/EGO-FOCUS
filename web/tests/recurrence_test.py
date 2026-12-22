@@ -2,7 +2,7 @@ import asyncio, functools, http.server, threading
 from playwright.async_api import async_playwright
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*a): pass
-srv=http.server.ThreadingHTTPServer(("127.0.0.1",8790),functools.partial(Q,directory="web")); threading.Thread(target=srv.serve_forever,daemon=True).start()
+srv=http.server.ThreadingHTTPServer(("127.0.0.1",8790),functools.partial(Q,directory=__import__("os").path.join(__import__("os").path.dirname(__file__), ".."))); threading.Thread(target=srv.serve_forever,daemon=True).start()
 r=[]
 def ok(n,c): r.append(bool(c)); print(('PASS ' if c else 'FAIL ')+n)
 T = lambda t: f"window.EGO_API.db.tasks.find(x => x.title === '{t}')"
