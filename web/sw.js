@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v39';
-const SHELL = ['./', 'index.html', 'styles.css?v=39', 'push-config.js?v=39', 'core.js?v=39', 'notes.js?v=39', 'sync.js?v=39', 'desktop.js?v=39', 'app.js?v=39', 'manifest.webmanifest?v=39',
-  'fonts.css?v=39', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v40';
+const SHELL = ['./', 'index.html', 'styles.css?v=40', 'push-config.js?v=40', 'core.js?v=40', 'notes.js?v=40', 'sync.js?v=40', 'desktop.js?v=40', 'app.js?v=40', 'manifest.webmanifest?v=40',
+  'fonts.css?v=40', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });

@@ -16,3 +16,5 @@ CREATE TRIGGER IF NOT EXISTS sync_items_upd AFTER UPDATE OF ts, del, data ON syn
   UPDATE sync_spaces SET seq = seq + 1, bytes = bytes - OLD.size + NEW.size, updated_at = NEW.ts WHERE space = NEW.space;
   UPDATE sync_items SET seq = (SELECT seq FROM sync_spaces WHERE space = NEW.space) WHERE space = NEW.space AND k = NEW.k;
 END;
+-- Calendar subscription feeds (opt-in): ICS text at a secret link; only a hash of the link token is stored.
+CREATE TABLE IF NOT EXISTS ics_feeds (id TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at INTEGER NOT NULL);

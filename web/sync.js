@@ -66,6 +66,7 @@
   let scanTimer = null;
   EXT.onSave.push(() => { if (!st || applying) return; clearTimeout(scanTimer); scanTimer = setTimeout(() => { scan(); schedule(1500); }, 250); });
   EXT.onPhoto.push((id, del) => { if (!st || applying) return; st.photoDirty[id] = { ts: serverNow(), del: !!del }; saveState(); schedule(1500); });
+  EXT.onFile.push((id, del) => { if (!st || applying) return; st.fileDirty = st.fileDirty || {}; st.fileDirty[id] = { ts: serverNow(), del: !!del }; saveState(); schedule(1500); });
 
   // Record currently open in a full-page editor: remote changes to it wait
   // until it closes, so typing is never overwritten mid-sentence.
@@ -84,9 +85,11 @@
     try {
       if (!key) key = (await keysFor(st.code)).key;
       clearTimeout(scanTimer); scan();
+      conflicts = 0;
       let changed = applyDeferred();
       changed = (await pull()) || changed;
       if (changed) commit();
+      if (conflicts) A.toast('اتعدّلت نفس الملاحظة على جهازين: آخر تعديل اتحفظ، والنسخة التانية محفوظة في «سجل التعديلات».');
       await push();
       st.lastSync = Date.now(); lastError = ''; saveState(); setStatus('idle');
     } catch (e) {
@@ -104,12 +107,35 @@
     delete st.dirty[k];
     return did;
   }
+  // ---------- Note conflicts: the losing side is kept, not lost ----------
+  // When the same note was edited on two devices, last write still wins,
+  // but the other text is saved in the note's history (سجل التعديلات).
+  const noteOf = k => k.startsWith('n:') ? (A.db.notes || []).find(n => n.id === k.slice(2)) : null;
+  const sameContent = (a, b) => (a.title || '') === (b.title || '') && (a.html || '') === (b.html || '');
+  let conflicts = 0;
+  function keepVersion(target, from) {
+    if (!target || !from || target.locked || from.locked || sameContent(target, from)) return false;
+    if ((target.versions || []).some(v => sameContent(v, from))) return false;
+    target.versions = [{ at: from.updatedAt || new Date().toISOString(), title: from.title || '', html: from.html || '', conflict: true }, ...(target.versions || [])].slice(0, 25);
+    conflicts++;
+    return true;
+  }
+  // Apply a remote record; for a note that also has unsent local edits, the
+  // local text goes into its history and the merged note is sent back.
+  function applyRemote(k, value) {
+    const loc = noteOf(k);
+    const merged = value && loc && (k in st.dirty) && keepVersion(value, loc);
+    const did = applyOne(k, value);
+    if (merged) st.dirty[k] = serverNow();
+    return did;
+  }
   function applyDeferred() {
     let changed = false;
     for (const k of Object.keys(deferred)) {
       if (isOpen(k)) continue;
       const d = deferred[k]; delete deferred[k];
-      if (Sync.remoteWins(st.dirty[k], d.ts)) changed = applyOne(k, d.value) || changed;
+      if (Sync.remoteWins(st.dirty[k], d.ts)) changed = applyRemote(k, d.value) || changed;
+      else if (d.value && keepVersion(noteOf(k), d.value)) changed = true;
     }
     return changed;
   }
@@ -120,12 +146,16 @@
       for (const it of p.items) {
         try {
           if (it.k.startsWith('p:')) { changed = (await pullPhoto(it)) || changed; continue; }
-          if (!Sync.remoteWins(st.dirty[it.k], it.ts)) continue; // newer local edit: it gets pushed
+          if (it.k.startsWith('fc:')) { changed = (await pullFileChunk(it)) || changed; continue; }
+          if (!Sync.remoteWins(st.dirty[it.k], it.ts)) { // newer local edit wins and gets pushed
+            if (!it.del && it.k.startsWith('n:') && keepVersion(noteOf(it.k), await open(it.k, it.data))) changed = true;
+            continue;
+          }
           const value = it.del ? null : await open(it.k, it.data);
           if (value !== null && st.hashes[it.k] === Sync.hash(JSON.stringify(value)) && !(it.k in st.dirty)) continue; // our own echo
           if (value === null && !(it.k in st.hashes) && !Sync.records(A.db).has(it.k)) continue;
           if (isOpen(it.k)) { deferred[it.k] = { ts: it.ts, value }; continue; }
-          applying = true; changed = applyOne(it.k, value) || changed;
+          applying = true; changed = applyRemote(it.k, value) || changed;
         } catch (e) { /* undecryptable (wrong key) or malformed: skip, never crash */ }
         finally { applying = false; }
       }
@@ -150,6 +180,55 @@
       return true;
     } finally { applying = false; }
   }
+  // ---------- Attachments: files travel in ~900 KB encrypted chunks ----------
+  // Keys "fc:<fileId>.<i>"; each chunk carries {i, n, d(base64)}. Chunks are
+  // kept on the device until all n have arrived, then the file is rebuilt.
+  const CHUNK = 900 * 1024;
+  async function pullFileChunk(it) {
+    const m = /^fc:(.+)\.(\d+)$/.exec(it.k); if (!m) return false;
+    const id = m[1], i = +m[2];
+    st.fileChunks = st.fileChunks || {}; st.fileDirty = st.fileDirty || {};
+    if (st.fileDirty[id] && st.fileDirty[id].ts >= it.ts) return false;
+    applying = true;
+    try {
+      if (it.del) { if (i === 0) { await A.Files.del(id, true).catch(() => {}); delete st.fileChunks[id]; } await A.Files.chunkDel(id + '.' + i).catch(() => {}); return i === 0; }
+      if (await A.Files.get(id).catch(() => null)) return false; // files never change once attached
+      const c = await open(it.k, it.data);
+      await A.Files.chunkPut(id + '.' + i, c.d);
+      const parts = [];
+      for (let k = 0; k < c.n; k++) { const p = k === i ? c.d : await A.Files.chunkGet(id + '.' + k); if (p == null) return false; parts.push(p); }
+      const bytes = parts.map(p => unb64(p));
+      await A.Files.put(id, new Blob(bytes, { type: c.type || '' }), true);
+      for (let k = 0; k < c.n; k++) await A.Files.chunkDel(id + '.' + k).catch(() => {});
+      st.fileChunks[id] = c.n;
+      return true;
+    } finally { applying = false; }
+  }
+  async function pushFiles() {
+    st.fileDirty = st.fileDirty || {}; st.fileChunks = st.fileChunks || {};
+    for (const id of Object.keys(st.fileDirty)) {
+      const job = st.fileDirty[id];
+      if (!Sync.ID.test(id)) { delete st.fileDirty[id]; continue; }
+      if (job.del) {
+        const n = st.fileChunks[id] || 0;
+        for (let i = 0; i < n; i += 40) await post('/sync/push', { items: Array.from({ length: Math.min(40, n - i) }, (_, k) => ({ k: 'fc:' + id + '.' + (i + k), ts: job.ts, del: true, data: '' })) });
+        delete st.fileChunks[id];
+      } else {
+        const blob = await A.Files.get(id).catch(() => null);
+        if (blob) {
+          const buf = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(buf.length / CHUNK));
+          for (let i = 0; i < n; i++) {
+            const k = 'fc:' + id + '.' + i;
+            await post('/sync/push', { items: [{ k, ts: job.ts, del: false, data: await seal(k, { i, n, type: blob.type, d: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)) }) }] });
+          }
+          st.fileChunks[id] = n;
+        }
+      }
+      if (st.fileDirty[id] && st.fileDirty[id].ts === job.ts) delete st.fileDirty[id];
+      saveState();
+    }
+  }
+
   // Save merged data and refresh. With an editor or dialog open the screen
   // is not re-rendered (that would drop the keyboard); it refreshes when
   // the user closes it.
@@ -177,9 +256,13 @@
       for (const x of sent) {
         if (st.dirty[x.k] === x.ts) delete st.dirty[x.k];
         if (x.h === null) delete st.hashes[x.k]; else st.hashes[x.k] = x.h;
+        // What was sent is also what we last saw; otherwise the next scan
+        // would treat our own record as a fresh edit and keep re-winning.
+        if (seen[x.k] === undefined || seen[x.k] === x.h || st.dirty[x.k] === undefined) seen[x.k] = x.h;
       }
       saveState();
     }
+    await pushFiles();
     // Photos, a few per request (each can be ~1 MB).
     for (const id of Object.keys(st.photoDirty)) {
       const job = st.photoDirty[id], k = 'p:' + id;
@@ -217,6 +300,8 @@
     for (const k of Object.keys(seen)) delete seen[k];
     for (const [k, r] of Sync.records(A.db)) { st.dirty[k] = mode === 'join' ? Sync.localTime(k, r) : now; seen[k] = Sync.hash(JSON.stringify(r)); }
     for (const id of await photoIds()) st.photoDirty[id] = { ts: mode === 'join' ? 0 : now, del: false };
+    st.fileDirty = {}; st.fileChunks = {};
+    for (const id of await A.Files.keys().catch(() => [])) st.fileDirty[id] = { ts: mode === 'join' ? 0 : now, del: false };
     saveState(); status = 'idle';
     await run();
     return true;
@@ -229,7 +314,7 @@
     if (status === 'syncing') return 'جارٍ المزامنة…';
     if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? 'الخادم رفض المزامنة — هنحاول تاني' : 'مش متصل — هتتزامن لما يرجع النت';
     if (!st.lastSync) return 'في انتظار أول مزامنة';
-    const pend = Object.keys(st.dirty).length + Object.keys(st.photoDirty).length;
+    const pend = Object.keys(st.dirty).length + Object.keys(st.photoDirty).length + Object.keys(st.fileDirty || {}).length;
     return 'متزامن ✓ · ' + A.F.time(new Date(st.lastSync)) + (pend ? ' · ' + pend + ' تغيير منتظر' : '');
   }
   function setStatus(s) {
@@ -299,7 +384,7 @@
         A.toast('اتربط الجهاز ده بالمزامنة ✓');
       } catch (e) { st = null; key = null; saveState(); err.textContent = 'تعذر الاتصال بالخادم — اتأكد من النت وجرّب تاني.'; }
     },
-    syncNow: () => run(),
+    syncNow: () => runNow(),
     syncAddDevice: () => A.openSheet('syncAdd'),
     syncCopyCode: () => copy(pretty(st.code), 'نُسخ كود المزامنة.'),
     syncCopyLink: () => copy(joinLink(), 'نُسخ رابط الربط — افتحه على الجهاز التاني.'),
@@ -322,5 +407,7 @@
   if (st) schedule(600);
 
   // Test hook (automated browser tests only).
-  window.__egoSync = { run, state: () => st, status: () => status, scan };
+  // Waits for a sync already in progress, then runs a full cycle.
+  async function runNow() { while (running) await new Promise(r => setTimeout(r, 40)); await run(); while (running) await new Promise(r => setTimeout(r, 40)); }
+  window.__egoSync = { run: runNow, state: () => st, status: () => status, scan };
 });

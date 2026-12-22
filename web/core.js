@@ -22,41 +22,98 @@
   };
 
   // ---------- Recurrence ----------
+  // Flexible options (5.0), all optional: x = { every: N (every N days /
+  // weeks / months), days: [0..6] (weekly on these weekdays, Sunday = 0),
+  // last: true (monthly on the last day of the month) }. A task stores them
+  // as recEvery / recDays / recLast; Recurrence.of(task) builds x.
+  const DAY_NAMES = ['أحد', 'اثنين', 'ثلاثاء', 'أربعاء', 'خميس', 'جمعة', 'سبت'];
   const Recurrence = {
+    of(t) { return t ? { every: t.recEvery, days: t.recDays, last: t.recLast } : {}; },
+    every(x) { const n = Math.floor(+(x && x.every) || 1); return Math.min(99, Math.max(1, n)); },
+    days(x) {
+      const d = x && Array.isArray(x.days) ? [...new Set(x.days.map(Number).filter(n => n >= 0 && n <= 6))].sort((a, b) => a - b) : [];
+      return d.length ? d : null;
+    },
     dateIn(year, month, day, h, m) {
       const count = D.daysInMonth(year, month);
       return new Date(year, month, Math.min(Math.max(day, 1), count), h, m, 0, 0);
     },
-    next(date, rule, anchorDay) {
+    next(date, rule, anchorDay, x) {
+      const every = Recurrence.every(x);
       switch (rule) {
-        case 'daily': return D.addDays(date, 1);
-        case 'weekly': return D.addDays(date, 7);
+        case 'daily': return D.addDays(date, every);
+        case 'weekly': {
+          const days = Recurrence.days(x);
+          if (!days) return D.addDays(date, 7 * every);
+          const wd = date.getDay(), later = days.find(d => d > wd);
+          if (later != null) return D.addDays(date, later - wd);
+          return D.addDays(date, (7 - wd) + 7 * (every - 1) + days[0]);
+        }
         case 'monthly': {
-          const day = anchorDay > 0 ? anchorDay : date.getDate();
-          const nm = D.addMonths(date, 1);
+          const nm = D.addMonths(date, every);
+          const day = x && x.last ? D.daysInMonth(nm.getFullYear(), nm.getMonth()) : (anchorDay > 0 ? anchorDay : date.getDate());
           return Recurrence.dateIn(nm.getFullYear(), nm.getMonth(), day, date.getHours(), date.getMinutes());
         }
         default: return date;
       }
     },
-    nextOccurrence(date, after, rule, anchorDay) {
+    nextOccurrence(date, after, rule, anchorDay, x) {
       if (rule === 'none') return date;
-      let r = Recurrence.next(date, rule, anchorDay), guard = 0;
-      while (r <= after && guard++ < 5000) r = Recurrence.next(r, rule, anchorDay);
+      let r = Recurrence.next(date, rule, anchorDay, x), guard = 0;
+      while (r <= after && guard++ < 5000) r = Recurrence.next(r, rule, anchorDay, x);
       return r;
     },
-    occursOn(day, start, rule, anchorDay) {
+    occursOn(day, start, rule, anchorDay, x) {
       const d = D.startOfDay(day), s = D.startOfDay(start);
       if (rule === 'none') return d.getTime() === s.getTime();
       if (d < s) return false;
-      if (rule === 'daily') return true;
-      if (rule === 'weekly') return day.getDay() === start.getDay();
+      const every = Recurrence.every(x);
+      if (rule === 'daily') return Math.round((d - s) / 86400000) % every === 0;
+      if (rule === 'weekly') {
+        const days = Recurrence.days(x);
+        if (!(days ? days.includes(day.getDay()) : day.getDay() === start.getDay())) return false;
+        return Math.round((D.startOfWeek(day) - D.startOfWeek(start)) / (7 * 86400000)) % every === 0;
+      }
       if (rule === 'monthly') {
+        const months = (day.getFullYear() - start.getFullYear()) * 12 + day.getMonth() - start.getMonth();
+        if (months % every !== 0) return false;
+        const dim = D.daysInMonth(day.getFullYear(), day.getMonth());
+        if (x && x.last) return day.getDate() === dim;
         const anchor = anchorDay > 0 ? anchorDay : start.getDate();
-        return day.getDate() === Math.min(anchor, D.daysInMonth(day.getFullYear(), day.getMonth()));
+        return day.getDate() === Math.min(anchor, dim);
       }
       return false;
-    }
+    },
+    // Move a due date onto the rule (weekly days / last day of month), keeping the time.
+    align(date, rule, x) {
+      const days = rule === 'weekly' ? Recurrence.days(x) : null;
+      if (days && !days.includes(date.getDay())) { let d = new Date(date); for (let i = 0; i < 7 && !days.includes(d.getDay()); i++) d = D.addDays(d, 1); return d; }
+      if (rule === 'monthly' && x && x.last) { const d = new Date(date); d.setDate(D.daysInMonth(d.getFullYear(), d.getMonth())); return d; }
+      return date;
+    },
+    // Clean option fields to store on a task.
+    clean(rule, x) {
+      if (rule === 'none' || !rule) return { recEvery: 1, recDays: null, recLast: false };
+      return { recEvery: Recurrence.every(x), recDays: rule === 'weekly' ? Recurrence.days(x) : null, recLast: rule === 'monthly' && !!(x && x.last) };
+    },
+    // Arabic label: «يومياً», «كل يومين», «كل أحد وأربعاء», «كل أسبوعين»,
+    // «آخر يوم في كل شهر», «كل 3 شهور»…
+    label(rule, x) {
+      const n = Recurrence.every(x), days = Recurrence.days(x);
+      const many = (k, two, few, one) => k === 2 ? two : k <= 10 ? `كل ${k} ${few}` : `كل ${k} ${one}`;
+      if (rule === 'daily') return n === 1 ? 'يومياً' : many(n, 'كل يومين', 'أيام', 'يوم');
+      if (rule === 'weekly') {
+        const unit = n === 1 ? '' : many(n, 'كل أسبوعين', 'أسابيع', 'أسبوع');
+        if (days && (days.length > 1 || n === 1)) { const list = days.map(d => DAY_NAMES[d]).join(' و'); return n === 1 ? 'كل ' + list : unit + ': ' + list; }
+        return n === 1 ? 'أسبوعياً' : unit;
+      }
+      if (rule === 'monthly') {
+        if (x && x.last) return n === 1 ? 'آخر يوم في كل شهر' : 'آخر يوم ' + many(n, 'كل شهرين', 'شهور', 'شهر');
+        return n === 1 ? 'شهرياً' : many(n, 'كل شهرين', 'شهور', 'شهر');
+      }
+      return 'بدون تكرار';
+    },
+    DAY_NAMES
   };
 
   // ---------- Arabic parser ----------
@@ -136,6 +193,7 @@
       this.dayOffset = null; this.explicitDay = null; this.weekdayTarget = null; this.relativeDate = null;
       this.hour = null; this.minute = 0; this.period = null; this.timeIsApproximate = false;
       this.recurrence = 'none'; this.monthlyDay = null; this.reminderOffsets = []; this.hasReminderVerb = false;
+      this.recEvery = 1; this.recDays = null; this.recLast = false;
       // Voice keywords (3.6): priority/difficulty, category, top-3,
       // explicit no-recurrence and reminder-off, all stripped from title.
       this.priority = null; this.category = null; this.top3 = false;
@@ -164,7 +222,10 @@
       this.removeCommandWords();
       let title = this.buildTitle();
       if (!title) this.issues.push('لم أتمكن من تحديد عنوان المهمة، اكتبه بنفسك.');
-      const [date, dateDetected, timeDetected] = this.resolveDate();
+      let [date, dateDetected, timeDetected] = this.resolveDate();
+      if (this.recLast && date < this.now) { // last day of this month already passed: next month's
+        const nm = D.addMonths(date, 1); date = new Date(nm.getFullYear(), nm.getMonth(), D.daysInMonth(nm.getFullYear(), nm.getMonth()), date.getHours(), date.getMinutes());
+      }
       let offsets = this.reminderOff ? [] : (this.reminderOffsets.length ? this.reminderOffsets : (this.hasReminderVerb ? [0] : defaultOffsets));
       if (dateDetected && timeDetected && date < this.now && !this.relativeDate) {
         this.issues.push('الموعد المفهوم في الماضي، راجع التاريخ والوقت.');
@@ -181,6 +242,7 @@
         priority: this.priority, category: this.category, top3: this.top3,
         reminderOff: this.reminderOff,
         recurrenceExplicit: this.recurrenceExplicit || this.recurrence !== 'none',
+        recEvery: this.recEvery, recDays: this.recDays, recLast: this.recLast,
         reminderExplicit: this.reminderOff || this.reminderOffsets.length > 0 || this.hasReminderVerb,
         keywordDetected: !!(this.priority || this.category || this.top3 || this.reminderOff || this.recurrenceExplicit)
       };
@@ -338,6 +400,36 @@
 
     parseRecurrence() {
       let g;
+      // Flexible rules first (5.0): several weekdays, every N units, last day of month.
+      const wdOne = '(?:يوم\\s*)?(?:ال)?(?:' + WD + ')';
+      if ((g = this.take(w('كل\\s*' + wdOne + '(?:\\s*(?:و|،|,)\\s*' + wdOne + ')+')))) {
+        const found = [...g[0].matchAll(new RegExp('(?:ال)?(' + WD + ')(?![\\p{L}])', 'gu'))].map(m => weekday(m[1])).filter(d => d != null);
+        this.recurrence = 'weekly'; this.recDays = [...new Set(found)].sort((a, b) => a - b);
+        const fh = this.finalHour();
+        let best = null, bestDelta = 99;
+        for (const d of this.recDays) {
+          let delta = (d - this.now.getDay() + 7) % 7;
+          if (delta === 0 && !(fh != null && D.atTime(this.now, fh, this.minute) > this.now)) delta = 7;
+          if (delta < bestDelta) { bestDelta = delta; best = d; }
+        }
+        this.weekdayTarget = best;
+        return;
+      }
+      if ((g = this.take(w('(?:(?:اخر|نهايه)\\s*(?:يوم\\s*)?(?:في|من)?\\s*كل\\s*(?:ال)?شهر|كل\\s*(?:اخر|نهايه)\\s*(?:يوم\\s*)?(?:في|من)?\\s*(?:ال)?شهر)')))) {
+        this.recurrence = 'monthly'; this.recLast = true;
+        const n = this.now; this.explicitDay = new Date(n.getFullYear(), n.getMonth(), D.daysInMonth(n.getFullYear(), n.getMonth()));
+        return;
+      }
+      if ((g = this.take(w('كل\\s*(يومين|اسبوعين|شهرين)')))) {
+        this.recurrence = { 'يومين': 'daily', 'اسبوعين': 'weekly', 'شهرين': 'monthly' }[g[1]]; this.recEvery = 2; return;
+      }
+      if ((g = this.take(w('كل\\s*' + NUM + '\\s*(يوم|ايام|اسبوع|اسابيع|شهر|شهور|اشهر)')))) {
+        const k = number(g[1]), u = g[2];
+        if (k && k >= 1 && k <= 99) {
+          this.recurrence = u.startsWith('يوم') || u === 'ايام' ? 'daily' : u.includes('اسب') ? 'weekly' : 'monthly';
+          this.recEvery = k; return;
+        }
+      }
       if ((g = this.take(w('كل\\s*(?:يوم\\s*)?(?:ال)?(' + WD + ')')))) { this.recurrence = 'weekly'; this.weekdayTarget = weekday(g[1]); }
       else if ((g = this.take(w('(?:يوم\\s*)?(\\d{1,2})\\s*من\\s*كل\\s*شهر')))) { this.recurrence = 'monthly'; this.monthlyDay = parseInt(g[1], 10); }
       else if ((g = this.take(w('كل\\s*شهر\\s*(?:يوم|في)\\s*(\\d{1,2})')))) { this.recurrence = 'monthly'; this.monthlyDay = parseInt(g[1], 10); }
@@ -1185,7 +1277,7 @@
         if (isNaN(dueDate)) continue;
         if (cleanMinuteMs(dueDate) === at) return t;
         if (t.recurrence && t.recurrence !== 'none' &&
-            Recurrence.occursOn(date, dueDate, t.recurrence, t.anchorDay) &&
+            Recurrence.occursOn(date, dueDate, t.recurrence, t.anchorDay, Recurrence.of(t)) &&
             dueDate.getHours() === date.getHours() && dueDate.getMinutes() === date.getMinutes() &&
             !D.sameDay(dueDate, date)) return t;
       }
@@ -1202,6 +1294,7 @@
         details: t.details || '', notes: t.notes || '',
         priority: t.priority || 'normal', category: t.category || 'work',
         recurrence: t.recurrence || 'none', offsets: [...(t.offsets || [])],
+        ...Recurrence.clean(t.recurrence || 'none', Recurrence.of(t)),
         hour: isNaN(dueDate) ? 9 : dueDate.getHours(), minute: isNaN(dueDate) ? 0 : dueDate.getMinutes(),
         subtasks: Ideas.sanitizeSubtasks(t.subtasks).map(s => ({ ...s, done: false })) };
     },
@@ -1219,6 +1312,7 @@
       return { title: tpl.title, details: tpl.details || '', notes: tpl.notes || '', due: dueDate,
         priority: tpl.priority || 'normal', category: tpl.category || 'work',
         recurrence: tpl.recurrence || 'none', offsets: [...(tpl.offsets || [])],
+        ...Recurrence.clean(tpl.recurrence || 'none', Recurrence.of(tpl)),
         subtasks: Ideas.sanitizeSubtasks(tpl.subtasks).map(s => ({ ...s, done: false })) };
     },
     // Morning/evening summary text. Morning: count + top-3 titles.
@@ -1264,7 +1358,7 @@
   const Sync = {
     KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['fs', 'focusSessions']],
     SETTINGS: ['appearance', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
-      'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded'],
+      'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
     ID: /^[A-Za-z0-9_.-]{1,80}$/,
     records(db) {
       const out = new Map();
@@ -1325,6 +1419,87 @@
     }
   };
 
-  const api = { Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+  // ---------- Weekly review (5.0) ----------
+  // Week = Sunday..Saturday (D.startOfWeek). Picks open tasks that need a
+  // decision: postponed 2+ times, or overdue.
+  const Review = {
+    weekKey(now) { return Home.dayKey(D.startOfWeek(now)); },
+    pick(tasks, events, now) {
+      const s = D.startOfWeek(now), e = D.addDays(s, 7);
+      const open = (tasks || []).filter(t => t && !t.completed);
+      const postponed = open.filter(t => (t.postponeCount || 0) >= 2).sort((a, b) => (b.postponeCount || 0) - (a.postponeCount || 0));
+      const ids = new Set(postponed.map(t => t.id));
+      const overdue = open.filter(t => !ids.has(t.id) && new Date(t.due) < now).sort((a, b) => new Date(a.due) - new Date(b.due));
+      const done = (events || []).filter(x => x && x.completedAt && new Date(x.completedAt) >= s && new Date(x.completedAt) < e).length;
+      return { postponed, overdue, done, start: s, end: D.addDays(e, -1) };
+    },
+    // Should the home screen offer the review? On the review day or later in
+    // the same week, until it is done (or dismissed) for this week.
+    due(now, settings) {
+      if (!settings || settings.weeklyReview === false) return false;
+      const day = settings.reviewDay == null ? 5 : +settings.reviewDay;
+      return now.getDay() >= day && settings.lastReview !== Review.weekKey(now);
+    },
+    // Split one task into steps: first at its (future) time, then one per day.
+    splitDates(base, count, now) {
+      let first = new Date(base); if (first <= now) first = D.suggestedDue(now);
+      return Array.from({ length: count }, (_, i) => D.addDays(first, i));
+    }
+  };
+
+  // ---------- Calendar feed (ICS, RFC 5545) ----------
+  // Open tasks (and ones done in the last 14 days, marked ✓) as events in
+  // the device's time zone; repeating tasks become RRULEs. Lines are CRLF
+  // and folded at 75 bytes.
+  const Calendar = {
+    pad: n => String(n).padStart(2, '0'),
+    local(d) { const p = Calendar.pad; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + 'T' + p(d.getHours()) + p(d.getMinutes()) + '00'; },
+    utc(d) { const p = Calendar.pad; return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + 'T' + p(d.getUTCHours()) + p(d.getUTCMinutes()) + p(d.getUTCSeconds()) + 'Z'; },
+    day(d) { const p = Calendar.pad; return d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()); },
+    text: s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'),
+    fold(line) {
+      const out = []; let cur = '', bytes = 0;
+      for (const ch of line) {
+        const b = new TextEncoder().encode(ch).length;
+        if (bytes + b > (out.length ? 74 : 75)) { out.push(cur); cur = ''; bytes = 0; }
+        cur += ch; bytes += b;
+      }
+      out.push(cur); return out.join('\r\n ');
+    },
+    rrule(t) {
+      const x = Recurrence.of(t), n = Recurrence.every(x), iv = n > 1 ? ';INTERVAL=' + n : '';
+      if (t.recurrence === 'daily') return 'FREQ=DAILY' + iv;
+      if (t.recurrence === 'weekly') { const days = Recurrence.days(x); const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA']; return 'FREQ=WEEKLY' + iv + (days ? ';BYDAY=' + days.map(d => BY[d]).join(',') : ''); }
+      if (t.recurrence === 'monthly') return 'FREQ=MONTHLY' + iv + ';BYMONTHDAY=' + (x.last ? -1 : (t.anchorDay > 0 ? t.anchorDay : new Date(t.due).getDate()));
+      return null;
+    },
+    build(tasks, now, opts) {
+      const o = Object.assign({ tz: 'Asia/Riyadh', offsetMin: 180, name: 'EGO FOCUS', labels: {} }, opts || {});
+      const off = o.offsetMin, sign = off >= 0 ? '+' : '-', oh = Calendar.pad(Math.floor(Math.abs(off) / 60)), om = Calendar.pad(Math.abs(off) % 60);
+      const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//EGO FOCUS//Tasks//AR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+        'X-WR-CALNAME:' + Calendar.text(o.name), 'X-WR-TIMEZONE:' + o.tz, 'REFRESH-INTERVAL;VALUE=DURATION:PT15M', 'X-PUBLISHED-TTL:PT15M',
+        'BEGIN:VTIMEZONE', 'TZID:' + o.tz, 'BEGIN:STANDARD', 'DTSTART:19700101T000000', 'TZOFFSETFROM:' + sign + oh + om, 'TZOFFSETTO:' + sign + oh + om, 'END:STANDARD', 'END:VTIMEZONE'];
+      const stamp = Calendar.utc(now), since = D.addDays(now, -14);
+      for (const t of tasks || []) {
+        if (!t || !t.title || !t.due) continue;
+        if (t.completed && !(t.completedAt && new Date(t.completedAt) >= since)) continue;
+        const d = new Date(t.due); if (isNaN(d)) continue;
+        const allDay = d.getHours() === 0 && d.getMinutes() === 0;
+        L.push('BEGIN:VEVENT', 'UID:' + t.id + '@ego-focus', 'DTSTAMP:' + stamp, 'LAST-MODIFIED:' + Calendar.utc(new Date(t.updatedAt || now)),
+          'SUMMARY:' + Calendar.text((t.completed ? '✓ ' : '') + t.title));
+        if (allDay) L.push('DTSTART;VALUE=DATE:' + Calendar.day(d), 'DTEND;VALUE=DATE:' + Calendar.day(D.addDays(d, 1)));
+        else L.push('DTSTART;TZID=' + o.tz + ':' + Calendar.local(d), 'DTEND;TZID=' + o.tz + ':' + Calendar.local(D.addMinutes(d, 30)));
+        const rr = !t.completed && Calendar.rrule(t); if (rr) L.push('RRULE:' + rr);
+        const desc = [t.details, t.notes, (o.labels.priority || {})[t.priority], (o.labels.category || {})[t.category], 'من EGO FOCUS'].filter(Boolean).join('\n');
+        L.push('DESCRIPTION:' + Calendar.text(desc));
+        if ((o.labels.category || {})[t.category]) L.push('CATEGORIES:' + Calendar.text(o.labels.category[t.category]));
+        L.push('STATUS:' + (t.completed ? 'CONFIRMED' : 'CONFIRMED'), 'TRANSP:TRANSPARENT', 'END:VEVENT');
+      }
+      L.push('END:VCALENDAR');
+      return L.map(Calendar.fold).join('\r\n') + '\r\n';
+    }
+  };
+
+  const api = { Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

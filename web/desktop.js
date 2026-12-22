@@ -78,7 +78,7 @@
     const def = +A.db.settings.defaultReminder, offs = def >= 0 ? [def] : [];
     const rs = parseLine(text) || [{ title: text, date: D.suggestedDue(A.now()), recurrence: 'none', recurrenceExplicit: false, reminderOffsets: offs, reminderExplicit: false, reminderOff: false, priority: null, category: null }];
     const added = rs.map(r => S.add({ title: r.title, due: r.date, priority: r.priority || 'normal', category: r.category || 'work',
-      recurrence: r.recurrenceExplicit ? r.recurrence : 'none', offsets: r.reminderOff ? [] : (r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : offs) })).filter(Boolean);
+      recurrence: r.recurrenceExplicit ? r.recurrence : 'none', recEvery: r.recEvery, recDays: r.recDays, recLast: r.recLast, offsets: r.reminderOff ? [] : (r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : offs) })).filter(Boolean);
     if (added.length) A.undoBar(added.length === 1 ? 'اتضافت «' + added[0].title + '»' : 'اتضافوا ' + added.length + ' مهام', () => {
       const ids = new Set(added.map(t => t.id)); A.db.tasks = A.db.tasks.filter(x => !ids.has(x.id)); A.persist();
     });
@@ -142,7 +142,7 @@
       tasks.forEach(t => { if (t.completed === allDone) S.toggle(t); });
     } else {
       const day = D.addDays(D.startOfDay(n), act === 'today' ? 0 : 1);
-      tasks.forEach(t => { if (t.completed) return; let d = D.atTime(day, due(t).getHours(), due(t).getMinutes()); if (act === 'today' && d <= n) d = D.suggestedDue(n); t.due = d.toISOString(); t.updatedAt = n.toISOString(); });
+      tasks.forEach(t => { if (t.completed) return; let d = D.atTime(day, due(t).getHours(), due(t).getMinutes()); if (act === 'today' && d <= n) d = D.suggestedDue(n); if (d > due(t)) t.postponeCount = (t.postponeCount || 0) + 1; t.due = d.toISOString(); t.updatedAt = n.toISOString(); });
     }
     const label = { delete: 'حُذفت', done: 'اتحدّثت', today: 'اترحّلت لليوم', tomorrow: 'اتأجّلت لبكرة' }[act];
     ui.picked = []; A.persist(); paintPicked();
@@ -267,6 +267,7 @@
       { ic: 'calendar', label: 'التقويم بالأسبوع', run: () => { ui.calView = 'week'; pref.calView = 'week'; savePref(); ui.tab = 'calendar'; A.render(); } },
       { ic: 'calendar', label: 'التقويم بالشهر', run: () => { ui.calView = 'month'; pref.calView = 'month'; savePref(); ui.tab = 'calendar'; A.render(); } },
       { ic: 'alert', label: 'رحّل المتأخر لليوم', run: () => fire('rescheduleOverdue') },
+      { ic: 'list', label: 'مراجعة الأسبوع', run: () => fire('reviewOpen') },
       { ic: 'clock', label: 'رحّل المتبقي لبكرة', run: () => fire('rollRemaining') },
       { ic: 'lock', label: 'نسخة احتياطية مشفرة', run: () => fire('exportEnc') },
       { ic: 'grid', label: 'طي القائمة الجانبية أو فتحها', hint: 'Ctrl+\\', run: toggleSidebar },
