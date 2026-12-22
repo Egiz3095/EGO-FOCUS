@@ -236,6 +236,7 @@
     status = s;
     const el = document.getElementById('syncStatus'); if (el) el.textContent = statusText();
     el && el.classList.toggle('bad', s === 'error');
+    const sb = document.getElementById('sbSync'); if (sb) { sb.querySelector('span').textContent = statusText(); sb.classList.toggle('bad', s === 'error'); }
   }
   const pretty = norm => 'EGO-' + norm.match(/.{1,4}/g).join('-');
   const joinLink = () => location.origin + location.pathname + '#sync=' + pretty(st.code);
@@ -253,6 +254,7 @@
         <button class="item btn red" data-act="syncStop">إيقاف المزامنة على هذا الجهاز</button></div>
       <div class="group-foot">التغييرات بتتزامن لوحدها كل ما تعدّل وكل ما تفتح التطبيق. لو عدّلت نفس الحاجة على جهازين، آخر تعديل هو اللي بيفضل.</div>`;
   };
+  EXT.sidebarExtra.push(() => !url() ? '' : `<button class="sb-sync ${status === 'error' ? 'bad' : ''}" id="sbSync" data-act="tab" data-v="settings" title="المزامنة">${A.icon('repeat')}<span>${st ? esc(statusText()) : 'المزامنة متوقفة'}</span></button>`);
   EXT.miniSheets.push('syncAdd', 'syncJoin');
   EXT.sheets.syncAdd = function () {
     if (!st) return '';
