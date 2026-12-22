@@ -1036,3 +1036,116 @@ svg.i { stroke-width: 1.8; }
 .sync-input { font-family: ui-monospace, 'SF Mono', Menlo, monospace; text-align: center; margin-top: 6px; }
 .group > .item.sync-step { flex-direction: column; align-items: flex-start; gap: 2px; }
 .sync-step span { color: var(--text2); font-size: 13.5px; line-height: 1.7; }
+
+/* ================= Desktop + tablet layout (4.1) =================
+   Phone is untouched: everything below only applies when the body has
+   lay-tab / lay-desk (set from the window size), or to a mouse pointer. */
+.row-acts { display: none; }
+.kbd { display: inline-grid; place-items: center; min-width: 26px; height: 24px; padding: 0 7px; border-radius: 7px;
+  background: var(--card-2); border: var(--border); border-bottom-width: 2px; font: 600 12px/1 ui-monospace, Menlo, monospace; color: var(--text2); direction: ltr; }
+@media (hover: hover) and (pointer: fine) {
+  .task, .note-row { cursor: pointer; transition: border-color .15s, background .15s; }
+  .task:hover, .note-row:hover { border-color: color-mix(in srgb, var(--primary) 35%, var(--sep)); }
+  .task:hover .row-acts, .note-row:hover .row-acts { display: flex; }
+  .row-acts { gap: 4px; align-self: center; flex: none; }
+  .row-acts button { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--text2); background: var(--card-2); font-size: 16px; }
+  .row-acts button:hover { color: var(--primary); background: var(--primary-soft); }
+  .row-acts button[data-act$="Del"]:hover, .row-acts button[data-act="rowDelete"]:hover { color: var(--coral); background: var(--coral-soft); }
+  .note-row .row-acts { position: absolute; inset-inline-end: 10px; top: 10px; padding: 3px; background: var(--card); border-radius: 11px; }
+  .sb-item:hover, .sb-folder:hover, .sb-keys:hover, .sb-sync:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .bday:hover { border-color: color-mix(in srgb, var(--primary) 40%, var(--sep)); }
+}
+.task.current, .note-row.current { border-color: var(--primary); background: color-mix(in srgb, var(--primary) 6%, var(--card)); }
+
+/* Right-click menu */
+.ctx { position: fixed; z-index: 95; min-width: 200px; padding: 6px; border-radius: 14px; background: var(--raise); border: var(--border); box-shadow: var(--shadow-lg); animation: peekIn .15s var(--ease); }
+.ctx button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 9px 12px; border-radius: 9px; font-size: 14.5px; text-align: start; }
+.ctx button:hover { background: var(--primary-soft); color: var(--primary); }
+.ctx button.danger { color: var(--coral); }
+.ctx button.danger:hover { background: var(--coral-soft); color: var(--coral); }
+
+/* Sidebar */
+body.lay-desk { --sb-w: 240px; --panel-w: clamp(400px, 40vw, 600px); }
+body.lay-tab { --sb-w: 78px; }
+body.lay-desk #app, body.lay-tab #app { padding-right: var(--sb-w); }
+body.split #app { padding-left: var(--panel-w); }
+.sidebar { position: fixed; top: 0; bottom: 0; right: 0; width: var(--sb-w); z-index: 30; display: flex; flex-direction: column; gap: 2px;
+  padding: calc(env(safe-area-inset-top) + 18px) 12px calc(env(safe-area-inset-bottom) + 14px); background: var(--card); border-left: var(--border); overflow-y: auto; }
+.sb-brand { display: flex; align-items: center; gap: 10px; padding: 0 8px 16px; font-family: var(--f-head); font-weight: 700; font-size: 16px; letter-spacing: 1px; }
+.sb-brand img { width: 32px; height: 32px; border-radius: 9px; }
+.sb-new { display: flex; align-items: center; justify-content: center; gap: 8px; height: 44px; margin-bottom: 12px; border-radius: 12px;
+  background: var(--primary); color: var(--on-primary); font-family: var(--f-head); font-weight: 700; font-size: 15px; }
+:root[data-theme="dark"] .sb-new { background: var(--fill); color: var(--on-fill); }
+.sb-new svg { font-size: 19px; }
+.sb-item { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; color: var(--text2); font-size: 15px; font-weight: 500; text-align: start; }
+.sb-item svg { font-size: 21px; }
+.sb-item.on { background: var(--primary-soft); color: var(--primary); font-weight: 700; }
+.sb-badge { margin-inline-start: auto; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 999px; background: var(--coral); color: #fff; font: 700 11.5px/20px var(--f-body); font-style: normal; text-align: center; }
+.sb-extra { display: flex; flex-direction: column; gap: 2px; margin-top: 18px; }
+.sb-label { font-size: 12px; font-weight: 600; color: var(--text3); padding: 6px 12px 4px; }
+.sb-folder { display: flex; align-items: center; gap: 10px; padding: 7px 12px; border-radius: 10px; font-size: 14px; color: var(--text2); text-align: start; }
+.sb-folder b { margin-inline-start: auto; font-weight: 500; font-size: 12px; color: var(--text3); }
+.sb-folder.on { color: var(--primary); background: var(--primary-soft); }
+.sb-sync { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 8px 12px; border-radius: 10px; font-size: 12.5px; color: var(--text2); text-align: start; }
+.sb-sync svg { flex: none; color: var(--primary); }
+.sb-sync.bad, .sb-sync.bad svg { color: var(--coral); }
+.sb-keys { display: flex; align-items: center; gap: 10px; margin-top: auto; padding: 8px 12px; border-radius: 10px; font-size: 13px; color: var(--text3); }
+/* Tablet: icons only */
+body.lay-tab .sidebar { padding-inline: 10px; align-items: stretch; }
+body.lay-tab .sb-brand span, body.lay-tab .sb-item span, body.lay-tab .sb-new span, body.lay-tab .sb-group,
+body.lay-tab .sb-sync span, body.lay-tab .sb-keys { display: none; }
+body.lay-tab .sb-brand { justify-content: center; padding-inline: 0; }
+body.lay-tab .sb-item, body.lay-tab .sb-sync { justify-content: center; padding-inline: 0; }
+body.lay-tab .sb-badge { position: absolute; top: 3px; inset-inline-end: 6px; min-width: 17px; height: 17px; line-height: 17px; font-size: 10.5px; padding: 0 4px; }
+
+/* Content area */
+body.lay-desk .view { max-width: 1120px; padding: 26px 36px 56px; }
+body.lay-tab .view { max-width: 760px; padding-bottom: 56px; }
+body.split .view, body.lay-desk[data-tab="settings"] .view { max-width: 780px; }
+body.lay-desk .fab { display: none; }
+body.lay-desk .undo, body.lay-tab .undo { bottom: 24px; }
+body.lay-desk .add-page-btn { height: 50px; }
+
+/* Detail panel: split for tasks/notes, floating panel elsewhere */
+body.lay-desk .page { inset: 0 auto 0 0; width: var(--panel-w); height: 100vh; z-index: 35; border-right: var(--border); }
+body.lay-desk.panel-open .page { box-shadow: var(--shadow-lg); }
+body.lay-desk .page .page-body { padding-inline: 28px; }
+.page.placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 4px; color: var(--text2); background: var(--bg); }
+.page.placeholder svg.art { width: 140px; height: 105px; opacity: .8; margin-bottom: 8px; }
+.page.placeholder b { font-family: var(--f-head); font-size: 18px; color: var(--ink); }
+.page.placeholder p { margin: 0; font-size: 14px; }
+
+/* Dialogs become centred modals */
+body.lay-desk .sheet, body.lay-tab .sheet { top: 6vh; bottom: 6vh; inset-inline: 0; max-width: 640px; border-radius: 22px; animation: peekIn .25s var(--ease); }
+body.lay-desk .sheet.mini, body.lay-tab .sheet.mini { top: 12vh; bottom: auto; max-height: 76vh; }
+body.lay-desk .sheet::before, body.lay-tab .sheet::before { display: none; }
+
+/* Desktop home dashboard */
+.dash { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.dash-stats { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+.dash-stats b { font-family: var(--f-head); font-size: 16px; }
+.dash-side .search-note small { white-space: nowrap; }
+
+/* Desktop calendar: big month with task titles */
+body.lay-desk .cal-view-desk { max-width: 1280px; }
+.cal-view-desk .cal-head { gap: 10px; margin-top: 8px; }
+.cal-view-desk .cal-head h2 { min-width: 150px; text-align: center; }
+.cal-desk { display: grid; grid-template-columns: minmax(0, 1.75fr) minmax(280px, 1fr); gap: 24px; align-items: start; margin-top: 14px; }
+.big-cal { padding: 14px; }
+.big-cal .grid7 { gap: 6px; }
+.bday { min-height: 104px; display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px; border-radius: 12px;
+  border: var(--border); background: var(--bg); text-align: start; overflow: hidden; }
+.bday.empty-day { border: 0; background: transparent; }
+.bnum { font-size: 13px; font-weight: 600; color: var(--text2); padding: 0 2px 2px; font-variant-numeric: tabular-nums; }
+.bday.today .bnum { color: var(--on-primary); background: var(--primary); border-radius: 999px; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; }
+.bday.sel { border: 2px solid var(--primary); padding: 5px; }
+.bev { display: block; width: 100%; direction: rtl; font-size: 11.5px; line-height: 1.4; padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--pc) 13%, transparent);
+  border-right: 3px solid var(--pc); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
+.bev.done { text-decoration: line-through; color: var(--text3); }
+.bmore { font-size: 11px; color: var(--text2); padding: 0 4px; }
+.cal-day .sec-head:first-child { margin-top: 0; }
+.cal-day .add-page-btn { margin: 0 0 14px; }
+body.lay-desk .tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* The sidebar has the add button on desktop; the calendar keeps its own. */
+body.lay-desk .view > .add-page-btn { display: none; }
+body.lay-desk .view > .home-head + .add-page-btn + * { margin-top: 18px; }

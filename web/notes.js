@@ -182,7 +182,8 @@
     const tasks = A.db.tasks.filter(t => t.noteId === n.id).length;
     const color = n.color || (f && f.color) || 'transparent';
     return `<div class="swipe" data-swipe-note="${n.id}"><div class="swipe-bg note-bg"><span class="done">${ni('pin')} ${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}</span><span class="del">${ni('trash')} حذف</span></div>
-      <div class="note-row" data-act="noteOpen" data-id="${n.id}" style="--nc:${color}">
+      <div class="note-row ${ui.page && ui.page.type === 'note' && ui.page.id === n.id ? 'current' : ''}" data-act="noteOpen" data-id="${n.id}" style="--nc:${color}">
+        <span class="row-acts"><button data-act="noteRowPin" data-id="${n.id}" title="${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}" aria-label="${n.pinned ? 'إلغاء التثبيت' : 'تثبيت'}">${ni('pin')}</button><button data-act="noteRowDel" data-id="${n.id}" title="حذف" aria-label="حذف">${ni('trash')}</button></span>
         <div class="nr-top"><div class="nr-title">${n.pinned ? `<span class="pinmark">${ni('pin')}</span>` : ''}${n.locked ? `<span class="pinmark">${ni('lock')}</span>` : ''}${hl(displayTitle(n), q)}</div><span class="nr-date">${dateLabel(n.updatedAt)}</span></div>
         <div class="nr-prev">${snippet(n, q)}</div>
         ${(f || chk || tasks || n.date || n.photoId) ? `<div class="nr-meta">${f ? `<span><i class="fdot" style="background:${f.color}"></i>${esc(f.name)}</span>` : ''}${chk ? `<span>${ni('chk')} ${chk.done}/${chk.total}</span>` : ''}${tasks ? `<span>${ni('task')} ${tasks} مهمة</span>` : ''}${n.date ? `<span>${ni('cal')} ${F.short(new Date(n.date + 'T00:00'))}</span>` : ''}${n.photoId ? `<span>${ni('image')}</span>` : ''}</div>` : ''}
@@ -215,6 +216,9 @@
     </div>`;
   };
   EXT.tabs.push({ id: 'notes', title: 'الملاحظات', icon: 'note', at: 2 });
+  // Desktop sidebar: note folders under the sections.
+  EXT.sidebarExtra.push(() => `<div class="sb-group"><div class="sb-label">مجلدات الملاحظات</div>${db().noteFolders.map(f =>
+    `<button class="sb-folder ${ui.tab === 'notes' && ui.notes.folder === f.id ? 'on' : ''}" data-act="noteFolderNav" data-v="${f.id}"><i class="fdot" style="background:${f.color}"></i><span>${esc(f.name)}</span><b>${db().notes.filter(n => n.folderId === f.id).length}</b></button>`).join('')}</div>`);
 
   // ---------- Note page ----------
   function linkedTasksHtml(n) {
@@ -252,6 +256,9 @@
 
   function openNote(id, anim = true) {
     const n = getNote(id); if (!n) return;
+    if (ui.page && ui.page.type === 'note' && ui.page.id === id) return;
+    if (ui.page && ui.page.type === 'task' && A.closeAnyPage && !A.closeAnyPage()) return;
+    if (ui.page && ui.page.type === 'note') { flushSave(); const cur = getNote(ui.page.id); if (cur && !cur.locked && !(cur.title || '').trim() && !plainText(cur.html)) db().notes = db().notes.filter(x => x !== cur); }
     flushSave();
     if (n.locked) {
       if (!sessionKey) { ui.pinFor = { action: 'open', id }; A.openSheet('pin'); return; }
@@ -259,7 +266,7 @@
         .catch(() => A.toast('تعذر فتح الملاحظة.'));
       return;
     }
-    ui.pageText = null; ui.page = { type: 'note', id, anim }; ui.snap = { title: n.title, html: n.html };
+    ui.pageText = null; ui.page = { type: 'note', id, anim: anim && !ui.page }; ui.snap = { title: n.title, html: n.html };
     A.render();
   }
   function closeNote() {
@@ -512,6 +519,9 @@
     noteOpen: el => openNote(el.dataset.id),
     noteOpenFromTask: el => { A.closeTaskPage(); openNote(el.dataset.id); },
     noteBack: () => closeNote(),
+    noteRowPin: el => { const n = getNote(el.dataset.id); if (n) { n.pinned = !n.pinned; A.persist(); } },
+    noteRowDel: el => { const n = getNote(el.dataset.id); if (n) { flushSave(); trashNote(n); } },
+    noteFolderNav: el => { if (A.closeAnyPage && !A.closeAnyPage()) return; ui.tab = 'notes'; ui.notes.folder = el.dataset.v; A.render(); },
     noteFolder: el => { ui.notes.folder = el.dataset.v; A.render(); },
     noteTemplates: () => A.openSheet('noteTemplatesSheet'),
     noteFromTpl: el => { const t = TEMPLATES.find(x => x.id === el.dataset.v); ui.sheet = null; newNote({ title: t.title(), html: t.html }); },
@@ -609,7 +619,11 @@
   document.addEventListener('touchmove', e => { if (!lp) return; const t = e.touches[0]; if (Math.abs(t.clientX - lp.x) > 8 || Math.abs(t.clientY - lp.y) > 8) { clearTimeout(lp.timer); lp = null; } }, { passive: true });
   document.addEventListener('touchend', () => { if (lp) { clearTimeout(lp.timer); lp = null; } });
   document.addEventListener('click', e => { if (swallow && !e.target.closest('.peek-card')) { e.stopPropagation(); e.preventDefault(); } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest('.note-row')) e.preventDefault(); });
+  document.addEventListener('contextmenu', e => {
+    const row = e.target.closest('.note-row[data-act="noteOpen"]'); if (!row) return;
+    e.preventDefault();
+    if (matchMedia('(pointer: fine)').matches) peek(row.dataset.id); // mouse: right-click = quick preview + actions
+  });
 
   function peek(id) {
     const n = getNote(id); if (!n) return;
