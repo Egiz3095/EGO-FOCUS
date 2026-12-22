@@ -1153,7 +1153,14 @@
   // and the manual Add button always works instantly. Edit mode never
   // auto-saves — keywords there only fill the fields.
   const AutoAdd = {
-    DELAY_MS: 3000,
+    DELAY_MS: 8000, // default wait after the last dictated word (was 3 s: too short to think)
+    CHOICES: [5, 8, 12],
+    // 0 = auto-add off. Old installs without a chosen delay get the default.
+    delayMs(settings) {
+      if (!settings || settings.autoAddAfterDictation === false) return 0;
+      const s = +settings.autoAddDelay;
+      return AutoAdd.CHOICES.includes(s) ? s * 1000 : AutoAdd.DELAY_MS;
+    },
     eligible(state) {
       return !!(state && state.enabled && !state.editing && !state.cancelled && !state.composing &&
         state.title && state.title.trim() && state.parsed && state.parsed.title && state.parsed.title.trim());
@@ -1358,7 +1365,7 @@
   const Sync = {
     KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['fs', 'focusSessions']],
     SETTINGS: ['appearance', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
-      'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
+      'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'autoAddDelay', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
     ID: /^[A-Za-z0-9_.-]{1,80}$/,
     records(db) {
       const out = new Map();

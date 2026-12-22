@@ -1200,3 +1200,4 @@ body.dragging-task .bday:not(.empty-day), body.dragging-task .wk-col { box-shado
 .rv-acts button.danger { background: var(--coral-soft); color: var(--coral); }
 .rv-split { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
 .rv-split textarea { width: 100%; min-height: 90px; border: var(--border); border-radius: 12px; padding: 10px; background: var(--card-2); resize: vertical; }
+.auto-chip.paused { display: block; text-align: center; background: var(--card-2); color: var(--text2); }
