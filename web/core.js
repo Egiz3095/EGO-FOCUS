@@ -1257,6 +1257,74 @@
     meta(id, dark) { const t = Themes.get(id); return dark ? t.metaDark : t.metaLight; }
   };
 
-  const api = { Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+  // ---------- Multi-device sync (4.0): pure record helpers ----------
+  // The app keeps one JSON object; sync works on records inside it, keyed
+  // "kind:id" (settings per key as "s:<name>"). Device-local state (fired
+  // reminders, push subscription, backup dates) never syncs.
+  const Sync = {
+    KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['fs', 'focusSessions']],
+    SETTINGS: ['appearance', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
+      'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded'],
+    ID: /^[A-Za-z0-9_.-]{1,80}$/,
+    records(db) {
+      const out = new Map();
+      for (const [k, name] of Sync.KINDS)
+        for (const r of (db && db[name]) || []) if (r && typeof r.id === 'string' && Sync.ID.test(r.id)) out.set(k + ':' + r.id, r);
+      const st = (db && db.settings) || {};
+      for (const key of Sync.SETTINGS) if (st[key] !== undefined && st[key] !== null) out.set('s:' + key, st[key]);
+      return out;
+    },
+    // Apply one remote record (value null = deleted). Returns true if db changed.
+    apply(db, key, value) {
+      const i = key.indexOf(':'), kind = key.slice(0, i), id = key.slice(i + 1);
+      if (kind === 's') {
+        if (!Sync.SETTINGS.includes(id)) return false;
+        db.settings = db.settings || {};
+        if (value === null) { if (!(id in db.settings)) return false; delete db.settings[id]; return true; }
+        db.settings[id] = value; return true;
+      }
+      const name = (Sync.KINDS.find(x => x[0] === kind) || [])[1];
+      if (!name || !Sync.ID.test(id)) return false;
+      const arr = db[name] = Array.isArray(db[name]) ? db[name] : [];
+      const idx = arr.findIndex(r => r && r.id === id);
+      if (value === null) { if (idx < 0) return false; arr.splice(idx, 1); return true; }
+      if (!value || typeof value !== 'object' || value.id !== id) return false;
+      if (idx >= 0) arr[idx] = value; else arr.push(value);
+      return true;
+    },
+    // FNV-1a 32-bit: cheap change detection without storing copies.
+    hash(str) {
+      let h = 0x811c9dc5;
+      for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+      return (h >>> 0).toString(36) + '.' + str.length.toString(36);
+    },
+    // Local change times for a join: a record keeps its own updatedAt so
+    // the existing synced data (usually newer) wins on the same id.
+    localTime(key, r) {
+      if (key.startsWith('s:')) return 0;
+      const t = r && (r.updatedAt || r.deletedAt || r.completedAt || r.createdAt);
+      const ms = t ? new Date(t).getTime() : 0;
+      return isNaN(ms) ? 0 : ms;
+    },
+    // Last write wins; a tie keeps the local version.
+    remoteWins(localDirtyTs, remoteTs) { return localDirtyTs == null || remoteTs > localDirtyTs; },
+    // Pairing code: 20 random bytes, Crockford base32 (no I/L/O/U), shown as
+    // EGO-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX.
+    ALPHA: '0123456789ABCDEFGHJKMNPQRSTVWXYZ',
+    makeCode(bytes) {
+      let bits = 0, val = 0, out = '';
+      for (const b of bytes) { val = (val << 8) | b; bits += 8; while (bits >= 5) { out += Sync.ALPHA[(val >>> (bits - 5)) & 31]; bits -= 5; } }
+      if (bits > 0) out += Sync.ALPHA[(val << (5 - bits)) & 31];
+      return 'EGO-' + out.match(/.{1,4}/g).join('-');
+    },
+    normCode(input) {
+      let s = String(input || '').toUpperCase().trim();
+      const hash = s.match(/#SYNC=([A-Z0-9-]+)/); if (hash) s = hash[1];
+      s = s.replace(/^EGO-?/, '').replace(/[^0-9A-Z]/g, '').replace(/O/g, '0').replace(/[IL]/g, '1');
+      return s.length === 32 && [...s].every(c => Sync.ALPHA.includes(c)) ? s : null;
+    }
+  };
+
+  const api = { Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

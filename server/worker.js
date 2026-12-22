@@ -4,6 +4,10 @@
  * due reminders with standard Web Push (VAPID + aes128gcm), using WebCrypto only. */
 
 const ALLOWED_ORIGINS = ['https://egiz3095.github.io'];
+// Sync limits (per space = one person's devices sharing one sync code).
+const SYNC = { MAX_ITEM: 1900000, MAX_SPACE: 300 * 1024 * 1024, MAX_PUSH: 40, PAGE_BYTES: 3 * 1024 * 1024, PAGE_ITEMS: 400 };
+const validSpace = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
+const validKey = k => typeof k === 'string' && /^[a-z]{1,3}(:[A-Za-z0-9_.-]{1,80})?$/.test(k);
 const MAX_REMINDERS = 300;
 const enc = new TextEncoder();
 
@@ -78,10 +82,12 @@ async function sendPush(env, vapid, device, message) {
 }
 
 // ---------- HTTP API ----------
+let extraOrigins = [];
 function cors(req) {
   const origin = req.headers.get('Origin') || '';
+  const allowed = ALLOWED_ORIGINS.includes(origin) || extraOrigins.includes(origin);
   return {
-    'Access-Control-Allow-Origin': ALLOWED_ORIGINS.includes(origin) ? origin : ALLOWED_ORIGINS[0],
+    'Access-Control-Allow-Origin': allowed ? origin : ALLOWED_ORIGINS[0],
     'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
     'Access-Control-Allow-Headers': 'Content-Type',
     'Access-Control-Max-Age': '86400', Vary: 'Origin'
@@ -90,7 +96,48 @@ function cors(req) {
 const json = (req, data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json', ...cors(req) } });
 const validId = id => typeof id === 'string' && /^[A-Za-z0-9-]{16,64}$/.test(id);
 
+// ---------- Encrypted sync ----------
+// Items are opaque ciphertext keyed by "kind:id". ts is the client's
+// change time (corrected to server time by the client); last write wins.
+// Deletions are tombstones (del=1, empty data). Readers page by seq.
+async function syncPull(req, env, data) {
+  const since = Math.max(0, Math.floor(Number(data.since) || 0));
+  const rows = await env.DB.prepare('SELECT k, ts, del, data, seq FROM sync_items WHERE space = ? AND seq > ? ORDER BY seq LIMIT ?')
+    .bind(data.space, since, SYNC.PAGE_ITEMS).all();
+  const items = []; let bytes = 0, cursor = since;
+  for (const r of rows.results) {
+    if (items.length && bytes + r.data.length > SYNC.PAGE_BYTES) break;
+    items.push({ k: r.k, ts: r.ts, del: !!r.del, data: r.data }); bytes += r.data.length; cursor = r.seq;
+  }
+  const more = items.length < rows.results.length || rows.results.length === SYNC.PAGE_ITEMS;
+  return json(req, { ok: true, items, cursor, more, now: Date.now() });
+}
+async function syncPush(req, env, data) {
+  const now = Date.now();
+  const list = Array.isArray(data.items) ? data.items : [];
+  if (list.length > SYNC.MAX_PUSH) return json(req, { error: 'too many items' }, 413);
+  const space = await env.DB.prepare('SELECT bytes FROM sync_spaces WHERE space = ?').bind(data.space).first();
+  let incoming = 0;
+  const stmts = [env.DB.prepare('INSERT OR IGNORE INTO sync_spaces (space, seq, bytes, created_at, updated_at) VALUES (?, 0, 0, ?, ?)').bind(data.space, now, now)];
+  for (const it of list) {
+    if (!it || !validKey(it.k)) return json(req, { error: 'bad key' }, 400);
+    const del = it.del ? 1 : 0, body = del ? '' : String(it.data || '');
+    if (!del && !body) return json(req, { error: 'empty item' }, 400);
+    if (body.length > SYNC.MAX_ITEM) return json(req, { error: 'item too large' }, 413);
+    // Never trust a client clock in the future by more than a minute.
+    const ts = Math.min(Math.max(0, Math.floor(Number(it.ts) || 0)), now + 60000);
+    incoming += body.length;
+    stmts.push(env.DB.prepare(`INSERT INTO sync_items (space, k, ts, del, data, size) VALUES (?, ?, ?, ?, ?, ?)
+      ON CONFLICT(space, k) DO UPDATE SET ts = excluded.ts, del = excluded.del, data = excluded.data, size = excluded.size
+      WHERE excluded.ts >= sync_items.ts`).bind(data.space, it.k, ts, del, body, body.length));
+  }
+  if ((space ? space.bytes : 0) + incoming > SYNC.MAX_SPACE) return json(req, { error: 'space full' }, 507);
+  await env.DB.batch(stmts);
+  return json(req, { ok: true, now: Date.now() });
+}
+
 async function handle(req, env) {
+  if (env.EXTRA_ORIGINS) extraOrigins = String(env.EXTRA_ORIGINS).split(',');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
   if (req.method === 'GET' && url.pathname === '/vapid') return json(req, { publicKey: (await getVapid(env)).publicKey });
@@ -98,6 +145,10 @@ async function handle(req, env) {
   if (req.method !== 'POST') return json(req, { error: 'not found' }, 404);
 
   let data; try { data = await req.json(); } catch (e) { return json(req, { error: 'bad json' }, 400); }
+  if (url.pathname === '/sync/pull' || url.pathname === '/sync/push') {
+    if (!validSpace(data.space)) return json(req, { error: 'bad space' }, 400);
+    return url.pathname === '/sync/pull' ? syncPull(req, env, data) : syncPush(req, env, data);
+  }
   if (!validId(data.deviceId)) return json(req, { error: 'bad device' }, 400);
   const now = Date.now();
 
