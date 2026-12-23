@@ -65,7 +65,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'calm', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'pure', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -78,6 +78,8 @@
     db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
     if (db.settings.briefEnabled && !db.settings.morningTime) db.settings.morningTime = db.settings.briefTime || '08:00';
     db.settings.top3 = window.EGOCore.Home.sanitizeTop3(db.settings.top3, now());
+    // 5.4: «أبيض نقي» is the app's look; installs still on the old default move to it once.
+    if (!db.settings.paletteV54) { if (db.settings.colorTheme === 'calm' || !db.settings.colorTheme) db.settings.colorTheme = 'pure'; db.settings.paletteV54 = true; }
     db.settings.colorTheme = window.EGOCore.Themes.sanitize(db.settings.colorTheme);
   }
   function save() {
@@ -1418,7 +1420,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.3';
+  const WEB_VERSION = '5.4';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

@@ -1347,13 +1347,14 @@
   // catalogue for the Settings picker, meta theme-color and sanitising.
   const Themes = {
     list: [
+      { id: 'pure',   name: 'أبيض نقي',     bg: '#FFFFFF', card: '#F4F4F4', primary: '#111111', alert: '#D1343A', metaLight: '#FFFFFF', metaDark: '#0A0A0A' },
       { id: 'calm',   name: 'هادئ احترافي', bg: '#F7F8F7', card: '#FFFFFF', primary: '#0B6B57', alert: '#C23B22', metaLight: '#F7F8F7', metaDark: '#141716' },
       { id: 'blue',   name: 'أزرق ليلي',    bg: '#EEF2F8', card: '#FFFFFF', primary: '#1D4E89', alert: '#C23B22', metaLight: '#EEF2F8', metaDark: '#0D1522' },
       { id: 'sand',   name: 'دافئ رملي',    bg: '#F6F0E6', card: '#FFFCF5', primary: '#8A5A2B', alert: '#C75146', metaLight: '#F6F0E6', metaDark: '#171310' },
       { id: 'violet', name: 'بنفسجي هادئ',  bg: '#F3F0FA', card: '#FFFFFF', primary: '#5B4B9E', alert: '#C23B22', metaLight: '#F3F0FA', metaDark: '#14101F' },
       { id: 'black',  name: 'أسود فاخر',    bg: '#101010', card: '#1C1C1C', primary: '#C9A227', alert: '#E4572E', metaLight: '#F7F2E7', metaDark: '#101010' }
     ],
-    sanitize(id) { return Themes.list.some(t => t.id === id) ? id : 'calm'; },
+    sanitize(id) { return Themes.list.some(t => t.id === id) ? id : 'pure'; },
     get(id) { return Themes.list.find(t => t.id === Themes.sanitize(id)); },
     meta(id, dark) { const t = Themes.get(id); return dark ? t.metaDark : t.metaLight; }
   };
