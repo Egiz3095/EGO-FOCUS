@@ -1628,7 +1628,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6.1';
+  const WEB_VERSION = '5.6.2';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2303,6 +2303,17 @@
     if (e.data.type === 'EGO_OPEN_TASK') { const t = S.get(e.data.id); if (t) openEditor(t); }
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { NQ.drain(); setTimeout(maybePlan, 400); } });
+  // One window (5.6.2): launching again (taskbar, shortcut, notification)
+  // focuses the open window and hands it the link instead of opening another.
+  if ('launchQueue' in window) window.launchQueue.setConsumer(p => {
+    if (!p || !p.targetURL) return;
+    const q = new URL(p.targetURL).searchParams, id = q.get('task'), a = window.EGOCore.DeepLink.parse('?' + q.toString());
+    if (id && S.get(id)) openEditor(S.get(id));
+    else if (a === 'add-task') { ui.tab = 'tasks'; render(); openTaskPage(); }
+    else if (a === 'voice-task') openVoiceTask();
+    else if (a === 'add-note') { ui.tab = 'notes'; render(); if (EXT.acts.noteNew) EXT.acts.noteNew(); }
+    else if (a === 'today') { ui.tab = 'home'; render(); }
+  });
   const startTask = new URLSearchParams(location.search).get('task');
   if (startTask && S.get(startTask)) openEditor(S.get(startTask));
   else setTimeout(maybePlan, 600);
