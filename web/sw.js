@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v48';
-const SHELL = ['./', 'index.html', 'styles.css?v=48', 'push-config.js?v=48', 'core.js?v=48', 'notes.js?v=48', 'sync.js?v=48', 'desktop.js?v=48', 'app.js?v=48', 'manifest.webmanifest?v=48',
-  'fonts.css?v=48', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v49';
+const SHELL = ['./', 'index.html', 'styles.css?v=49', 'push-config.js?v=49', 'core.js?v=49', 'notes.js?v=49', 'sync.js?v=49', 'desktop.js?v=49', 'app.js?v=49', 'manifest.webmanifest?v=49',
+  'fonts.css?v=49', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
@@ -33,6 +33,11 @@ const BUTTONS = [{ action: 'done', title: 'تم' }, { action: 'hour', title: 'أ
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
   const task = taskOf(d.tag), max = (self.Notification && Notification.maxActions) || 2;
+  // Icon number while the app is closed (5.6.2): the app put it in the tag.
+  const b = /\|b(\d+)$/.exec(d.tag || '');
+  if (b && self.navigator && self.navigator.setAppBadge) {
+    try { +b[1] > 0 ? self.navigator.setAppBadge(+b[1]) : self.navigator.clearAppBadge && self.navigator.clearAppBadge(); } catch (err) {}
+  }
   e.waitUntil(self.registration.showNotification(d.title || 'EGO FOCUS', {
     body: d.body || 'لديك تذكير', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl',
     data: { task, title: d.title, body: d.body }, actions: task ? BUTTONS.slice(0, max) : []

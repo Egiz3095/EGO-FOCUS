@@ -513,6 +513,12 @@
       const fs = window.EGOCore.Focus.active(db.focusSessions || []);
       const fEnd = fs && window.EGOCore.Focus.endsAt(fs);
       if (fEnd && fEnd > n) out.push({ id: 'focus|' + fs.id + '|' + fEnd.getTime(), at: fEnd.getTime(), title: 'EGO FOCUS — انتهى التركيز', body: s.pushShowTitles ? 'انتهت جلسة التركيز «' + fs.title + '». أحسنت!' : 'انتهت جلسة التركيز. أحسنت!' });
+      // Badge for when the app is closed (5.6.2): each reminder carries the
+      // number the icon should show at its time (open tasks due before the
+      // end of that day, as known now); the service worker sets it on arrival.
+      const open = db.tasks.filter(t => !t.completed).map(t => due(t).getTime()).sort((x, y) => x - y);
+      const countAt = ms => { const end = D.addDays(D.startOfDay(new Date(ms)), 1).getTime(); let c = 0; for (const d of open) { if (d < end) c++; else break; } return Math.min(c, 99); };
+      out.forEach(r => { r.id = String(r.id).slice(0, 110) + '|b' + countAt(r.at); });
       return out.sort((a, b) => a.at - b.at).slice(0, 300);
     },
     _timer: null,
@@ -1628,7 +1634,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6.1';
+  const WEB_VERSION = '5.6.2';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

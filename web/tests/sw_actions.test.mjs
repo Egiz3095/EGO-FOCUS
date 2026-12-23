@@ -17,6 +17,7 @@ const self = {
   skipWaiting() {}
 };
 const Notification = { maxActions: 3 }; self.Notification = Notification;
+const badges = []; self.navigator = { setAppBadge: n => badges.push(n), clearAppBadge: () => badges.push(0) };
 const ctx = { self, indexedDB, caches: { open: async () => ({ addAll: async () => {} }), keys: async () => [] }, fetch: async (u, i) => { fetched.push({ u, body: JSON.parse(i.body) }); return { ok: true }; },
   Notification, URL, Date, JSON, Promise, String, Number, encodeURIComponent, console };
 vm.createContext(ctx); vm.runInContext(fs.readFileSync(path.join(dir, '..', 'sw.js'), 'utf8'), ctx);
@@ -51,4 +52,9 @@ await fire('notificationclick', { action: '', notification: note('abc-123|0|1700
 ok('tapping the reminder opens the task', opened[0] === './?task=abc-123');
 await fire('notificationclick', { action: '', notification: note('summary|morning|1', {}) });
 ok('tapping a summary opens the app', opened[1] === './');
+await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'z', tag: 'abc-123|0|1700|b6' }) } });
+ok('icon number set from the reminder (app closed)', badges[badges.length - 1] === 6);
+ok('…and the buttons still know the task', shown[shown.length - 1].opts.data.task === 'abc-123');
+await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'z', tag: 'summary|evening|1|b0' }) } });
+ok('zero clears the number', badges[badges.length - 1] === 0);
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
