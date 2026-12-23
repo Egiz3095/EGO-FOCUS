@@ -30,6 +30,7 @@
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>', book: '<path d="M4 4h6a3 3 0 0 1 3 3v13a2 2 0 0 0-2-2H4zM20 4h-6a3 3 0 0 0-1 .2"/><path d="M20 4v14h-7"/>',
     heart: '<path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8z"/>', grid: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     hour: '<path d="M6 2h12M6 22h12M7 2c0 6 10 6 10 10S7 16 7 22M17 2c0 6-10 6-10 10s10 4 10 10"/>', lock: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+    copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
     share: '<path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/>', msg: '<path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>',
     star: '<path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6-5.4-3-5.4 3 1.1-6L3.2 9.4l6.1-.8z"/>',
     search: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/>',
@@ -65,7 +66,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], settings: { appearance: 'system', colorTheme: 'pure', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], taskTrash: [], settings: { morningPlan: true, lastPlan: '', textSize: 'm', tipsSeen: [], appearance: 'system', colorTheme: 'pure', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -75,6 +76,10 @@
     db.fired = db.fired || [];
     db.focusSessions = window.EGOCore.Focus.sanitize(db.focusSessions);
     db.templates = window.EGOCore.Ideas.sanitizeTemplates(db.templates);
+    // Deleted tasks stay 30 days (5.6).
+    const cut = Date.now() - 30 * 86400000;
+    db.taskTrash = (Array.isArray(db.taskTrash) ? db.taskTrash : []).filter(x => x && x.task && new Date(x.deletedAt).getTime() > cut);
+    if (!Array.isArray(db.settings.tipsSeen)) db.settings.tipsSeen = [];
     db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
     if (db.settings.briefEnabled && !db.settings.morningTime) db.settings.morningTime = db.settings.briefTime || '08:00';
     db.settings.top3 = window.EGOCore.Home.sanitizeTop3(db.settings.top3, now());
@@ -135,8 +140,10 @@
     },
     remove(t) {
       const idx = db.tasks.indexOf(t), events = db.events.filter(e => e.taskId === t.id);
-      db.tasks = db.tasks.filter(x => x !== t); db.events = db.events.filter(e => e.taskId !== t.id); persist();
-      undoBar('حُذفت «' + t.title + '»', () => { db.tasks.splice(Math.min(idx, db.tasks.length), 0, t); db.events.push(...events); persist(); });
+      const entry = { id: t.id, deletedAt: now().toISOString(), task: t, events };
+      db.tasks = db.tasks.filter(x => x !== t); db.events = db.events.filter(e => e.taskId !== t.id);
+      db.taskTrash = [entry, ...(db.taskTrash || []).filter(x => x.id !== t.id)].slice(0, 300); persist();
+      undoBar('اتنقلت «' + t.title + '» للمحذوفات', () => { db.taskTrash = db.taskTrash.filter(x => x !== entry); db.tasks.splice(Math.min(idx, db.tasks.length), 0, t); db.events.push(...events); persist(); });
     },
     postpone(t) {
       const from = t.due, to = window.EGOCore.Swipe.postponeDate(due(t), now()), count = t.postponeCount || 0;
@@ -290,7 +297,7 @@
     chunkDel(key) { return Files._tx('chunks', 'readwrite', s => s.delete(key)); },
     size: n => n < 1024 ? n + ' بايت' : n < 1048576 ? Math.round(n / 1024) + ' ك.ب' : (n / 1048576).toFixed(1) + ' م.ب',
     kind: f => /^image\//.test(f.type) ? 'image' : (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) ? 'pdf' : 'file',
-    referenced() { const ids = new Set(); [...db.tasks, ...(db.templates || []), ui.editDraft || {}].forEach(t => (t.files || []).forEach(f => ids.add(f.id))); return ids; },
+    referenced() { const ids = new Set(); [...db.tasks, ...(db.templates || []), ...(db.taskTrash || []).map(x => x.task), ui.editDraft || {}].forEach(t => (t.files || []).forEach(f => ids.add(f.id))); return ids; },
     // Delete stored files that no task points to any more (after deletes).
     async gc() { try { const keep = Files.referenced(); for (const id of await Files.keys()) if (!keep.has(id)) await Files.del(id); } catch (e) { /* storage unavailable */ } }
   };
@@ -592,6 +599,7 @@
     const dark = a === 'dark' || (a === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     document.documentElement.dataset.palette = window.EGOCore.Themes.sanitize(db.settings.colorTheme);
+    document.documentElement.dataset.text = ['l', 'xl'].includes(db.settings.textSize) ? db.settings.textSize : 'm';
     document.querySelectorAll('meta[name=theme-color]').forEach(m =>
       m.setAttribute('content', window.EGOCore.Themes.meta(db.settings.colorTheme, dark)));
   }
@@ -687,10 +695,16 @@
     const q = ui.homeSearch.trim(); if (!q) return '';
     const notes = (db.notes || []).map(x => ({ id: x.id, title: noteTitle(x), locked: !!x.locked,
       text: x.locked ? '' : (x.html || '').replace(/<[^>]+>/g, ' '), updatedAt: x.updatedAt, raw: x }));
-    const r = window.EGOCore.Home.search(db.tasks, notes, q);
+    const f = window.EGOCore.QSearch.parse(q, now());
+    let r, understood = '';
+    if (f.active) {
+      r = { tasks: window.EGOCore.QSearch.filter(db.tasks, f, now()), notes: f.text && !f.status ? window.EGOCore.Home.search([], notes, f.text).notes : [] };
+      const lab = x => CATEGORIES.some(c => c[0] === x) ? label(CATEGORIES, x) : x;
+      understood = `<div class="understood">${icon('search')}<span>فهمت:</span>${f.labels.map(x => `<span class="chip on">${esc(lab(x))}</span>`).join('')}${f.text ? `<span class="chip">«${esc(f.text)}»</span>` : ''}</div>`;
+    } else r = window.EGOCore.Home.search(db.tasks, notes, q);
     if (!r.tasks.length && !r.notes.length)
-      return `<div class="search-results">${empty('list', 'لا نتائج', 'لا مهمة ولا ملاحظة تطابق «' + esc(q) + '».')}</div>`;
-    let html = '<div class="search-results">';
+      return `<div class="search-results">${understood}${empty('list', 'لا نتائج', 'لا مهمة ولا ملاحظة تطابق «' + esc(q) + '».')}</div>`;
+    let html = '<div class="search-results">' + understood;
     if (r.tasks.length) html += secHead('مهام', r.tasks.length) + r.tasks.map(t => taskRow(t, { star: true })).join('');
     if (r.notes.length) html += secHead('ملاحظات', r.notes.length) + r.notes.map(x =>
       `<button class="search-note" data-act="noteOpen" data-id="${x.id}">${icon('book')}<span><b>${esc(x.title)}</b><small>${x.locked ? 'ملاحظة مقفلة' : esc(x.text.replace(/\s+/g, ' ').trim().slice(0, 90))}</small></span></button>`).join('');
@@ -728,13 +742,14 @@
       ${!isStandalone() && layout() === 'phone' ? `<div class="install">${icon('share')}<div>لتثبيت التطبيق على الآيفون: اضغط زر <b>المشاركة</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div></div>` : ''}
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
         <button type="button" class="mic-btn" data-act="dictate" data-for="homeSearch" aria-label="إملاء صوتي للبحث">${icon('mic')}</button></div>
-      <div id="homeSearchResults">${searchResultsHtml()}</div>` : ''}
+      ${ui.homeSearch ? '' : tipHtml('search')}<div id="homeSearchResults">${searchResultsHtml()}</div>` : ''}
       ${addButton('task')}`;
     if (window.EGOCore.Backup.needsReminder(db.settings.lastBackupAt, db.settings.backupRemindDismissedAt, n, db.tasks.length + (db.notes || []).length > 0))
       html += `<div class="overdue-banner backup-banner">${icon('lock')}<div><b>نسخة احتياطية؟</b><span>بياناتك على الجهاز فقط — احفظ نسخة مشفرة بضغطة.</span></div>
         <button class="add-btn" data-act="exportEnc">حفظ نسخة</button><button class="text-btn" data-act="backupLater">لاحقاً</button></div>`;
     if (isDesk()) return html + homeDashboard(n, over, dayEntries, openToday, pinnedNotes) + '</div>';
     if (!ui.homeSearchOpen) html += nextUpHtml(n);
+    if (!ui.homeSearchOpen && db.tasks.some(t => !t.completed)) html += tipHtml(layout() === 'phone' ? 'lp' : 'ctx');
     html += reviewBanner(n);
     html += top3Html(n);
     if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
@@ -800,7 +815,7 @@
     const st = S.stats('day'), wk = S.stats('week');
     const end = D.addDays(D.startOfDay(n), 1);
     const upcoming = S.pending().filter(t => due(t) >= end).slice(0, 6);
-    let main = nextUpHtml(n) + reviewBanner(n) + top3Html(n);
+    let main = nextUpHtml(n) + (db.tasks.some(t => !t.completed) ? tipHtml('ctx') : '') + reviewBanner(n) + top3Html(n);
     if (over.length) main += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
     main += secHead('خط يومك', openToday) + (dayEntries.length ? timelineHtml(n) : empty('sun', 'يومك صفحة بيضاء', 'اضغط N أو «مهمة جديدة» واكتبها أو املِها بصوتك.'));
@@ -919,6 +934,9 @@
     return `<div class="view"><div class="large-title">الإعدادات</div>
       ${EXT.settingsExtra ? EXT.settingsExtra() : ''}
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
+      <div class="group-title">حجم الخط</div><div class="seg">${[['m', 'عادي'], ['l', 'كبير'], ['xl', 'أكبر']].map(a => `<button class="${(s.textSize || 'm') === a[0] ? 'on' : ''}" data-act="textSize" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
+      <div class="group" style="margin-top:12px"><button class="item btn" data-act="taskTrash">${icon('trash')} المهام المحذوفة <span class="val">${(db.taskTrash || []).length}</span></button>
+        <button class="item btn" data-act="tipsReset">${icon('star')} اعرض التلميحات من الأول</button></div>
       <div class="group-title">ألوان التطبيق</div>
       <div class="theme-grid">${window.EGOCore.Themes.list.map(t => `
         <button class="theme-card ${s.colorTheme === t.id ? 'on' : ''}" data-act="palette" data-v="${t.id}" aria-pressed="${s.colorTheme === t.id}">
@@ -940,6 +958,7 @@
         <label class="item"><span>ملخص الصبح وآخر اليوم</span><span class="switch"><input type="checkbox" data-set="summaryEnabled" ${s.summaryEnabled ? 'checked' : ''}><span></span></span></label>
         ${s.summaryEnabled ? `<div class="item"><span>ملخص الصبح</span><input type="time" data-set="morningTime" value="${s.morningTime || '08:00'}"></div>
         <div class="item"><span>ملخص آخر اليوم</span><input type="time" data-set="eveningTime" value="${s.eveningTime || '21:00'}"></div>` : ''}
+        <div class="item"><span>رتّب يومك الصبح (المتأخر من امبارح)</span><label class="switch"><input type="checkbox" data-set="morningPlan" ${s.morningPlan !== false ? 'checked' : ''}><span></span></label></div>
         <div class="item"><span>لما أفتح التطبيق</span><select data-set="startScreen">${[['home', 'الرئيسية'], ['voice', 'مهمة جديدة بالصوت']].map(([v, l]) => `<option value="${v}" ${(s.startScreen || 'home') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         ${pushSection()}</div>
@@ -1039,6 +1058,8 @@
       <div class="page-body">
       <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
       <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+      ${!t && !d.title && (db.templates || []).length ? `<div class="tpl-chips"><span>${icon('copy')} قوالب:</span>${db.templates.slice(0, 8).map(x => `<button type="button" class="chip" data-act="tplUse" data-id="${x.id}">${esc(x.name)}</button>`).join('')}</div>` : ''}
+      ${!t && !d.title ? tipHtml('voice') : ''}
       ${ui.page.voice && !t && !d.title ? `<button type="button" class="voice-start" data-act="voiceStart">${icon('mic')}<b>اضغط واتكلم</b><small>قول المهمة بموعدها، أو أمر زي «أجّل … لبكرة»</small></button>` : ''}
       <div id="taskHint">${hintHtml(d, effDue)}</div><div id="autoAddChip"></div></div>
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
@@ -1119,6 +1140,7 @@
         <button class="act-big" data-act="actDo" data-a="open">${icon('list')}<span>فتح</span></button>
         ${t.completed ? '' : `<button class="act-big" data-act="actDo" data-a="top3">${icon('star')}<span>${inTop3 ? 'شيل من أهم 3' : 'أهم 3'}</span></button>`}
         <button class="act-big" data-act="actDo" data-a="share">${icon('share')}<span>مشاركة</span></button>
+        <button class="act-big" data-act="actDo" data-a="tpl">${icon('copy')}<span>حفظ كقالب</span></button>
         <button class="act-big danger" data-act="actDo" data-a="delete">${icon('trash')}<span>حذف</span></button></div>
       <div class="acts-sub">${t.completed ? 'إعادة جدولة' : 'تأجيل'}</div><div class="pp-grid">${postponeButtons(t)}</div></div>`;
   }
@@ -1128,7 +1150,51 @@
     else if (a === 'toggle') S.toggleUndo(t);
     else if (a === 'top3') { const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, t.id, now()); if (!tr.ok) toast('اخترت أهم 3 بالفعل — شيل نجمة من واحدة الأول.'); else { db.settings.top3 = tr.state; save(); render(); } }
     else if (a === 'share') shareText(t.title, taskShareText(t));
+    else if (a === 'tpl') {
+      const tpl = window.EGOCore.Ideas.templateFromTask(t, uid());
+      if (tpl) { db.templates = [tpl, ...(db.templates || []).filter(x => x.name !== tpl.name)].slice(0, 30); save(); render(); toast('اتحفظ قالب «' + tpl.name + '» — قول «… من القالب» أو اختاره من صفحة مهمة جديدة.'); }
+    }
     else if (a === 'delete') { if (ui.editId === t.id) closeTaskPage(); S.remove(t); }
+  }
+  // ---------- Deleted tasks (5.6) ----------
+  function sheetTaskTrash() {
+    const list = [...(db.taskTrash || [])].sort((a, b) => new Date(b.deletedAt) - new Date(a.deletedAt));
+    const left = x => Math.max(1, 30 - Math.floor((now() - new Date(x.deletedAt)) / 86400000));
+    return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>المهام المحذوفة</h3>${list.length ? '<button data-act="taskTrashEmpty" class="danger-text">تفريغ</button>' : '<span style="min-width:56px"></span>'}</div>
+      <div class="sheet-body">${list.length ? `<p class="small" style="color:var(--text3);margin:0 2px 10px">بتفضل هنا 30 يوم وبعدين تتمسح نهائي.</p><div class="group">` + list.map(x => `<div class="item trash-row"><span><b>${esc(x.task.title)}</b><small>اتمسحت ${esc(Format.arabicDateTime(new Date(x.deletedAt)))} · باقي ${left(x)} يوم</small></span>
+        <button class="chip" data-act="taskTrashRestore" data-id="${x.id}">رجّعها</button><button class="text-btn sub-del" data-act="taskTrashKill" data-id="${x.id}" aria-label="حذف نهائي">${icon('trash')}</button></div>`).join('') + '</div>'
+        : empty('trash', 'مفيش محذوفات', 'المهام اللي بتمسحها بتفضل هنا 30 يوم.')}</div>`;
+  }
+  // ---------- Plan your day (5.6) ----------
+  function sheetPlan() {
+    const list = window.EGOCore.DayPlan.leftovers(db.tasks, now());
+    if (!list.length) return `<div class="sheet-bar"><span style="min-width:56px"></span><h3>رتّب يومك</h3><button data-act="close">تم</button></div>
+      <div class="sheet-body">${empty('check', 'يومك نضيف', 'مفيش حاجة متأخرة من الأيام اللي فاتت.')}</div>`;
+    return `<div class="sheet-bar"><button data-act="close">بعدين</button><h3>رتّب يومك</h3><span style="min-width:56px"></span></div>
+      <div class="sheet-body"><p class="plan-lead">${list.length === 1 ? 'مهمة واحدة' : list.length + ' مهام'} من الأيام اللي فاتت لسه مفتوحة. تحب تعمل فيها إيه؟</p>
+      <div class="plan-all"><button data-act="planAll" data-v="today">${icon('sun')} الكل للنهارده</button><button data-act="planAll" data-v="tomorrow">${icon('clock')} الكل لبكرة</button></div>
+      <div class="plan-list">${list.map(t => `<div class="plan-row"><div class="plan-t"><b>${esc(t.title)}</b><small>${esc(Format.arabicDateTime(due(t)))}</small></div>
+        <div class="plan-btns"><button data-act="planOne" data-v="today" data-id="${t.id}">النهارده</button><button data-act="planOne" data-v="tomorrow" data-id="${t.id}">بكرة</button>
+        <button data-act="planOne" data-v="done" data-id="${t.id}" aria-label="تم">${icon('check')}</button><button class="del" data-act="planOne" data-v="delete" data-id="${t.id}" aria-label="امسح">${icon('trash')}</button></div></div>`).join('')}</div></div>`;
+  }
+  function planDate(t, v) { return v === 'today' ? window.EGOCore.DayPlan.today(due(t), now()) : window.EGOCore.Swipe.postponeDate(due(t), now()); }
+  function maybePlan() {
+    if (ui.sheet || ui.page || !db.settings.onboarded) return;
+    if (!window.EGOCore.DayPlan.due(db.settings, db.tasks, now())) return;
+    db.settings.lastPlan = window.EGOCore.Home.dayKey(now()); save();
+    ui.sheet = 'plan'; render();
+  }
+  // ---------- One-time tips (5.6) ----------
+  const TIPS = {
+    lp: 'اضغط مطوّلاً على أي مهمة لخيارات سريعة (تم، تأجيل، أهم 3، قالب…)، واسحبها يمين للإنجاز أو شمال للتأجيل.',
+    ctx: 'كليك يمين على أي مهمة لخيارات سريعة، وCtrl+K لكل الأوامر.',
+    voice: 'تقدر تقول أمر على مهمة موجودة: «أجّل اجتماع العملاء لبكرة» أو «خلصت الجرد»، أو تكتب «… من القالب» عشان تستخدم قالب.',
+    search: 'ابحث زي ما بتتكلم: «المتأخر في العمل»، «اللي خلصته امبارح»، «بلجرشي الأسبوع ده».'
+  };
+  function tipHtml(id) {
+    if (!db.settings.onboarded || (db.settings.tipsSeen || []).includes(id) || (ui.tipShown && ui.tipShown !== id)) return '';
+    ui.tipShown = id;
+    return `<div class="tip" role="note">${icon('star')}<span>${TIPS[id]}</span><button data-act="tipOk" data-v="${id}">فهمت</button></div>`;
   }
   function sheetPrivacy() {
     const pts = [['drive', 'على جهازك أولاً', 'المهام والملاحظات والإعدادات محفوظة على هذا الجهاز، والتطبيق يشتغل كامل من غير نت.'],
@@ -1145,7 +1211,7 @@
 
   // ---------- Render ----------
   function render() {
-    applyTheme();
+    applyTheme(); ui.tipShown = null; // at most one tip per screen
     const scrollY = window.scrollY;
     const views = Object.assign({ home: viewHome, tasks: viewTasks, calendar: viewCalendar, reports: viewReports, settings: viewSettings }, EXT.views);
     const tabs = [['home', 'الرئيسية', 'home'], ['tasks', 'المهام', 'list'], ['settings', 'الإعدادات', 'gear']]; // notes inserts via EXT.tabs; calendar opens from the tasks header
@@ -1185,7 +1251,7 @@
     else if (ui.page && EXT.page) html += EXT.page();
     else if (split) html += `<div class="page placeholder" aria-hidden="true">${ART[ui.tab === 'notes' ? 'list' : 'done']}<b>${ui.tab === 'notes' ? 'اختر ملاحظة لعرضها هنا' : 'اختر مهمة لعرضها هنا'}</b><p>${ui.tab === 'notes' ? 'أو اضغط N لملاحظة جديدة.' : 'أو اضغط N لمهمة جديدة.'}</p></div>`;
     if (ui.sheet) {
-      const sheets = Object.assign({ all: sheetAll, privacy: sheetPrivacy, shortcuts: sheetShortcuts, review: sheetReview, acts: sheetTaskActs, postpone: sheetPostpone }, EXT.sheets);
+      const sheets = Object.assign({ all: sheetAll, privacy: sheetPrivacy, shortcuts: sheetShortcuts, review: sheetReview, acts: sheetTaskActs, postpone: sheetPostpone, taskTrash: sheetTaskTrash, plan: sheetPlan }, EXT.sheets);
       const prevScroll = document.querySelector('.sheet-body')?.scrollTop || 0;
       const mini = EXT.miniSheets.includes(ui.sheet) || ['shortcuts', 'acts', 'postpone'].includes(ui.sheet);
       html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
@@ -1239,6 +1305,26 @@
         d.parsed = null; return;
       }
     }
+    // Template: picked from the chips or spoken «… من القالب» (5.6).
+    d.tpl = null;
+    if (!ui.editId && (db.templates || []).length) {
+      let tpl = null, rest = text;
+      const m = window.EGOCore.TemplateVoice.match(text, db.templates);
+      if (m) { tpl = m.tpl; rest = m.rest || m.tpl.title; }
+      else if (d.tplPick && text.trim()) tpl = db.templates.find(x => x.id === d.tplPick) || null;
+      if (!text.trim()) d.tplPick = null;
+      if (tpl) {
+        const r = parseQuick(rest) || { title: rest, date: d.due, recurrence: 'none', recurrenceExplicit: false, reminderOffsets: offs, reminderExplicit: false, reminderOff: false, priority: null, category: null, top3: false };
+        if (!r.timeDetected) r.date = window.EGOCore.Ideas.instantiateTemplate(tpl, r.dateDetected ? r.date : D.startOfDay(now()), now()).due;
+        r.priority = r.priority || tpl.priority; r.category = r.category || tpl.category;
+        if (!r.recurrenceExplicit && tpl.recurrence && tpl.recurrence !== 'none') Object.assign(r, { recurrence: tpl.recurrence, recurrenceExplicit: true }, window.EGOCore.Recurrence.clean(tpl.recurrence, window.EGOCore.Recurrence.of(tpl)));
+        if (!r.reminderExplicit && (tpl.offsets || []).length) { r.reminderOffsets = [...tpl.offsets]; r.reminderExplicit = true; }
+        if ((tpl.subtasks || []).length) d.parsedSubtasks = tpl.subtasks.map(x => x.title);
+        if (!d.details && tpl.details) d.details = tpl.details;
+        if (!d.notes && tpl.notes) d.notes = tpl.notes;
+        d.tpl = tpl; d.parsed = r; return;
+      }
+    }
     const sub = window.EGOCore.Ideas.parseSubtasks(text);
     if (sub) {
       d.parsedSubtasks = sub.subtasks;
@@ -1276,6 +1362,10 @@
   function hintHtml(d, effDue) {
     if (d && d.cmd) return cmdHtml(d);
     if (!d || !d.parsed) return '';
+    const tplLine = d.tpl ? `<div class="qhint sub tpl-line">${icon('copy')}<span>من قالب «${esc(d.tpl.name)}»${d.parsedSubtasks && d.parsedSubtasks.length ? ' · ' + d.parsedSubtasks.length + ' خطوات' : ''}</span></div>` : '';
+    return tplLine + hintCore(d, effDue);
+  }
+  function hintCore(d, effDue) {
     let html = '';
     if (d.parsedMulti) {
       html += `<div class="qhint multi">${icon('list')}<span>سيُضاف <b>${d.parsedMulti.length} مهام</b>:</span></div>` +
@@ -1525,7 +1615,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.5.1';
+  const WEB_VERSION = '5.6';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1769,6 +1859,34 @@
       case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
       case 'saveTask': saveCurrentTask(false); break;
       case 'voiceStart': { if (ui.page) ui.page.voice = false; el.remove(); dictate('editTitle', document.querySelector('.task-title-mic .mic-mini')); } break;
+      case 'textSize': db.settings.textSize = el.dataset.v; save(); render(); break;
+      case 'taskTrash': openSheet('taskTrash'); break;
+      case 'tipsReset': db.settings.tipsSeen = []; ui.tipShown = null; save(); render(); toast('التلميحات هتظهر تاني.'); break;
+      case 'tipOk': db.settings.tipsSeen = [...new Set([...(db.settings.tipsSeen || []), el.dataset.v])]; ui.tipShown = null; save(); render(); break;
+      case 'taskTrashRestore': { const x = (db.taskTrash || []).find(y => y.id === el.dataset.id); if (!x) break;
+        db.taskTrash = db.taskTrash.filter(y => y !== x);
+        const t = Object.assign(x.task, { updatedAt: now().toISOString() });
+        if (!db.tasks.some(y => y.id === t.id)) db.tasks.push(t);
+        db.events.push(...(x.events || []).filter(e => !db.events.some(f => f.id === e.id))); persist(); toast('رجعت «' + t.title + '»'); break; }
+      case 'taskTrashKill': { const x = (db.taskTrash || []).find(y => y.id === el.dataset.id); if (!x) break;
+        if (!confirm('حذف «' + x.task.title + '» نهائياً؟')) break;
+        db.taskTrash = db.taskTrash.filter(y => y !== x); persist(); setTimeout(() => Files.gc(), 500);
+        if (x.task.photoId) Photos.del(x.task.photoId).catch(() => {}); break; }
+      case 'taskTrashEmpty': { if (!confirm('تفريغ المحذوفات نهائياً؟')) break;
+        const gone = db.taskTrash || []; db.taskTrash = []; persist(); setTimeout(() => Files.gc(), 500);
+        gone.forEach(x => x.task.photoId && Photos.del(x.task.photoId).catch(() => {})); break; }
+      case 'planOne': { const t = S.get(el.dataset.id), v = el.dataset.v; if (!t) break;
+        if (v === 'done') S.toggleUndo(t); else if (v === 'delete') S.remove(t); else S.postponeTo(t, planDate(t, v), v === 'today' ? 'النهارده' : 'بكرة');
+        if (!window.EGOCore.DayPlan.leftovers(db.tasks, now()).length) { ui.sheet = null; render(); } break; }
+      case 'planAll': { const v = el.dataset.v, list = window.EGOCore.DayPlan.leftovers(db.tasks, now());
+        const snap = list.map(t => [t, t.due, t.postponeCount || 0]);
+        list.forEach(t => { const to = planDate(t, v); if (to > due(t)) t.postponeCount = (t.postponeCount || 0) + 1; t.due = to.toISOString(); t.updatedAt = now().toISOString(); });
+        ui.sheet = null; persist();
+        undoBar((v === 'today' ? 'اتنقلوا للنهارده: ' : 'اتنقلوا لبكرة: ') + list.length + ' مهام', () => { snap.forEach(([t, d, c]) => { t.due = d; t.postponeCount = c; }); persist(); }); break; }
+      case 'tplUse': { const tpl = (db.templates || []).find(x => x.id === el.dataset.id), d = ui.editDraft, inp = document.getElementById('editTitle'); if (!tpl || !d || !inp) break;
+        d.tplPick = tpl.id; inp.value = tpl.title; if (ui.page) ui.page.voice = false;
+        document.querySelector('.tpl-chips')?.remove(); document.querySelector('.voice-start')?.remove();
+        inp.dispatchEvent(new Event('input', { bubbles: true })); inp.focus(); break; }
       case 'cmdPick': { const d = ui.editDraft; if (d) { d.cmdPick = el.dataset.id; updateDueRow(); } } break;
       case 'cmdAsNew': { const d = ui.editDraft; if (d) { d.cmd = null; d.parsed = d.title.trim().length > 3 ? parseQuick(d.title) : null; d.noCmdFor = d.title; updateDueRow(); } } break;
       case 'actDo': { const t = S.get(ui.actTask), a = el.dataset.a; ui.sheet = null; ui.actTask = null; render(); taskAct(t, a); break; }
@@ -1830,6 +1948,7 @@
   document.addEventListener('compositionend', e => { if (e.target.id === 'editTitle') { composingTitle = false; scheduleAutoAdd(); } });
   document.addEventListener('input', e => {
     const el = e.target;
+    if (el.id === 'editTitle' && el.value.trim()) document.querySelector('.task-page .tpl-chips')?.remove();
     if (el.id === 'homeSearch') { ui.homeSearch = el.value; const r = document.getElementById('homeSearchResults'); if (r) r.innerHTML = searchResultsHtml(); return; }
     if (el.dataset.actInput === 'taskSearch') { ui.taskSearch = el.value; const pos = el.selectionStart; render(); const n = document.querySelector('[data-act-input="taskSearch"]'); if (n) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (err) {} } return; }
     if (el.dataset.actInput === 'search') { ui.search = el.value; const list = document.getElementById('allList'); if (list) { const html = sheetAll(); const tmp = document.createElement('div'); tmp.innerHTML = html; list.innerHTML = tmp.querySelector('#allList').innerHTML; } return; }
@@ -2140,6 +2259,39 @@
     EXT.onVisible.forEach(f => f()); render(); checkReminders(); Push.sync();
   });
   Push.sync(); updateBadge(); Cal.schedule(3000);
+  // Notification buttons (5.6): apply what was pressed while the app was closed.
+  const NQ = {
+    open() { return new Promise((res, rej) => { const r = indexedDB.open('egofocus-queue', 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('acts', { autoIncrement: true }); };
+      r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }); },
+    async meta() { if (!db.settings.pushEnabled || !Push.url()) return; try { const q = await NQ.open(); q.transaction('kv', 'readwrite').objectStore('kv').put({ url: Push.url(), deviceId: Push.deviceId() }, 'push'); } catch (e) {} },
+    async drain() {
+      let list = [];
+      try {
+        const q = await NQ.open();
+        list = await new Promise(res => { const tx = q.transaction('acts', 'readwrite'), st = tx.objectStore('acts'), r = st.getAll(); r.onsuccess = () => { st.clear(); res(r.result || []); }; r.onerror = () => res([]); });
+      } catch (e) { return; }
+      let n = 0;
+      for (const a of list) {
+        const t = S.get(a.id); if (!t) continue;
+        if (a.action === 'done') { if (!t.completed) { S.toggle(t); n++; } continue; }
+        const to = window.EGOCore.NotifyActions.dateFor(a.action, due(t), new Date(a.at)); if (!to) continue;
+        if (to > due(t)) t.postponeCount = (t.postponeCount || 0) + 1;
+        t.due = to.toISOString(); t.updatedAt = now().toISOString(); n++;
+      }
+      if (n) { persist(); toast(n === 1 ? 'اتنفذ اللي اخترته من الإشعار.' : 'اتنفذ ' + n + ' اختيارات من الإشعارات.'); Push.sync(); }
+    }
+  };
+  NQ.meta(); NQ.drain();
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => {
+    if (!e.data) return;
+    if (e.data.type === 'EGO_TASK_ACTION') NQ.drain();
+    if (e.data.type === 'EGO_OPEN_TASK') { const t = S.get(e.data.id); if (t) openEditor(t); }
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { NQ.drain(); setTimeout(maybePlan, 400); } });
+  const startTask = new URLSearchParams(location.search).get('task');
+  if (startTask && S.get(startTask)) openEditor(S.get(startTask));
+  else setTimeout(maybePlan, 600);
   const startTab = new URLSearchParams(location.search).get('tab');
   if (startTab) { ui.tab = ['home', 'tasks', 'calendar', 'notes', 'settings', 'reports'].includes(startTab) ? startTab : 'tasks'; render(); } // old ?tab=focus/reports links land on tasks
   const startAction = window.EGOCore.DeepLink.parse(location.search);

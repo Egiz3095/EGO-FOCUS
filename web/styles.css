@@ -1284,3 +1284,41 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 .cmd-pick { flex-wrap: wrap; gap: 6px; }
 .cmd-pick .chip { font-size: 13px; }
 .task-due-row.cmd-hide { display: none; }
+
+/* ===== 5.6 ===== */
+/* One-time tips */
+.tip { display: flex; align-items: flex-start; gap: 10px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--card-2); font-size: 13.5px; line-height: 1.55; color: var(--ink); }
+.tip svg { flex: none; width: 17px; height: 17px; margin-top: 2px; color: var(--primary); }
+.tip span { flex: 1; }
+.tip button { flex: none; align-self: center; padding: 6px 12px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; font-size: 13px; }
+/* Plan your day */
+.plan-lead { margin: 2px 2px 12px; color: var(--text2); font-size: 14.5px; }
+.plan-all { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.plan-all button { display: flex; align-items: center; justify-content: center; gap: 6px; height: 46px; border-radius: 13px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+.plan-all button + button { background: var(--card-2); color: var(--ink); }
+.plan-all svg { width: 18px; height: 18px; }
+.plan-row { padding: 12px 2px; border-top: 1px solid var(--line, rgba(127,127,127,.15)); }
+.plan-t b { display: block; font-size: 15.5px; overflow-wrap: anywhere; }
+.plan-t small { color: var(--coral); font-size: 12.5px; }
+.plan-btns { display: flex; gap: 6px; margin-top: 8px; }
+.plan-btns button { height: 36px; padding: 0 12px; border-radius: 10px; background: var(--card-2); font-size: 13.5px; font-weight: 600; display: inline-flex; align-items: center; justify-content: center; }
+.plan-btns button svg { width: 16px; height: 16px; }
+.plan-btns .del { color: var(--coral); }
+/* Templates in the new-task page */
+.tpl-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 12px 0 2px; }
+.tpl-chips > span { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: var(--text3); }
+.tpl-chips svg { width: 15px; height: 15px; }
+.tpl-line svg { width: 15px; height: 15px; }
+/* Search understanding */
+.understood { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; font-size: 13px; color: var(--text3); }
+.understood svg { width: 15px; height: 15px; }
+.understood .chip { font-size: 12.5px; padding: 4px 10px; }
+/* Deleted tasks */
+.trash-row span small { display: block; color: var(--text3); font-size: 12px; font-weight: 400; }
+.danger-text { color: var(--coral) !important; }
+/* Text size */
+:root[data-text="l"] .view, :root[data-text="l"] .task-page, :root[data-text="l"] .sheet-body { zoom: 1.12; }
+:root[data-text="xl"] .view, :root[data-text="xl"] .task-page, :root[data-text="xl"] .sheet-body { zoom: 1.25; }
+/* Bigger text: banners with buttons wrap under the text instead of squeezing it */
+:root[data-text="l"] .overdue-banner, :root[data-text="xl"] .overdue-banner { flex-wrap: wrap; }
+:root[data-text="l"] .overdue-banner > div, :root[data-text="xl"] .overdue-banner > div { flex: 1 1 60%; min-width: 0; }

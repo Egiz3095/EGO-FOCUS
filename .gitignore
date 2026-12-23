@@ -11,3 +11,4 @@ xcuserdata/
 server/tests/node_modules/
 server/tests/package*.json
 server/tests/worker.mjs
+web/tests/node_modules/

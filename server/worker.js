@@ -193,6 +193,20 @@ async function handle(req, env) {
     await env.DB.batch(stmts);
     return json(req, { ok: true, stored: stmts.length - 1 });
   }
+  // A button on a reminder (5.6): drop the rest of that task's reminders
+  // for this device, and for «أجّل» put one back at the new time. The app
+  // replaces the whole list on its next /sync anyway.
+  if (url.pathname === '/snooze') {
+    const task = String(data.task || '');
+    if (!/^[A-Za-z0-9_-]{4,64}$/.test(task)) return json(req, { error: 'bad task' }, 400);
+    const stmts = [env.DB.prepare("DELETE FROM reminders WHERE device_id = ? AND substr(rid, 1, ?) = ?").bind(data.deviceId, task.length + 1, task + '|')];
+    const at = Number(data.at);
+    if (at && Number.isFinite(at) && at > now && at < now + 3 * 86400000)
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, ?, ?, ?, ?)')
+        .bind(data.deviceId, (task + '|snooze|' + at).slice(0, 120), at, String(data.title || 'EGO FOCUS').slice(0, 120), String(data.body || 'لديك تذكير').slice(0, 300)));
+    await env.DB.batch(stmts);
+    return json(req, { ok: true });
+  }
   if (url.pathname === '/test') {
     const device = await env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(data.deviceId).first();
     if (!device) return json(req, { error: 'not subscribed' }, 404);
