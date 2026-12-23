@@ -441,8 +441,12 @@
         const reg = await navigator.serviceWorker.ready;
         const { publicKey } = await (await fetch(Push.url() + '/vapid')).json();
         const key = Uint8Array.from(atob(publicKey.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((publicKey.length + 3) % 4)), c => c.charCodeAt(0));
+        // A fresh id per enable: a backup restored from another device used to
+        // carry that device's id, so both shared one row on the server (5.6.1).
+        db.settings.deviceId = uid(); save();
         let sub = await reg.pushManager.getSubscription();
-        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
+        if (sub) { try { await sub.unsubscribe(); } catch (e) {} }
+        sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
         await Push.post('/subscribe', { subscription: sub.toJSON() });
         db.settings.pushEnabled = true; save(); await Push.sync(true); render();
         toast('تم التفعيل: ستصلك التذكيرات حتى والتطبيق مغلق.');
@@ -517,7 +521,16 @@
       clearTimeout(Push._timer);
       return new Promise(res => { Push._timer = setTimeout(() => Push.post('/sync', { reminders: Push.reminders() }).catch(() => {}).finally(res), immediate ? 0 : 1200); });
     },
-    async test() { try { const r = await Push.post('/test', {}); toast(r.ok ? 'أُرسل تنبيه من الخادم — اقفل التطبيق وانتظر ثوانٍ.' : 'لم يُقبل التنبيه (رمز ' + r.status + ').'); } catch (e) { toast('تعذر الاتصال بالخادم.'); } }
+    async test() {
+      const via = { apple: 'Apple (آيفون)', google: 'Google (Chrome/أندرويد)', microsoft: 'Microsoft (Edge/ويندوز)', mozilla: 'Mozilla (Firefox)' };
+      const here = /iPhone|iPad/.test(navigator.userAgent) ? 'apple' : /Edg\//.test(navigator.userAgent) ? 'microsoft' : /Firefox/.test(navigator.userAgent) ? 'mozilla' : 'google';
+      try {
+        const r = await Push.post('/test', {});
+        if (!r.ok) { toast('لم يُقبل التنبيه (رمز ' + r.status + ') — اضغط «إيقاف» ثم «تفعيل» الإشعارات.'); return; }
+        if (r.service && r.service !== 'other' && r.service !== here) { toast('التنبيه راح لجهاز تاني عبر ' + via[r.service] + ' — اضغط «إيقاف» ثم «تفعيل» الإشعارات على الجهاز ده.'); return; }
+        toast('أُرسل تنبيه من الخادم' + (r.service && via[r.service] ? ' عبر ' + via[r.service] : '') + ' — انتظر ثوانٍ.');
+      } catch (e) { toast('الخادم مش عارف الجهاز ده — اضغط «إيقاف» ثم «تفعيل» الإشعارات.'); }
+    }
   };
   // ---------- Calendar subscription (5.0, opt-in) ----------
   // A secret link (token in settings, shared by all synced devices) serves
@@ -1615,7 +1628,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6';
+  const WEB_VERSION = '5.6.1';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2060,7 +2073,8 @@
     const nFocus = window.EGOCore.Focus.sanitize(d.focusSessions).length;
     const nPhotos = j.photos ? Object.keys(j.photos).length : 0;
     if (!confirm(`استبدال البيانات الحالية بـ ${d.tasks.length} مهمة${nFocus ? ' و' + nFocus + ' جلسة تركيز' : ''}${nPhotos ? ' و' + nPhotos + ' صورة' : ''} من النسخة الاحتياطية؟`)) return;
-    db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {});
+    const mine = { deviceId: db.settings.deviceId, pushEnabled: db.settings.pushEnabled };
+    db = Object.assign(JSON.parse(JSON.stringify(defaults)), d); db.settings = Object.assign({}, defaults.settings, d.settings || {}, mine); // push id belongs to this device
     db.focusSessions = window.EGOCore.Focus.sanitize(d.focusSessions);
     db.templates = window.EGOCore.Ideas.sanitizeTemplates(db.templates);
     db.tasks.forEach(t => { t.subtasks = window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks); });
