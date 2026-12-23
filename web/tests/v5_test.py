@@ -55,7 +55,7 @@ async def main():
         ba, A, ea = await device(p, 393, True)
         await A.click('[data-act=addTask]'); await A.fill('#editTitle', 'دفع فاتورة الكهرباء'); await A.click('[data-act=taskDetails]')
         await A.set_input_files('#taskFiles', [PDF, BIG]); await A.wait_for_timeout(800)
-        ok('attachments listed before saving', await A.locator('.att-item').count() == 2 and 'فاتورة.pdf' in await A.inner_text('.att-item >> nth=0'))
+        ok('attachments shown as cards before saving', await A.locator('.att-card:not(.att-add)').count() == 2 and 'فاتورة' in await A.inner_text('.att-card >> nth=0') and 'PDF' in await A.inner_text('.att-card >> nth=0'))
         await A.screenshot(path=SHOTS + '/v5_attach.png')
         await A.click('#saveBtn'); await A.wait_for_timeout(400)
         meta = await A.evaluate(f"{T('دفع فاتورة الكهرباء')}.files.map(f => [f.name, f.size])")

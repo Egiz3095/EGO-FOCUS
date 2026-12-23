@@ -320,12 +320,33 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   const fileIcon = f => icon(Files.kind(f) === 'image' ? 'image' : Files.kind(f) === 'pdf' ? 'book' : 'clip');
+  // Attachments as cards (5.6.3): image previews, a coloured type label for
+  // documents, the name kept left-to-right safe, size, and a small ✕.
+  const EXT_COLORS = [[/^pdf$/, '#D1343A'], [/^(xlsx?|csv|ods)$/, '#1E7B45'], [/^(docx?|odt|rtf|txt)$/, '#2B5CB8'], [/^(pptx?|key|odp)$/, '#C4561E'], [/^(zip|rar|7z)$/, '#6B5B95']];
+  function splitName(name) { const m = /^(.*?)(?:\.([A-Za-z0-9]{1,5}))?$/.exec(String(name || '')); return { base: m[1] || name, ext: (m[2] || '').toLowerCase() }; }
+  function fileCards(files, editable) {
+    const card = f => {
+      const { base, ext } = splitName(f.name), img = Files.kind(f) === 'image';
+      const color = (EXT_COLORS.find(c => c[0].test(ext)) || [0, '#6B6B6B'])[1];
+      const x = editable ? `<button class="att-x" data-act="fileDel" data-id="${f.id}" aria-label="حذف ${esc(f.name)}">${icon('x')}</button>` : '';
+      return `<div class="att-card ${img ? 'is-img' : ''}"><button class="att-hit" data-act="fileOpen" data-id="${f.id}" aria-label="فتح ${esc(f.name)}">
+        ${img ? `<img data-file-thumb="${f.id}" alt="">` : `<span class="att-type" style="--c:${color}">${esc((ext || 'ملف').toUpperCase().slice(0, 4))}</span>`}
+        <span class="att-meta"><bdi class="att-name">${esc(base)}</bdi><small>${img ? 'صورة · ' : ''}<bdi>${Files.size(f.size)}</bdi></small></span></button>${x}</div>`;
+    };
+    return `<div class="att-grid">${files.map(card).join('')}${editable ? `<button class="att-card att-add" data-act="fileAdd">${icon('plus')}<span>إرفاق</span></button>` : ''}</div>`;
+  }
+  const thumbCache = new Map();
 
   // Fill every <img data-photo="id"> after render (thumbnails in pages).
   function hydratePhotos() {
     document.querySelectorAll('img[data-photo]').forEach(async img => {
       const u = await Photos.url(img.dataset.photo);
       if (u && img.isConnected) img.src = u;
+    });
+    document.querySelectorAll('img[data-file-thumb]').forEach(async img => {
+      const id = img.dataset.fileThumb;
+      if (!thumbCache.has(id)) { const b = await Files.get(id).catch(() => null); if (!b) { img.closest('.att-card')?.classList.add('missing'); return; } thumbCache.set(id, URL.createObjectURL(b)); }
+      if (img.isConnected) img.src = thumbCache.get(id);
     });
   }
   async function viewPhoto(id) {
@@ -663,6 +684,19 @@
 
   // One calm status line under the greeting (replaces the brief card and
   // the productivity hero): done/total plus what matters right now.
+  // Personal sentence under the greeting (5.7).
+  function personalLineHtml(n) {
+    const open = S.pending(), sod = D.startOfDay(n), eod = D.addDays(sod, 1);
+    const today = db.tasks.filter(t => { const d = due(t); return d >= sod && d < eod; });
+    const nextT = open.find(t => due(t) >= n && due(t) < eod);
+    const r = window.EGOCore.Greeting.line({ now: n, name: db.settings.userName, next: nextT ? { title: nextT.title, at: due(nextT) } : null,
+      overdue: S.overdue().filter(t => due(t) < sod).length, total: today.length, remaining: today.filter(t => !t.completed).length, streak: streak() });
+    const body = typeof r === 'string' ? esc(r) : `${esc(r.pre)}<b>«${esc(r.title)}»</b> <span class="nw">الساعة ${F.time(r.at)}</span>`;
+    let ask = '';
+    if (!db.settings.userName && !db.settings.nameAsked && db.settings.onboarded)
+      ask = `<form class="name-ask" data-form="name"><span>تحب أناديك بإيه؟</span><input id="nameAsk" maxlength="30" placeholder="اسمك" autocomplete="given-name"><button type="submit">حفظ</button><button type="button" class="later" data-act="nameLater">لاحقاً</button></form>`;
+    return `<div class="personal-line">${body}</div>${ask}`;
+  }
   function statusLineHtml(n) {
     const b = window.EGOCore.Home.brief(db.tasks, n, '', db.events);
     const st = S.stats('day');
@@ -749,14 +783,14 @@
   }
   function viewHome() {
     const n = now(), h = n.getHours();
-    const greet = h >= 4 && h < 12 ? 'صباح الخير' : h < 17 && h >= 12 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = window.EGOCore.Greeting.title(n, db.settings.userName);
     const over = S.overdue();
     const dayEntries = S.itemsOn(n);
     const openToday = dayEntries.filter(x => !x.t.completed).length;
     const pinnedNotes = (db.notes || []).filter(x => x.pinned)
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 8);
     let html = `<div class="view">
-      <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${greet}</h1>${statusLineHtml(n)}</div>
+      <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${esc(greet)}</h1>${personalLineHtml(n)}${statusLineHtml(n)}</div>
       <button class="circle-btn" data-act="homeSearchToggle" aria-label="بحث في المهام والملاحظات" aria-expanded="${ui.homeSearchOpen}">${icon('search')}</button></div>
       ${!isStandalone() && layout() === 'phone' ? `<div class="install">${icon('share')}<div>لتثبيت التطبيق على الآيفون: اضغط زر <b>المشاركة</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div></div>` : ''}
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
@@ -953,6 +987,7 @@
     return `<div class="view"><div class="large-title">الإعدادات</div>
       ${EXT.settingsExtra ? EXT.settingsExtra() : ''}
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
+      <div class="group-title">اسمك</div><div class="group"><div class="item"><input type="text" data-set="userName" value="${esc(s.userName || '')}" placeholder="عشان الترحيب يبقى باسمك" maxlength="30" autocomplete="given-name"></div></div>
       <div class="group-title">حجم الخط</div><div class="seg">${[['m', 'عادي'], ['l', 'كبير'], ['xl', 'أكبر']].map(a => `<button class="${(s.textSize || 'm') === a[0] ? 'on' : ''}" data-act="textSize" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
       <div class="group" style="margin-top:12px"><button class="item btn" data-act="taskTrash">${icon('trash')} المهام المحذوفة <span class="val">${(db.taskTrash || []).length}</span></button>
         <button class="item btn" data-act="tipsReset">${icon('star')} اعرض التلميحات من الأول</button></div>
@@ -1068,7 +1103,7 @@
     const subCount = (d.parsedSubtasks ? d.parsedSubtasks.length : (d.subtasks || []).length);
     if (subCount) sum.push(subCount + ' فرعية');
     if (d.photoId || d.pendingPhoto) sum.push('صورة');
-    if ((d.files || []).length) sum.push(d.files.length === 1 ? 'مرفق' : d.files.length + ' مرفقات');
+    // attachments show as cards above the details (5.6.3)
     const open = !!ui.taskDetailsOpen;
     return `<div class="page task-page" role="dialog" aria-label="${t ? 'تعديل المهمة' : 'مهمة جديدة'}">
       <div class="page-bar"><button class="text-btn back" data-act="taskBack">${icon('prev')} إلغاء</button>
@@ -1084,13 +1119,12 @@
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
+      <input type="file" id="taskFiles" multiple hidden>
+      ${(d.files || []).length ? `<div class="att-head">${icon('clip')} المرفقات <span>${d.files.length}</span></div>` + fileCards(d.files, true) : ''}
       <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
       ${open ? `<div class="task-details">
-      <div class="group-title">المرفقات</div><div class="group">
-        ${(d.files || []).map(f => `<div class="item att-item"><button class="att-open" data-act="fileOpen" data-id="${f.id}">${fileIcon(f)}<span><b>${esc(f.name)}</b><small>${Files.size(f.size)}</small></span></button>
-          <button class="text-btn sub-del" data-act="fileDel" data-id="${f.id}" aria-label="حذف ${esc(f.name)}">${icon('trash')}</button></div>`).join('')}
-        <button class="item btn" data-act="fileAdd">${icon('clip')} إرفاق ملف (PDF، صورة، أي ملف)</button></div>
-      <input type="file" id="taskFiles" multiple hidden>
+      ${(d.files || []).length ? '' : `<div class="group-title">المرفقات</div><div class="group">
+        <button class="item btn" data-act="fileAdd">${icon('clip')} إرفاق ملف (PDF، صورة، أي ملف)</button></div>`}
       <div class="group-title">الأولوية والتصنيف</div><div class="group">
         <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div>
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
@@ -1634,7 +1668,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6.2';
+  const WEB_VERSION = '5.7';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1878,6 +1912,7 @@
       case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
       case 'saveTask': saveCurrentTask(false); break;
       case 'voiceStart': { if (ui.page) ui.page.voice = false; el.remove(); dictate('editTitle', document.querySelector('.task-title-mic .mic-mini')); } break;
+      case 'nameLater': db.settings.nameAsked = true; save(); render(); break;
       case 'textSize': db.settings.textSize = el.dataset.v; save(); render(); break;
       case 'taskTrash': openSheet('taskTrash'); break;
       case 'tipsReset': db.settings.tipsSeen = []; ui.tipShown = null; save(); render(); toast('التلميحات هتظهر تاني.'); break;
@@ -1991,6 +2026,13 @@
     }
   });
 
+  document.addEventListener('submit', e => {
+    if (e.target.dataset.form !== 'name') return;
+    e.preventDefault();
+    const v = (document.getElementById('nameAsk')?.value || '').trim().slice(0, 30);
+    if (!v) return;
+    db.settings.userName = v; db.settings.nameAsked = true; save(); render();
+  });
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset.set) {
