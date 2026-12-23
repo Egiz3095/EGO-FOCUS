@@ -1341,3 +1341,12 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 .att-add svg { width: 22px; height: 22px; }
 .att-card.missing .att-hit::before { content: 'لسه بيتزامن…'; position: absolute; inset: 0 0 auto; height: 84px; display: grid; place-items: center; font-size: 11.5px; color: var(--text3); background: var(--card-2); }
 @media (hover: hover) { .att-card:not(.att-add):hover { box-shadow: inset 0 0 0 1.5px var(--primary); } .att-add:hover { color: var(--ink); } }
+
+/* ===== 5.7 Personal greeting ===== */
+.personal-line { margin: 2px 0 3px; font-size: 15px; color: var(--ink); line-height: 1.5; }
+.personal-line b { font-weight: 700; }
+.name-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: var(--card-2); font-size: 13.5px; }
+.name-ask input { flex: 1 1 120px; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--card); border: 0; font: inherit; color: var(--ink); }
+.name-ask button { height: 36px; padding: 0 14px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+.name-ask .later { background: transparent; color: var(--text2); padding: 0 6px; }
+.personal-line .nw { white-space: nowrap; }

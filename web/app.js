@@ -684,6 +684,19 @@
 
   // One calm status line under the greeting (replaces the brief card and
   // the productivity hero): done/total plus what matters right now.
+  // Personal sentence under the greeting (5.7).
+  function personalLineHtml(n) {
+    const open = S.pending(), sod = D.startOfDay(n), eod = D.addDays(sod, 1);
+    const today = db.tasks.filter(t => { const d = due(t); return d >= sod && d < eod; });
+    const nextT = open.find(t => due(t) >= n && due(t) < eod);
+    const r = window.EGOCore.Greeting.line({ now: n, name: db.settings.userName, next: nextT ? { title: nextT.title, at: due(nextT) } : null,
+      overdue: S.overdue().filter(t => due(t) < sod).length, total: today.length, remaining: today.filter(t => !t.completed).length, streak: streak() });
+    const body = typeof r === 'string' ? esc(r) : `${esc(r.pre)}<b>«${esc(r.title)}»</b> <span class="nw">الساعة ${F.time(r.at)}</span>`;
+    let ask = '';
+    if (!db.settings.userName && !db.settings.nameAsked && db.settings.onboarded)
+      ask = `<form class="name-ask" data-form="name"><span>تحب أناديك بإيه؟</span><input id="nameAsk" maxlength="30" placeholder="اسمك" autocomplete="given-name"><button type="submit">حفظ</button><button type="button" class="later" data-act="nameLater">لاحقاً</button></form>`;
+    return `<div class="personal-line">${body}</div>${ask}`;
+  }
   function statusLineHtml(n) {
     const b = window.EGOCore.Home.brief(db.tasks, n, '', db.events);
     const st = S.stats('day');
@@ -770,14 +783,14 @@
   }
   function viewHome() {
     const n = now(), h = n.getHours();
-    const greet = h >= 4 && h < 12 ? 'صباح الخير' : h < 17 && h >= 12 ? 'نهارك سعيد' : 'مساء الخير';
+    const greet = window.EGOCore.Greeting.title(n, db.settings.userName);
     const over = S.overdue();
     const dayEntries = S.itemsOn(n);
     const openToday = dayEntries.filter(x => !x.t.completed).length;
     const pinnedNotes = (db.notes || []).filter(x => x.pinned)
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 8);
     let html = `<div class="view">
-      <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${greet}</h1>${statusLineHtml(n)}</div>
+      <div class="home-head"><div><div class="date">${F.dayMonth(n)}</div><h1>${esc(greet)}</h1>${personalLineHtml(n)}${statusLineHtml(n)}</div>
       <button class="circle-btn" data-act="homeSearchToggle" aria-label="بحث في المهام والملاحظات" aria-expanded="${ui.homeSearchOpen}">${icon('search')}</button></div>
       ${!isStandalone() && layout() === 'phone' ? `<div class="install">${icon('share')}<div>لتثبيت التطبيق على الآيفون: اضغط زر <b>المشاركة</b> في Safari ثم <b>«إضافة إلى الشاشة الرئيسية»</b>.</div></div>` : ''}
       ${ui.homeSearchOpen ? `<div class="home-search"><span class="lead">${icon('search')}</span><input id="homeSearch" type="search" placeholder="ابحث في المهام والملاحظات" value="${esc(ui.homeSearch)}" autocomplete="off" enterkeyhint="search">
@@ -974,6 +987,7 @@
     return `<div class="view"><div class="large-title">الإعدادات</div>
       ${EXT.settingsExtra ? EXT.settingsExtra() : ''}
       <div class="group-title">المظهر</div><div class="seg">${[['system', 'حسب النظام'], ['light', 'فاتح'], ['dark', 'داكن']].map(a => `<button class="${s.appearance === a[0] ? 'on' : ''}" data-act="theme" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
+      <div class="group-title">اسمك</div><div class="group"><div class="item"><input type="text" data-set="userName" value="${esc(s.userName || '')}" placeholder="عشان الترحيب يبقى باسمك" maxlength="30" autocomplete="given-name"></div></div>
       <div class="group-title">حجم الخط</div><div class="seg">${[['m', 'عادي'], ['l', 'كبير'], ['xl', 'أكبر']].map(a => `<button class="${(s.textSize || 'm') === a[0] ? 'on' : ''}" data-act="textSize" data-v="${a[0]}">${a[1]}</button>`).join('')}</div>
       <div class="group" style="margin-top:12px"><button class="item btn" data-act="taskTrash">${icon('trash')} المهام المحذوفة <span class="val">${(db.taskTrash || []).length}</span></button>
         <button class="item btn" data-act="tipsReset">${icon('star')} اعرض التلميحات من الأول</button></div>
@@ -1654,7 +1668,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6.3';
+  const WEB_VERSION = '5.7';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1898,6 +1912,7 @@
       case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
       case 'saveTask': saveCurrentTask(false); break;
       case 'voiceStart': { if (ui.page) ui.page.voice = false; el.remove(); dictate('editTitle', document.querySelector('.task-title-mic .mic-mini')); } break;
+      case 'nameLater': db.settings.nameAsked = true; save(); render(); break;
       case 'textSize': db.settings.textSize = el.dataset.v; save(); render(); break;
       case 'taskTrash': openSheet('taskTrash'); break;
       case 'tipsReset': db.settings.tipsSeen = []; ui.tipShown = null; save(); render(); toast('التلميحات هتظهر تاني.'); break;
@@ -2011,6 +2026,13 @@
     }
   });
 
+  document.addEventListener('submit', e => {
+    if (e.target.dataset.form !== 'name') return;
+    e.preventDefault();
+    const v = (document.getElementById('nameAsk')?.value || '').trim().slice(0, 30);
+    if (!v) return;
+    db.settings.userName = v; db.settings.nameAsked = true; save(); render();
+  });
   document.addEventListener('change', e => {
     const el = e.target;
     if (el.dataset.set) {

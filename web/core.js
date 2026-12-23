@@ -1365,7 +1365,7 @@
   // reminders, push subscription, backup dates) never syncs.
   const Sync = {
     KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['tt', 'taskTrash'], ['fs', 'focusSessions']],
-    SETTINGS: ['appearance', 'morningPlan', 'lastPlan', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
+    SETTINGS: ['appearance', 'userName', 'morningPlan', 'lastPlan', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
       'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'autoAddDelay', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
     ID: /^[A-Za-z0-9_.-]{1,80}$/,
     records(db) {
@@ -1697,6 +1697,31 @@
     }
   };
 
-  const api = { QSearch, TemplateVoice, NotifyActions, DayPlan, Postpone, Commands, Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+  // ---------- Personal greeting (5.7) ----------
+  const Greeting = {
+    title(now, name) {
+      const h = now.getHours(), dow = now.getDay();
+      let g = h >= 4 && h < 12 ? 'صباح الخير' : h >= 12 && h < 17 ? 'نهارك سعيد' : h >= 17 && h < 23 ? 'مساء الخير' : 'لسه صاحي';
+      if (dow === 5 && h >= 4 && h < 17) g = 'جمعة مباركة';
+      const n = String(name || '').trim().split(/\s+/)[0];
+      return n ? (g === 'لسه صاحي' ? g + ' يا ' + n + '؟' : g + ' يا ' + n) : (g === 'لسه صاحي' ? g + '؟' : g);
+    },
+    // One personal sentence: the most useful thing to say right now.
+    line({ now, name, next, overdue, total, remaining, streak }) {
+      const h = now.getHours(), n = String(name || '').trim().split(/\s+/)[0];
+      const you = n ? ' يا ' + n : '';
+      if (h >= 23 || h < 4) return remaining ? 'الوقت اتأخر — اللي فاضل يستنى لبكرة، نام كويس.' : 'يومك خلص — تصبح على خير' + you + '.';
+      if (total && !remaining && !overdue) return 'خلّصت كل مهام النهارده — برافو' + you + '.';
+      if (next && h < 12) return { k: 'next', pre: 'أول حاجة النهارده: ', title: next.title, at: next.at };
+      if (overdue === 1) return 'فيه مهمة متأخرة مستنياك — نخلّصها الأول؟';
+      if (overdue > 1) return 'فيه ' + overdue + ' متأخرة — رتّبها وانت مرتاح.';
+      if (streak >= 3) return 'إنجاز ' + streak + ' أيام ورا بعض — كمّل' + you + '.';
+      if (next) return { k: 'next', pre: 'الجاي: ', title: next.title, at: next.at };
+      if (h >= 17) return 'يومك هادي — وقت حلو تخطط لبكرة.';
+      return 'يومك فاضي — ضيف أهم حاجة عايز تخلّصها.';
+    }
+  };
+
+  const api = { Greeting, QSearch, TemplateVoice, NotifyActions, DayPlan, Postpone, Commands, Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
