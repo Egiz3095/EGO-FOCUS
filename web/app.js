@@ -320,12 +320,33 @@
     setTimeout(() => URL.revokeObjectURL(url), 60000);
   }
   const fileIcon = f => icon(Files.kind(f) === 'image' ? 'image' : Files.kind(f) === 'pdf' ? 'book' : 'clip');
+  // Attachments as cards (5.6.3): image previews, a coloured type label for
+  // documents, the name kept left-to-right safe, size, and a small ✕.
+  const EXT_COLORS = [[/^pdf$/, '#D1343A'], [/^(xlsx?|csv|ods)$/, '#1E7B45'], [/^(docx?|odt|rtf|txt)$/, '#2B5CB8'], [/^(pptx?|key|odp)$/, '#C4561E'], [/^(zip|rar|7z)$/, '#6B5B95']];
+  function splitName(name) { const m = /^(.*?)(?:\.([A-Za-z0-9]{1,5}))?$/.exec(String(name || '')); return { base: m[1] || name, ext: (m[2] || '').toLowerCase() }; }
+  function fileCards(files, editable) {
+    const card = f => {
+      const { base, ext } = splitName(f.name), img = Files.kind(f) === 'image';
+      const color = (EXT_COLORS.find(c => c[0].test(ext)) || [0, '#6B6B6B'])[1];
+      const x = editable ? `<button class="att-x" data-act="fileDel" data-id="${f.id}" aria-label="حذف ${esc(f.name)}">${icon('x')}</button>` : '';
+      return `<div class="att-card ${img ? 'is-img' : ''}"><button class="att-hit" data-act="fileOpen" data-id="${f.id}" aria-label="فتح ${esc(f.name)}">
+        ${img ? `<img data-file-thumb="${f.id}" alt="">` : `<span class="att-type" style="--c:${color}">${esc((ext || 'ملف').toUpperCase().slice(0, 4))}</span>`}
+        <span class="att-meta"><bdi class="att-name">${esc(base)}</bdi><small>${img ? 'صورة · ' : ''}<bdi>${Files.size(f.size)}</bdi></small></span></button>${x}</div>`;
+    };
+    return `<div class="att-grid">${files.map(card).join('')}${editable ? `<button class="att-card att-add" data-act="fileAdd">${icon('plus')}<span>إرفاق</span></button>` : ''}</div>`;
+  }
+  const thumbCache = new Map();
 
   // Fill every <img data-photo="id"> after render (thumbnails in pages).
   function hydratePhotos() {
     document.querySelectorAll('img[data-photo]').forEach(async img => {
       const u = await Photos.url(img.dataset.photo);
       if (u && img.isConnected) img.src = u;
+    });
+    document.querySelectorAll('img[data-file-thumb]').forEach(async img => {
+      const id = img.dataset.fileThumb;
+      if (!thumbCache.has(id)) { const b = await Files.get(id).catch(() => null); if (!b) { img.closest('.att-card')?.classList.add('missing'); return; } thumbCache.set(id, URL.createObjectURL(b)); }
+      if (img.isConnected) img.src = thumbCache.get(id);
     });
   }
   async function viewPhoto(id) {
@@ -1068,7 +1089,7 @@
     const subCount = (d.parsedSubtasks ? d.parsedSubtasks.length : (d.subtasks || []).length);
     if (subCount) sum.push(subCount + ' فرعية');
     if (d.photoId || d.pendingPhoto) sum.push('صورة');
-    if ((d.files || []).length) sum.push(d.files.length === 1 ? 'مرفق' : d.files.length + ' مرفقات');
+    // attachments show as cards above the details (5.6.3)
     const open = !!ui.taskDetailsOpen;
     return `<div class="page task-page" role="dialog" aria-label="${t ? 'تعديل المهمة' : 'مهمة جديدة'}">
       <div class="page-bar"><button class="text-btn back" data-act="taskBack">${icon('prev')} إلغاء</button>
@@ -1084,13 +1105,12 @@
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
+      <input type="file" id="taskFiles" multiple hidden>
+      ${(d.files || []).length ? `<div class="att-head">${icon('clip')} المرفقات <span>${d.files.length}</span></div>` + fileCards(d.files, true) : ''}
       <button class="task-details-toggle" data-act="taskDetails" aria-expanded="${open}"><span>تفاصيل اختيارية${sum.length ? ' · ' + esc(sum.join(' · ')) : ''}</span><span class="task-details-chev ${open ? 'open' : ''}">${icon('next')}</span></button>
       ${open ? `<div class="task-details">
-      <div class="group-title">المرفقات</div><div class="group">
-        ${(d.files || []).map(f => `<div class="item att-item"><button class="att-open" data-act="fileOpen" data-id="${f.id}">${fileIcon(f)}<span><b>${esc(f.name)}</b><small>${Files.size(f.size)}</small></span></button>
-          <button class="text-btn sub-del" data-act="fileDel" data-id="${f.id}" aria-label="حذف ${esc(f.name)}">${icon('trash')}</button></div>`).join('')}
-        <button class="item btn" data-act="fileAdd">${icon('clip')} إرفاق ملف (PDF، صورة، أي ملف)</button></div>
-      <input type="file" id="taskFiles" multiple hidden>
+      ${(d.files || []).length ? '' : `<div class="group-title">المرفقات</div><div class="group">
+        <button class="item btn" data-act="fileAdd">${icon('clip')} إرفاق ملف (PDF، صورة، أي ملف)</button></div>`}
       <div class="group-title">الأولوية والتصنيف</div><div class="group">
         <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div>
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
@@ -1634,7 +1654,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.6.2';
+  const WEB_VERSION = '5.6.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
