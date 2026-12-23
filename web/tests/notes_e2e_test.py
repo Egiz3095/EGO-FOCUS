@@ -41,7 +41,7 @@ async def main():
         await pg.screenshot(path=f"{OUT}/n0-empty.png")
 
         # 1) New note with title + body
-        await pg.click(".add-page-btn"); await pg.wait_for_timeout(500)
+        await pg.click(".main-fab"); await pg.wait_for_timeout(500)
         ok("note page opens", await pg.locator(".page #noteTitle").count() == 1)
         await pg.fill("#noteTitle", "أفكار المشروع")
         await pg.click("#noteBody"); await pg.keyboard.type("تطوير لوحة التقارير"); await pg.keyboard.press("Enter"); await pg.keyboard.type("مراجعة التصميم مع الفريق")
@@ -52,10 +52,10 @@ async def main():
         ok("row shows a preview", await pg.locator(".note-row .nr-prev", has_text="تطوير لوحة التقارير").count() == 1)
 
         # 2) Auto title from first line, and empty notes are discarded
-        await pg.click(".add-page-btn"); await pg.wait_for_timeout(450); await pg.click("#noteBody"); await pg.keyboard.type("رقم المكتب 0112345678")
+        await pg.click(".main-fab"); await pg.wait_for_timeout(450); await pg.click("#noteBody"); await pg.keyboard.type("رقم المكتب 0112345678")
         await pg.wait_for_timeout(600); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
         ok("auto title from first line", await pg.locator(".note-row .nr-title", has_text="رقم المكتب").count() == 1)
-        await pg.click(".add-page-btn"); await pg.wait_for_timeout(450); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
+        await pg.click(".main-fab"); await pg.wait_for_timeout(450); await pg.click("[data-act=noteBack]"); await pg.wait_for_timeout(300)
         ok("empty note discarded", await pg.evaluate(f"{DB}.notes.length") == 2)
 
         # 3) Rich formatting + checklist that sorts done items to the bottom

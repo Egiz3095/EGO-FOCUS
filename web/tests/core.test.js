@@ -824,3 +824,46 @@ t('syncCode', () => {
     assert.ok(ics.split('\r\n').every(l => new TextEncoder().encode(l).length <= 75));
   });
 }
+
+// ---------- Postpone choices + voice commands (5.5) ----------
+{
+  const { Postpone, Commands } = require('../core.js');
+  const at = (y, m, d, h = 9, mi = 0) => new Date(y, m - 1, d, h, mi);
+  t('postponeOptions', () => {
+    const o = Postpone.options(at(2026, 12, 23, 10), at(2026, 12, 23, 9, 7));
+    assert.deepEqual(o.map(x => x.id), ['hour', 'tonight', 'tomorrow', 'nextweek']);
+    assert.equal(o[0].date.getTime(), at(2026, 12, 23, 11).getTime()); // an hour after the later of due/now, rounded to 5 min
+    assert.equal(o[1].date.getTime(), at(2026, 12, 23, 20).getTime());
+    assert.equal(o[2].date.getTime(), at(2026, 12, 24, 10).getTime());
+    assert.equal(o[3].date.getTime(), at(2026, 12, 27, 10).getTime()); // next Sunday, same time
+    const late = Postpone.options(at(2026, 12, 20, 9), at(2026, 12, 23, 21));
+    assert.ok(!late.some(x => x.id === 'tonight')); // past 7:30 pm: no «tonight»
+    assert.ok(late.find(x => x.id === 'tomorrow').date > at(2026, 12, 23, 21)); // overdue lands tomorrow
+    assert.equal(Postpone.onDay(at(2026, 12, 23, 16, 30), at(2026, 12, 29, 0)).getTime(), at(2026, 12, 29, 16, 30).getTime());
+  });
+  t('voiceCommands', () => {
+    const now = at(2026, 12, 23, 9);
+    const tasks = [{ id: 'a', title: 'اجتماع العملاء', due: at(2026, 12, 23, 10).toISOString(), recurrence: 'none' },
+      { id: 'b', title: 'جرد المخزن', due: at(2026, 12, 23, 14).toISOString(), recurrence: 'none' },
+      { id: 'c', title: 'دفع فاتورة الكهرباء', due: at(2026, 12, 24, 9).toISOString(), recurrence: 'none' },
+      { id: 'd', title: 'اجتماع الإدارة', due: at(2026, 12, 25, 9).toISOString(), recurrence: 'none' },
+      { id: 'e', title: 'تقرير قديم', due: at(2026, 12, 20, 9).toISOString(), completed: true, recurrence: 'none' }];
+    const C = s => Commands.parse(s, tasks, now);
+    let r = C('أجّل اجتماع العملاء لبكرة');
+    assert.equal(r.kind, 'move'); assert.deepEqual(r.candidates.map(x => x.id), ['a']);
+    assert.equal(Commands.moveDate(tasks[0], r.when, now).getTime(), at(2026, 12, 24, 10).getTime()); // keeps 10:00
+    r = C('أجل اجتماع العملاء الساعة 4 العصر');
+    assert.equal(Commands.moveDate(tasks[0], r.when, now).getTime(), at(2026, 12, 23, 16).getTime());
+    r = C('أجل جرد المخزن'); assert.equal(r.when, null);
+    assert.equal(Commands.moveDate(tasks[1], r.when, now).getTime(), at(2026, 12, 24, 14).getTime()); // no date → tomorrow
+    r = C('انقل الجرد لبكرة الساعة 5'); assert.equal(r.candidates[0].id, 'b');
+    assert.equal(Commands.moveDate(tasks[1], r.when, now).getTime(), at(2026, 12, 24, 17).getTime());
+    r = C('خلّصت الجرد'); assert.equal(r.kind, 'done'); assert.equal(r.candidates[0].id, 'b');
+    r = C('امسح مهمة الكهرباء'); assert.equal(r.kind, 'delete'); assert.equal(r.candidates[0].id, 'c');
+    r = C('أجل الاجتماع لبكرة'); assert.deepEqual(r.candidates.map(x => x.id), ['a', 'd']); // ambiguous → choices
+    assert.equal(C('خلصت التقرير القديم').candidates.length, 0); // already done
+    assert.equal(C('اجتماع العملاء بكرة 10'), null); // not a command → new task
+    assert.equal(C('آخر موعد تسليم التقرير'), null);
+    assert.equal(C('أجل'), null);
+  });
+}

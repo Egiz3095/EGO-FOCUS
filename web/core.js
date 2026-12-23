@@ -1120,7 +1120,7 @@
   // one of these URLs is the supported path. ?action=add-task opens the
   // quick sheet focused, add-note opens a fresh note, today opens Home.
   const DeepLink = {
-    ACTIONS: ['add-task', 'add-note', 'today'],
+    ACTIONS: ['add-task', 'voice-task', 'add-note', 'today'],
     parse(search) {
       try {
         const q = new URLSearchParams(search || '');
@@ -1508,6 +1508,84 @@
     }
   };
 
-  const api = { Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+  // ---------- Postpone choices (5.5) ----------
+  // One list for swipe-left, long-press and right-click. Times keep the
+  // task's clock time except «بعد ساعة» and «الليلة».
+  const Postpone = {
+    options(dueDate, now) {
+      const out = [];
+      const base = new Date(Math.max(dueDate.getTime(), now.getTime()) + 3600000);
+      base.setSeconds(0, 0); base.setMinutes(Math.ceil(base.getMinutes() / 5) * 5);
+      out.push({ id: 'hour', label: 'بعد ساعة', date: base });
+      const tonight = D.atTime(now, 20, 0);
+      if (now < D.addMinutes(tonight, -30) && dueDate < tonight) out.push({ id: 'tonight', label: 'الليلة', date: tonight });
+      out.push({ id: 'tomorrow', label: 'بكرة', date: Swipe.postponeDate(dueDate, now) });
+      out.push({ id: 'nextweek', label: 'الأسبوع الجاي', date: D.atTime(D.addDays(D.startOfWeek(now), 7), dueDate.getHours(), dueDate.getMinutes()) });
+      return out;
+    },
+    // A picked calendar day keeps the task's time.
+    onDay(dueDate, day) { return D.atTime(day, dueDate.getHours(), dueDate.getMinutes()); }
+  };
+
+  // ---------- Voice commands on existing tasks (5.5) ----------
+  // «أجّل اجتماع العملاء لبكرة», «خلصت جرد المخزن», «امسح مهمة الكهرباء».
+  // Returns null when the text is not a command (then it is a new task).
+  const STOP = new Set(['مهمه', 'المهمه', 'في', 'من', 'على', 'علي', 'عن', 'و', 'ل', 'لل', 'بتاع', 'بتاعه', 'خلاص', 'يا', 'الحمد', 'لله']);
+  const Commands = {
+    VERBS: [
+      ['done', '(?:خلصت|خلّصت|انهيت|انتهيت\\s*من|انجزت|علم\\s*علي|علّم\\s*علي|تم\\s*تنفيذ|نفذت|عملت)'],
+      ['delete', '(?:امسح|احذف)'],
+      ['move', '(?:اجل|اجّل|انقل|غير\\s*(?:معاد|موعد|ميعاد))']
+    ],
+    tokens(text) {
+      return normalizeLetters(String(text || '')).replace(/[\u064B-\u0652]/g, '').split(/[^\p{L}\p{N}]+/u)
+        .map(w => w.length > 4 && w.startsWith('ال') ? w.slice(2) : w).filter(w => w.length >= 2 && !STOP.has(w));
+    },
+    match(query, tasks, kind) {
+      const q = Commands.tokens(query); if (!q.length) return [];
+      const nq = normalizeLetters(query).trim();
+      const scored = [];
+      for (const t of tasks || []) {
+        if (!t || !t.title || (kind !== 'delete' && t.completed && kind !== 'done')) continue;
+        if (kind === 'done' && t.completed) continue;
+        const tt = Commands.tokens(t.title);
+        let hit = 0;
+        for (const w of q) if (tt.some(x => x === w || (w.length >= 3 && x.length >= 3 && (x.startsWith(w) || w.startsWith(x))))) hit++;
+        let score = hit / q.length;
+        if (normalizeLetters(t.title).includes(nq)) score = Math.max(score, 1);
+        if (score >= 0.6) scored.push({ t, score });
+      }
+      return scored.sort((a, b) => (b.score - a.score) || ((a.t.completed ? 1 : 0) - (b.t.completed ? 1 : 0)) || (new Date(a.t.due) - new Date(b.t.due)))
+        .slice(0, 3).map(x => x.t);
+    },
+    parse(text, tasks, now) {
+      const n = normalizeLetters(String(text || '')).replace(/[\u064B-\u0652]/g, '').trim();
+      for (const [kind, verb] of Commands.VERBS) {
+        const m = new RegExp('^' + verb + '\\s+(?:مهمه\\s+|المهمه\\s+)?(.+)$', 'u').exec(n);
+        if (!m) continue;
+        let rest = m[1].replace(/(^|\s)لل(?=(?:سبت|احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه|اسبوع|شهر|ساعه|صبح|ضهر|ظهر|عصر|مغرب|ليل))/g, '$1ال')
+          .replace(/(^|\s)ل(?=(?:بكر|بعد\s*بكر|غد|يوم|الاسبوع|الشهر|الساعه|اخر|اول|ال(?:سبت|احد|اثنين|ثلاثاء|اربعاء|خميس|جمعه)))/g, '$1');
+        let query = rest, when = null;
+        if (kind === 'move') {
+          const r = parse(rest, now);
+          query = r.title || rest;
+          if (r.dateDetected || r.timeDetected) when = { date: r.date, dateDetected: r.dateDetected, timeDetected: r.timeDetected };
+        }
+        query = query.replace(/\s*(خلاص|الحمد\s*لله)\s*$/u, '').trim();
+        if (!query) return null;
+        return { kind, query, when, candidates: Commands.match(query, tasks, kind) };
+      }
+      return null;
+    },
+    // New due date for a «move» command on task t.
+    moveDate(t, when, now) {
+      const d = new Date(t.due);
+      if (!when) return Swipe.postponeDate(d, now);
+      if (when.dateDetected && when.timeDetected) return when.date;
+      return D.atTime(when.date, d.getHours(), d.getMinutes()); // day only: keep the task's time
+    }
+  };
+
+  const api = { Postpone, Commands, Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);

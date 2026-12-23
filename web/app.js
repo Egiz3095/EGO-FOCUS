@@ -143,6 +143,14 @@
       t.due = to.toISOString(); t.postponeCount = count + 1; t.updatedAt = now().toISOString(); persist();
       undoBar('أُجّلت «' + t.title + '» لبكرة', () => { t.due = from; t.postponeCount = count; persist(); });
     },
+    // Move to a chosen date (sheet / long-press / voice); later = postponed.
+    postponeTo(t, to, label) {
+      const from = t.due, count = t.postponeCount || 0, cdone = t.completed, cat = t.completedAt;
+      if (to > due(t)) t.postponeCount = count + 1;
+      if (t.completed) { t.completed = false; t.completedAt = null; }
+      t.due = to.toISOString(); t.updatedAt = now().toISOString(); persist();
+      undoBar('«' + t.title + '» ← ' + (label || Format.arabicDateTime(to)), () => { t.due = from; t.postponeCount = count; t.completed = cdone; t.completedAt = cat; persist(); });
+    },
     toggleUndo(t) {
       const snap = { completed: t.completed, completedAt: t.completedAt, due: t.due };
       const wasRecurring = t.recurrence !== 'none' && !t.completed;
@@ -608,7 +616,7 @@
         ${window.EGOCore.Ideas.subtaskProgress(t.subtasks) ? `<span>${icon('list')} ${window.EGOCore.Ideas.subtaskProgress(t.subtasks).done}/${window.EGOCore.Ideas.subtaskProgress(t.subtasks).total}</span>` : ''}
         ${t.photoId ? `<span>${icon('image')}</span>` : ''}${(t.files || []).length ? `<span>${icon('clip')} ${t.files.length}</span>` : ''}</div></div>${badge}${star}${opt.proj ? '' : `<span class="row-acts">${t.completed ? '' : `<button data-act="rowPostpone" data-id="${t.id}" title="تأجيل لبكرة" aria-label="تأجيل لبكرة">${icon('clock')}</button>`}<button data-act="rowDelete" data-id="${t.id}" title="حذف" aria-label="حذف">${icon('trash')}</button></span>`}</div>`;
     if (opt.proj) return `<div class="swipe">${row}</div>`;
-    return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg task-bg"><span class="done">${icon('trash')} حذف</span><span class="del">${t.completed ? icon('check') + ' إعادة فتح' : icon('clock') + ' تأجيل لبكرة'}</span></div>${row}</div>`;
+    return `<div class="swipe ${t.completed ? '' : 'can-postpone'}" data-swipe="${t.id}"><div class="swipe-bg task-bg"><span class="done">${icon('trash')} حذف</span><span class="del">${t.completed ? icon('check') + ' إعادة فتح' : icon('clock') + ' تأجيل'}</span></div>${row}</div>`;
   }
   const empty = (art, title, msg) => `<div class="empty">${ART[art] || ART.list}<b>${title}</b><p>${msg}</p></div>`;
   const secHead = (title, count, cls = '') => `<div class="sec-head ${cls}"><h2>${title}</h2>${count != null ? `<span class="count">${count}</span>` : ''}</div>`;
@@ -646,12 +654,31 @@
     }
     return `<div class="status-line"><span>${line}</span>${action}</div>`;
   }
+  // «المهمة الجاية» (5.5): one card with the next thing to do. Today's
+  // missed ones first, then the next one today, else the latest overdue.
+  function nextUpTask(n) {
+    const open = S.pending(), sod = D.startOfDay(n);
+    const missedToday = open.filter(t => due(t) < n && due(t) >= sod);
+    if (missedToday.length) return missedToday[0];
+    const later = S.todayOpen(); if (later.length) return later[0];
+    const old = S.overdue(); return old.length ? old[old.length - 1] : null;
+  }
+  function nextUpHtml(n) {
+    const t = nextUpTask(n); if (!t) return '';
+    const late = due(t) < n;
+    const when = D.sameDay(due(t), n) ? (late ? 'كانت ' : '') + 'الساعة ' + F.time(due(t)) : Format.arabicDateTime(due(t));
+    return `<div class="next-card ${late ? 'late' : ''}"><div class="next-k">${late ? 'متأخرة' : 'المهمة الجاية'}</div>
+      <button class="next-title" data-act="edit" data-id="${t.id}">${esc(t.title)}</button>
+      <div class="next-when">${icon('clock')} ${esc(when)}</div>
+      <div class="next-acts"><button class="next-done" data-act="nextDone" data-id="${t.id}">${icon('check')} تم</button>
+        <button class="next-later" data-act="nextLater" data-id="${t.id}">${icon('clock')} أجّل</button></div></div>`;
+  }
   function top3Html(n) {
     const ids = db.settings.top3 ? db.settings.top3.ids : [];
     const items = ids.map(id => S.get(id)).filter(Boolean);
     if (!items.length) {
       const any = S.overdue().length + S.todayOpen().length;
-      return any ? `<div class="top3-hint">${icon('star')} نجّم أي مهمة من قائمة اليوم لتختار <b>أهم 3</b> لليوم.</div>` : '';
+      return any >= 4 ? `<div class="top3-hint">${icon('star')} نجّم أي مهمة من قائمة اليوم لتختار <b>أهم 3</b> لليوم.</div>` : '';
     }
     return secHead('أهم 3 اليوم', items.filter(t => t.completed).length + '/' + items.length)
       + items.map(t => taskRow(t, { star: true })).join('');
@@ -684,6 +711,7 @@
   // Tasks and Notes. Pressing it opens a FULL PAGE, never a floating sheet.
   function addButton(kind) {
     const note = kind === 'note';
+    if (layout() === 'phone') return '';
     return `<button class="add-page-btn" data-act="${note ? 'noteNew' : 'addTask'}">${icon('plus')}<span>${note ? 'ملاحظة جديدة' : 'مهمة جديدة'}</span></button>`;
   }
   function viewHome() {
@@ -706,13 +734,14 @@
       html += `<div class="overdue-banner backup-banner">${icon('lock')}<div><b>نسخة احتياطية؟</b><span>بياناتك على الجهاز فقط — احفظ نسخة مشفرة بضغطة.</span></div>
         <button class="add-btn" data-act="exportEnc">حفظ نسخة</button><button class="text-btn" data-act="backupLater">لاحقاً</button></div>`;
     if (isDesk()) return html + homeDashboard(n, over, dayEntries, openToday, pinnedNotes) + '</div>';
+    if (!ui.homeSearchOpen) html += nextUpHtml(n);
     html += reviewBanner(n);
     html += top3Html(n);
     if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
     html += secHead('خط يومك', openToday)
       + (dayEntries.length ? timelineHtml(n)
-        : empty('sun', 'يومك صفحة بيضاء', 'اضغط «مهمة جديدة» في الأعلى واكتبها أو املِها بصوتك.'));
+        : empty('sun', 'يومك صفحة بيضاء', 'اضغط زر + تحت واكتبها أو املِها بصوتك.'));
     if (pinnedNotes.length) html += secHead('ملاحظاتك المثبتة', null) + `<div class="notes-strip">${pinnedNotes.map(x =>
       `<button class="note-chip" data-act="noteOpen" data-id="${x.id}"><b>📌 ${esc(noteTitle(x))}</b><span>${F.short(new Date(x.updatedAt))}</span></button>`).join('')}</div>`;
     return html + '</div>';
@@ -771,7 +800,7 @@
     const st = S.stats('day'), wk = S.stats('week');
     const end = D.addDays(D.startOfDay(n), 1);
     const upcoming = S.pending().filter(t => due(t) >= end).slice(0, 6);
-    let main = reviewBanner(n) + top3Html(n);
+    let main = nextUpHtml(n) + reviewBanner(n) + top3Html(n);
     if (over.length) main += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
     main += secHead('خط يومك', openToday) + (dayEntries.length ? timelineHtml(n) : empty('sun', 'يومك صفحة بيضاء', 'اضغط N أو «مهمة جديدة» واكتبها أو املِها بصوتك.'));
@@ -795,7 +824,7 @@
       const items = g[key]; if (!items.length) continue; shown += items.length;
       html += secHead(title, items.length, cls) + items.map(t => taskRow(t)).join('');
     }
-    if (!shown) html += empty('list', 'لا مهام', 'اضغط «مهمة جديدة» في الأعلى واكتبها أو املِها بصوتك.');
+    if (!shown) html += empty('list', 'لا مهام', layout() === 'phone' ? 'اضغط زر + تحت واكتبها أو املِها بصوتك.' : 'اضغط «مهمة جديدة» واكتبها أو املِها بصوتك.');
     if ((db.templates || []).length) {
       html += `<details class="templates-fold"><summary>قوالب جاهزة (${db.templates.length})</summary><div class="group">` +
         db.templates.map(tpl => `<div class="item"><span>${esc(tpl.name)}<small class="tpl-meta"> · ${F.time(D.atTime(now(), tpl.hour, tpl.minute))}${tpl.subtasks && tpl.subtasks.length ? ' · ' + tpl.subtasks.length + ' فرعية' : ''}</small></span>
@@ -911,9 +940,12 @@
         <label class="item"><span>ملخص الصبح وآخر اليوم</span><span class="switch"><input type="checkbox" data-set="summaryEnabled" ${s.summaryEnabled ? 'checked' : ''}><span></span></span></label>
         ${s.summaryEnabled ? `<div class="item"><span>ملخص الصبح</span><input type="time" data-set="morningTime" value="${s.morningTime || '08:00'}"></div>
         <div class="item"><span>ملخص آخر اليوم</span><input type="time" data-set="eveningTime" value="${s.eveningTime || '21:00'}"></div>` : ''}
+        <div class="item"><span>لما أفتح التطبيق</span><select data-set="startScreen">${[['home', 'الرئيسية'], ['voice', 'مهمة جديدة بالصوت']].map(([v, l]) => `<option value="${v}" ${(s.startScreen || 'home') === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="item"><span>التذكير الافتراضي</span><select data-set="defaultReminder">${[[-1, 'بدون تذكير'], ...ALLOWED_OFFSETS.map(o => [o, reminderLabel(o)])].map(o => `<option value="${o[0]}" ${+s.defaultReminder === o[0] ? 'selected' : ''}>${o[1]}</option>`).join('')}</select></div>
         ${pushSection()}</div>
-      <div class="group-foot">املِ المهمة كاملة بكلمات مفتاحية: «جرد مصنع بلجرشي 27/12 الساعة 10 الصبح مهمة صعبة تتكرر كل شهر ذكرني قبلها بيوم» — وبعد ما تسكت 3 ثواني هتتضاف لوحدها من غير ما تضغط حاجة (تقدر تلغي من الشريحة، وفيه تراجع بعد الإضافة). الكلمات: عاجلة/صعبة/بسيطة/مش مستعجلة، كل يوم/كل أسبوع/كل شهر/مرة واحدة، ذكرني قبلها بساعة/بيوم/بدون تذكير، تصنيف شغل/صحة/مالية، أهم مهمة.</div>
+      <div class="group-foot">املِ المهمة كاملة بكلمات مفتاحية: «جرد مصنع بلجرشي 27/12 الساعة 10 الصبح مهمة صعبة تتكرر كل شهر ذكرني قبلها بيوم» — وبعد ما تسكت المدة اللي اخترتها هتتضاف لوحدها (تقدر تلغي من الشريحة، وفيه تراجع بعد الإضافة). وتقدر تأمر على مهمة موجودة: «أجّل اجتماع العملاء لبكرة»، «خلصت جرد المخزن»، «امسح مهمة الكهرباء» — بتظهر معاينة وتضغط «نفّذ» بنفسك.</div>
+      <div class="group-foot">«لما أفتح التطبيق ← مهمة جديدة بالصوت» بيفتح صفحة المهمة وزرار الميكروفون جاهز. على الآيفون لازم لمسة واحدة على الميكروفون (Safari مش بيسمح بتشغيله لوحده)، ومفيش اختصارات على أيقونة التطبيق؛ على أندرويد والكمبيوتر اضغط مطوّلاً (أو كليك يمين) على الأيقونة واختار «مهمة بالصوت».</div>
+      <div class="group-foot">الكلمات: عاجلة/صعبة/بسيطة/مش مستعجلة، كل يوم/كل أسبوع/كل شهر/مرة واحدة، ذكرني قبلها بساعة/بيوم/بدون تذكير، تصنيف شغل/صحة/مالية، أهم مهمة.</div>
       <div class="group-foot">المهمة اللي يعدي وقتها وما تتعملش: يوصلك تذكير بعد ساعة، ولو لسه ما اتعملتش يوصلك كل يوم في نفس معادها «لم يتم إنجاز هذه المهمة» لحد ما تنجزها أو تأجلها أو تحذفها.</div>
       ${calSection()}
       <div class="group-title">المراجعة الأسبوعية</div><div class="group">
@@ -1007,6 +1039,7 @@
       <div class="page-body">
       <div class="task-title-wrap"><textarea class="np-title task-title-input" id="editTitle" data-f="title" rows="1" placeholder="ماذا تريد أن تنجز؟" autocomplete="off" enterkeyhint="done">${esc(d.title)}</textarea>
       <div class="task-title-mic">${micBtn('editTitle', 'إملاء عنوان المهمة')}</div>
+      ${ui.page.voice && !t && !d.title ? `<button type="button" class="voice-start" data-act="voiceStart">${icon('mic')}<b>اضغط واتكلم</b><small>قول المهمة بموعدها، أو أمر زي «أجّل … لبكرة»</small></button>` : ''}
       <div id="taskHint">${hintHtml(d, effDue)}</div><div id="autoAddChip"></div></div>
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
@@ -1063,6 +1096,40 @@
       <div class="group" style="margin-top:12px">${rows.map(r => `<div class="item"><span>${r[1]}</span><kbd class="kbd">${r[0]}</kbd></div>`).join('')}</div>
       <p class="group-foot">اسحب أي مهمة على يوم في التقويم عشان تغيّر معادها. اقف على مهمة يظهرلك تأجيل وحذف، وكليك يمين يفتح قائمة سريعة.</p></div>`;
   }
+  // ---------- Task actions & postpone choices (5.5) ----------
+  // One list for long-press (phone), swipe-left and right-click.
+  function openTaskActs(t, mode) { if (!t) return; ui.actTask = t.id; ui.sheet = mode === 'postpone' ? 'postpone' : 'acts'; render(); }
+  const postponeOpts = t => window.EGOCore.Postpone.options(due(t), now());
+  function postponeButtons(t) {
+    return postponeOpts(t).map(o => `<button class="pp-opt" data-act="ppPick" data-id="${t.id}" data-o="${o.id}"><b>${o.label}</b><small>${esc(Format.arabicDateTime(o.date))}</small></button>`).join('')
+      + `<label class="pp-opt pp-day"><b>${icon('calendar')} اختيار يوم</b><small>نفس الساعة ${F.time(due(t))}</small><input type="date" data-pp-day="${t.id}" aria-label="اختيار يوم"></label>`;
+  }
+  function sheetPostpone() {
+    const t = S.get(ui.actTask); if (!t) return '';
+    return `<div class="sheet-bar"><button data-act="close">إلغاء</button><h3>تأجيل</h3><span style="min-width:56px"></span></div>
+      <div class="sheet-body"><p class="acts-title">${esc(t.title)}</p><div class="pp-grid">${postponeButtons(t)}</div></div>`;
+  }
+  function sheetTaskActs() {
+    const t = S.get(ui.actTask); if (!t) return '';
+    const inTop3 = db.settings.top3 && db.settings.top3.ids.includes(t.id);
+    return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>المهمة</h3><span style="min-width:56px"></span></div>
+      <div class="sheet-body"><p class="acts-title">${esc(t.title)}<small>${esc(Format.arabicDateTime(due(t)))}</small></p>
+      <div class="acts-row">
+        <button class="act-big" data-act="actDo" data-a="toggle">${icon('check')}<span>${t.completed ? 'إعادة فتح' : 'تم'}</span></button>
+        <button class="act-big" data-act="actDo" data-a="open">${icon('list')}<span>فتح</span></button>
+        ${t.completed ? '' : `<button class="act-big" data-act="actDo" data-a="top3">${icon('star')}<span>${inTop3 ? 'شيل من أهم 3' : 'أهم 3'}</span></button>`}
+        <button class="act-big" data-act="actDo" data-a="share">${icon('share')}<span>مشاركة</span></button>
+        <button class="act-big danger" data-act="actDo" data-a="delete">${icon('trash')}<span>حذف</span></button></div>
+      <div class="acts-sub">${t.completed ? 'إعادة جدولة' : 'تأجيل'}</div><div class="pp-grid">${postponeButtons(t)}</div></div>`;
+  }
+  function taskAct(t, a) {
+    if (!t) return;
+    if (a === 'open') openEditor(t);
+    else if (a === 'toggle') S.toggleUndo(t);
+    else if (a === 'top3') { const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, t.id, now()); if (!tr.ok) toast('اخترت أهم 3 بالفعل — شيل نجمة من واحدة الأول.'); else { db.settings.top3 = tr.state; save(); render(); } }
+    else if (a === 'share') shareText(t.title, taskShareText(t));
+    else if (a === 'delete') { if (ui.editId === t.id) closeTaskPage(); S.remove(t); }
+  }
   function sheetPrivacy() {
     const pts = [['drive', 'على جهازك أولاً', 'المهام والملاحظات والإعدادات محفوظة على هذا الجهاز، والتطبيق يشتغل كامل من غير نت.'],
       ['lock', 'المزامنة مشفّرة من طرف لطرف', 'لو شغّلت المزامنة، كل حاجة بتتشفر على جهازك بكود المزامنة قبل ما تطلع، وخادم EGO FOCUS بيشيل نسخة مشفرة ما يقدرش يقراها. أي حد معاه الكود يقدر يفتح بياناتك، فخليه سر.'],
@@ -1108,14 +1175,19 @@
       ui.sideTabs = side.map(t => t[0]);
     }
     let html = views[ui.tab]() + nav;
+    const fab = L === 'phone' && ['home', 'tasks', 'notes'].includes(ui.tab) && !ui.page;
+    cl.toggle('has-fab', fab);
+    if (fab) html += ui.tab === 'notes'
+      ? `<button class="fab main-fab" data-act="noteNew" aria-label="ملاحظة جديدة">${icon('plus')}</button>`
+      : `<button class="fab main-fab" data-act="addTask" aria-label="مهمة جديدة">${icon('plus')}</button>`;
     const pageScroll = document.querySelector('.page-body')?.scrollTop || 0;
     if (ui.page && ui.page.type === 'task') html += taskPage();
     else if (ui.page && EXT.page) html += EXT.page();
     else if (split) html += `<div class="page placeholder" aria-hidden="true">${ART[ui.tab === 'notes' ? 'list' : 'done']}<b>${ui.tab === 'notes' ? 'اختر ملاحظة لعرضها هنا' : 'اختر مهمة لعرضها هنا'}</b><p>${ui.tab === 'notes' ? 'أو اضغط N لملاحظة جديدة.' : 'أو اضغط N لمهمة جديدة.'}</p></div>`;
     if (ui.sheet) {
-      const sheets = Object.assign({ all: sheetAll, privacy: sheetPrivacy, shortcuts: sheetShortcuts, review: sheetReview }, EXT.sheets);
+      const sheets = Object.assign({ all: sheetAll, privacy: sheetPrivacy, shortcuts: sheetShortcuts, review: sheetReview, acts: sheetTaskActs, postpone: sheetPostpone }, EXT.sheets);
       const prevScroll = document.querySelector('.sheet-body')?.scrollTop || 0;
-      const mini = EXT.miniSheets.includes(ui.sheet) || ui.sheet === 'shortcuts';
+      const mini = EXT.miniSheets.includes(ui.sheet) || ['shortcuts', 'acts', 'postpone'].includes(ui.sheet);
       html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
       $app().innerHTML = html;
       const sb = document.querySelector('.sheet-body'); if (sb) sb.scrollTop = prevScroll;
@@ -1157,7 +1229,16 @@
   // subtasks («جرد المصنع: أولاً… ثانياً…»), or one ordinary task.
   function applyTitleParse(d, text) {
     const def = +db.settings.defaultReminder, offs = def >= 0 ? [def] : [];
-    d.parsedMulti = null; d.parsedSubtasks = null;
+    d.parsedMulti = null; d.parsedSubtasks = null; d.cmd = null;
+    // Voice command on an existing task (new-task page only). Unmatched
+    // commands fall through and become an ordinary new task.
+    if (!ui.editId && d.noCmdFor !== text) {
+      const c = window.EGOCore.Commands.parse(text, db.tasks, now());
+      if (c && c.candidates.length) {
+        d.cmd = c; if (!c.candidates.some(t => t.id === d.cmdPick)) d.cmdPick = c.candidates[0].id;
+        d.parsed = null; return;
+      }
+    }
     const sub = window.EGOCore.Ideas.parseSubtasks(text);
     if (sub) {
       d.parsedSubtasks = sub.subtasks;
@@ -1182,7 +1263,18 @@
   // Preview + non-blocking warnings: conflict (same minute as an open
   // task, one-tap +1h) and duplicate (similar open task, open it or add
   // anyway). Auto-add pauses while a duplicate is unanswered.
+  function cmdHtml(d) {
+    const c = d.cmd, t = c.candidates.find(x => x.id === d.cmdPick) || c.candidates[0];
+    const what = c.kind === 'done' ? (t.recurrence !== 'none' ? 'تعليمها منجزة (وتنتقل للموعد التالي)' : 'تعليمها منجزة')
+      : c.kind === 'delete' ? 'حذفها' : 'نقلها إلى ' + Format.arabicDateTime(window.EGOCore.Commands.moveDate(t, c.when, now()));
+    let html = `<div class="qhint cmd">${icon(c.kind === 'delete' ? 'trash' : c.kind === 'done' ? 'check' : 'clock')}<span>أمر على مهمة موجودة: <b>${esc(t.title)}</b> · ${esc(what)}. اضغط «نفّذ».</span></div>`;
+    if (c.candidates.length > 1)
+      html += `<div class="qhint sub cmd-pick"><span>تقصد أنهي؟</span>${c.candidates.map(x => `<button type="button" class="chip ${x.id === t.id ? 'on' : ''}" data-act="cmdPick" data-id="${x.id}">${esc(x.title)}</button>`).join('')}</div>`;
+    html += `<div class="qhint sub"><button type="button" class="hint-act" data-act="cmdAsNew">لا، ضيفها مهمة جديدة</button></div>`;
+    return html;
+  }
   function hintHtml(d, effDue) {
+    if (d && d.cmd) return cmdHtml(d);
     if (!d || !d.parsed) return '';
     let html = '';
     if (d.parsedMulti) {
@@ -1232,6 +1324,8 @@
     const lab = document.getElementById('taskDueLabel'); if (lab) lab.textContent = which === -1 ? Format.arabicDateTime(eff) : 'موعد… · ' + F.time(eff);
     const inp = document.getElementById('taskDueInput'); if (inp) inp.value = toLocalInput(eff);
     const h = document.getElementById('taskHint'); if (h) h.innerHTML = hintHtml(d, eff);
+    const sb = document.getElementById('saveBtn'); if (sb && !ui.editId) sb.textContent = d.cmd ? 'نفّذ' : 'إضافة';
+    document.getElementById('taskDueRow')?.classList.toggle('cmd-hide', !!d.cmd); // the date of a command comes from its words
   }
   // Open the task full page. preset: {title, noteId, focus} (note convert);
   // day: calendar day the new task belongs to.
@@ -1255,6 +1349,7 @@
     ui.editSnap = draftSnap();
     render();
   }
+  function openVoiceTask() { openTaskPage(); if (ui.page) { ui.page.voice = true; ui.page.focusId = null; render(); } }
   function openEditor(t, dayDefault) {
     if (!t) { openTaskPage(dayDefault); return; }
     if (ui.editId === t.id && ui.page) return;
@@ -1309,7 +1404,7 @@
     const delay = window.EGOCore.AutoAdd.delayMs(db.settings);
     const ok = window.EGOCore.AutoAdd.eligible({ enabled: delay > 0,
       editing: !!ui.editId, cancelled: autoCancelled, composing: composingTitle,
-      title: d && d.title, parsed: d && d.parsed }) && !duplicatePending(d);
+      title: d && d.title, parsed: d && d.parsed }) && !duplicatePending(d) && !(d && d.cmd); // commands never run by themselves
     if (!ok) return;
     let left = Math.round(delay / 1000);
     const paint = () => {
@@ -1347,6 +1442,16 @@
   }
   function saveCurrentTask(auto) {
     const d = ui.editDraft; if (!d || !d.title.trim()) return;
+    if (d.cmd && !ui.editId) {
+      if (auto) return;
+      const c = d.cmd, t = S.get(d.cmdPick) || c.candidates[0];
+      closeTaskPage(true); render();
+      if (!t) return;
+      if (c.kind === 'done') { if (!t.completed) S.toggleUndo(t); }
+      else if (c.kind === 'delete') S.remove(t);
+      else S.postponeTo(t, window.EGOCore.Commands.moveDate(t, c.when, now()));
+      return;
+    }
     // Several tasks in one dictation: add them all, undo removes all.
     if (d.parsedMulti && !ui.editId) {
       const drafts = d.parsedMulti.map(r => draftFromParsed(r, d));
@@ -1420,7 +1525,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.4';
+  const WEB_VERSION = '5.5';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1663,6 +1768,13 @@
       case 'prio': ui.editDraft.priority = el.dataset.v; ui.editDraft.manualPrio = true; render(); scheduleAutoAdd(); break;
       case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
       case 'saveTask': saveCurrentTask(false); break;
+      case 'voiceStart': { if (ui.page) ui.page.voice = false; el.remove(); dictate('editTitle', document.querySelector('.task-title-mic .mic-mini')); } break;
+      case 'cmdPick': { const d = ui.editDraft; if (d) { d.cmdPick = el.dataset.id; updateDueRow(); } } break;
+      case 'cmdAsNew': { const d = ui.editDraft; if (d) { d.cmd = null; d.parsed = d.title.trim().length > 3 ? parseQuick(d.title) : null; d.noCmdFor = d.title; updateDueRow(); } } break;
+      case 'actDo': { const t = S.get(ui.actTask), a = el.dataset.a; ui.sheet = null; ui.actTask = null; render(); taskAct(t, a); break; }
+      case 'ppPick': { const t = S.get(el.dataset.id), o = t && postponeOpts(t).find(x => x.id === el.dataset.o); ui.sheet = null; ui.actTask = null; render(); if (o) S.postponeTo(t, o.date, o.label); break; }
+      case 'nextDone': { const t = S.get(el.dataset.id); if (t) S.toggleUndo(t); break; }
+      case 'nextLater': openTaskActs(S.get(el.dataset.id), 'postpone'); break;
       case 'autoCancel': autoCancelled = true; cancelAutoAdd(); break;
       case 'sheetToggle': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.toggle(t); } } break;
       case 'delete': { const t = S.get(ui.editId); if (t) { closeTaskPage(); S.remove(t); } } break;
@@ -1896,11 +2008,39 @@
     const t = S.get(wrap.dataset.swipe);
     const act = t && window.EGOCore.Swipe.action(dx, t.completed);
     if (act === 'delete') { row.style.transform = 'translateX(110%)'; row.style.opacity = '0'; setTimeout(() => S.remove(t), 220); }
-    else if (act === 'postpone') { row.style.transform = 'translateX(-110%)'; row.style.opacity = '0'; setTimeout(() => S.postpone(t), 220); }
+    else if (act === 'postpone') { row.style.transform = ''; setTimeout(() => { wrap.classList.remove('left', 'right'); openTaskActs(t, 'postpone'); }, 200); }
     else if (act === 'reopen') { row.style.transform = 'translateX(-110%)'; setTimeout(() => S.toggleUndo(t), 220); }
     else { row.style.transform = ''; setTimeout(() => wrap.classList.remove('left', 'right'), 300); }
   });
   document.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // ---------- Long-press on a task row (touch) → actions sheet ----------
+  let lp = null;
+  const lpCancel = () => { if (lp) { clearTimeout(lp.timer); lp.row.classList.remove('pressing'); lp = null; } };
+  document.addEventListener('touchstart', e => {
+    lpCancel();
+    const row = e.target.closest('.task[data-id]');
+    if (!row || e.touches.length > 1 || e.target.closest('.check, .star-btn, button.sub-toggle')) return;
+    const p = e.touches[0];
+    lp = { row, x: p.clientX, y: p.clientY, timer: setTimeout(() => {
+      const t = S.get(row.dataset.id); lpCancel(); if (!t) return;
+      sw = null; swallowClick = true; setTimeout(() => { swallowClick = false; }, 450);
+      try { navigator.vibrate && navigator.vibrate(18); } catch (err) {}
+      openTaskActs(t);
+    }, 480) };
+    row.classList.add('pressing');
+  }, { passive: true });
+  document.addEventListener('touchmove', e => { if (lp) { const p = e.touches[0]; if (Math.abs(p.clientX - lp.x) > 8 || Math.abs(p.clientY - lp.y) > 8) lpCancel(); } }, { passive: true });
+  document.addEventListener('touchend', lpCancel, { passive: true });
+  document.addEventListener('touchcancel', lpCancel, { passive: true });
+  window.addEventListener('scroll', lpCancel, { passive: true, capture: true });
+  document.addEventListener('change', e => {
+    const id = e.target.dataset && e.target.dataset.ppDay; if (!id || !e.target.value) return;
+    const t = S.get(id); if (!t) return;
+    const [y, m, dd] = e.target.value.split('-').map(Number);
+    const to = window.EGOCore.Postpone.onDay(due(t), new Date(y, m - 1, dd));
+    closeCtx(); ui.sheet = null; ui.actTask = null; render(); S.postponeTo(t, to);
+  });
 
   // ---------- Keyboard shortcuts (desktop) ----------
   document.addEventListener('keydown', e => {
@@ -1942,14 +2082,16 @@
   function closeCtx() { document.querySelector('.ctx')?.remove(); }
   document.addEventListener('contextmenu', e => {
     const row = e.target.closest('.task[data-id]');
-    if (!row || !matchMedia('(pointer: fine)').matches) return;
+    if (!row) return;
+    if (!matchMedia('(pointer: fine)').matches) { e.preventDefault(); return; }
     const t = S.get(row.dataset.id); if (!t) return;
     e.preventDefault(); closeCtx(); ctxAt = Date.now();
     const inTop3 = db.settings.top3 && db.settings.top3.ids.includes(t.id);
     const el = document.createElement('div'); el.className = 'ctx'; el.setAttribute('role', 'menu');
     el.innerHTML = `<button data-ctx="open">${icon('list')} فتح</button>
       <button data-ctx="toggle">${icon('check')} ${t.completed ? 'إعادة فتح' : 'تم التنفيذ'}</button>
-      ${t.completed ? '' : `<button data-ctx="postpone">${icon('clock')} تأجيل لبكرة</button>`}
+      <div class="ctx-sub">${icon('clock')} ${t.completed ? 'إعادة جدولة' : 'تأجيل'}</div>
+      <div class="ctx-pp">${postponeOpts(t).map(o => `<button data-ctx="pp" data-o="${o.id}" title="${esc(Format.arabicDateTime(o.date))}">${o.label}</button>`).join('')}<button data-ctx="ppday">يوم…</button></div>
       ${t.completed ? '' : `<button data-ctx="top3">${icon('star')} ${inTop3 ? 'إزالة من أهم 3' : 'إضافة لأهم 3'}</button>`}
       <button data-ctx="share">${icon('share')} مشاركة كنص</button>
       <button data-ctx="delete" class="danger">${icon('trash')} حذف</button>`;
@@ -1961,12 +2103,9 @@
       const b = ev.target.closest('[data-ctx]'); if (!b) return;
       ev.stopPropagation(); closeCtx();
       const a = b.dataset.ctx;
-      if (a === 'open') openEditor(t);
-      else if (a === 'toggle') S.toggleUndo(t);
-      else if (a === 'postpone') S.postpone(t);
-      else if (a === 'top3') { const tr = window.EGOCore.Home.toggleTop3(db.settings.top3, t.id, now()); if (!tr.ok) toast('اخترت أهم 3 بالفعل — شيل نجمة من واحدة الأول.'); else { db.settings.top3 = tr.state; save(); render(); } }
-      else if (a === 'share') shareText(t.title, taskShareText(t));
-      else if (a === 'delete') { if (ui.editId === t.id) closeTaskPage(); S.remove(t); }
+      if (a === 'pp') { const o = postponeOpts(t).find(x => x.id === b.dataset.o); if (o) S.postponeTo(t, o.date, o.label); }
+      else if (a === 'ppday') openTaskActs(t, 'postpone');
+      else taskAct(t, a);
     });
   });
   document.addEventListener('click', e => { if (!e.target.closest('.ctx')) closeCtx(); }, true);
@@ -1995,6 +2134,7 @@
   const startAction = window.EGOCore.DeepLink.parse(location.search);
   if (startAction === 'today') { ui.tab = 'home'; render(); }
   else if (startAction === 'add-task') { ui.tab = 'tasks'; render(); openTaskPage(); }
+  else if (startAction === 'voice-task' || (!startAction && !startTab && db.settings.startScreen === 'voice' && db.settings.onboarded)) openVoiceTask();
   else if (startAction === 'add-note') { ui.tab = 'notes'; render(); if (EXT.acts.noteNew) EXT.acts.noteNew(); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
