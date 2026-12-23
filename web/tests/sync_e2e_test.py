@@ -141,6 +141,22 @@ async def main():
         ok('the rest still went to the server', ('t:' + big_tid) in sst.get('hashes', {}) and not sst.get('dirty') and list((sst.get('rejected') or {}).keys()) == ['n:note-big'])
         await A.click('[data-act=tab][data-v=settings]'); await A.wait_for_timeout(300)
         ok('status says one item did not sync', 'ما اتزامنش' in await A.inner_text('#syncStatus'))
+        # 5.7.2: the server failing (500) on one record: retried, then set aside after 3 tries; the rest syncs.
+        async def fail_one(route):
+            body = route.request.post_data or ''
+            if 'note-500' in body: await route.fulfill(status=500, content_type='application/json', body='{"error":"server error","why":"D1_ERROR: test"}')
+            else: await route.continue_()
+        await A.route('**/sync/push', fail_one)
+        await A.evaluate("() => { const A = window.EGO_API; A.db.notes.push({ id: 'note-500', title: 'ملاحظة بتفشل', html: '<p>x</p>', folderId: 'work', color: '', pinned: false, locked: false, enc: null, date: null, versions: [], lastVersionAt: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }); A.persist(); }")
+        t500 = await A.evaluate(JS_ADD, ['مع خطأ الخادم'])
+        await run(A); await A.wait_for_timeout(200)
+        ok('500 on one record shows the reason', 'D1_ERROR: test' in await A.inner_text('#syncStatus'))
+        sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
+        ok('…while the rest still synced', ('t:' + t500) in sst.get('hashes', {}) and 'n:note-500' in sst.get('dirty', {}))
+        await run(A); await run(A); await A.wait_for_timeout(200)
+        sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
+        ok('after 3 tries it is set aside and sync is green', 'n:note-500' in (sst.get('rejected') or {}) and 'رفض' not in await A.inner_text('#syncStatus'))
+        await A.unroute('**/sync/push')
         await ba.close(); await bb.close()
 
 try:
