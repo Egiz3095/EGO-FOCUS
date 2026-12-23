@@ -195,7 +195,7 @@
       .sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt));
     if (!list.length) {
       return q.trim() ? A.empty('list', 'لا نتائج', 'لا توجد ملاحظة تطابق «' + esc(q.trim()) + '».')
-        : A.empty('list', 'ابدأ أول ملاحظة', 'اضغط «ملاحظة جديدة» في الأعلى واكتبها أو املِها بصوتك.');
+        : A.empty('list', 'ابدأ أول ملاحظة', (A.layout() === 'phone' ? 'اضغط زر + تحت واكتبها أو املِها بصوتك.' : 'اضغط «ملاحظة جديدة» واكتبها أو املِها بصوتك.'));
     }
     const groups = [['مثبتة', list.filter(n => n.pinned)]];
     for (const g of ['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'أقدم']) groups.push([g, list.filter(n => !n.pinned && groupOf(n) === g)]);

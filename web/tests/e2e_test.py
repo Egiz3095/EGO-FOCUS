@@ -35,8 +35,8 @@ async def main():
         await pg.screenshot(path=f"{OUT}/1-home-empty.png")
 
         # Add button opens a full page (no sheet) with natural-language hint
-        ok("add button on home", await pg.locator(".add-page-btn").count() == 1)
-        await pg.click(".add-page-btn"); await pg.wait_for_timeout(300)
+        ok("bottom add button on home", await pg.locator(".main-fab").count() == 1)
+        await pg.click(".main-fab"); await pg.wait_for_timeout(300)
         ok("task full page opens, no sheet", await pg.locator(".page.task-page #editTitle").count() == 1 and await pg.locator(".sheet").count() == 0)
         await pg.fill("#editTitle", "اجتماع الفريق بكرة الساعة 10 صباحا"); await pg.wait_for_timeout(150)
         ok("live date hint", await pg.locator("#taskHint .qhint").count() == 1)
@@ -51,13 +51,13 @@ async def main():
         ok("parsed task added with clean title", await pg.evaluate("window.EGO_API.db.tasks.some(t => t.title === 'اجتماع الفريق' && t.priority === 'urgent' && new Date(t.due).getHours() === 10)"))
 
         # Plain add on the same full page
-        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة اختبار الويب"); await pg.wait_for_timeout(200)
+        await pg.click(".main-fab"); await pg.fill("#editTitle", "مهمة اختبار الويب"); await pg.wait_for_timeout(200)
         ok("full page title field", await pg.input_value("[data-f=title]") == "مهمة اختبار الويب")
         await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=prio][data-v=high]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         ok("task created", await pg.locator(".task .title", has_text="مهمة اختبار الويب").count() == 1)
 
         # Enter in the title saves from the full page
-        await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة سريعة"); await pg.press("#editTitle", "Enter"); await pg.wait_for_timeout(300)
+        await pg.click(".main-fab"); await pg.fill("#editTitle", "مهمة سريعة"); await pg.press("#editTitle", "Enter"); await pg.wait_for_timeout(300)
         ok("enter saves task", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
 
         # Edit
@@ -84,12 +84,15 @@ async def main():
         ok("undo restores", await pg.locator(".task .title", has_text="مهمة سريعة").count() == 1)
         before = await pg.evaluate(f"window.EGO_API.S.get('{tid}').due")
         await pg.evaluate(SWIPE, [sel, -140]); await pg.wait_for_timeout(600)
+        ok("swipe left opens postpone choices", await pg.locator(".sheet .pp-opt").count() >= 4)
+        await pg.screenshot(path=f"{OUT}/3b-postpone.png")
+        await pg.click(".sheet [data-act=ppPick][data-o=tomorrow]"); await pg.wait_for_timeout(400)
         after = await pg.evaluate(f"window.EGO_API.S.get('{tid}').due")
-        ok("swipe left postpones to tomorrow", after != before and await pg.evaluate(f"new Date(window.EGO_API.S.get('{tid}').due) > new Date(new Date().setHours(23,59,59))"))
+        ok("«بكرة» postpones to tomorrow", after != before and await pg.evaluate(f"new Date(window.EGO_API.S.get('{tid}').due) > new Date(new Date().setHours(23,59,59))"))
         await pg.evaluate("document.querySelector('.undo')?.remove()")
 
         # Recurring via full editor
-        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".add-page-btn"); await pg.fill("#editTitle", "مهمة يومية")
+        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".main-fab"); await pg.fill("#editTitle", "مهمة يومية")
         await pg.click("[data-act=taskDetails]"); await pg.click("[data-act=taskRec][data-v=daily]"); await pg.click("#saveBtn"); await pg.wait_for_timeout(300)
         await pg.click("[data-act=tab][data-v=tasks]"); await pg.wait_for_timeout(200)
         await pg.click(".task:has-text('مهمة يومية') .check"); await pg.wait_for_timeout(600)
@@ -111,7 +114,7 @@ async def main():
         await pg.screenshot(path=f"{OUT}/8-settings-dark.png")
         for tab, name in [("home", "9-home-dark"), ("tasks", "10-tasks-dark"), ("notes", "11-notes-dark")]:
             await pg.click(f"[data-act=tab][data-v={tab}]"); await pg.wait_for_timeout(900); await pg.screenshot(path=f"{OUT}/{name}.png")
-        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".add-page-btn"); await pg.fill("#editTitle", "تجربة الوضع الداكن"); await pg.wait_for_timeout(200)
+        await pg.click("[data-act=tab][data-v=home]"); await pg.click(".main-fab"); await pg.fill("#editTitle", "تجربة الوضع الداكن"); await pg.wait_for_timeout(200)
         await pg.screenshot(path=f"{OUT}/12-task-page-dark.png")
         pg.on("dialog", lambda d: d.accept()); await pg.click("[data-act=taskBack]"); await pg.wait_for_timeout(250)
         ok("RTL", await pg.evaluate("getComputedStyle(document.body).direction") == "rtl")
