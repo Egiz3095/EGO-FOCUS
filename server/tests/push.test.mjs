@@ -51,6 +51,19 @@ ok('JWT aud = push origin', JSON.parse(Buffer.from(unb64u(cl)).toString()).aud =
 ok('sent reminder removed, future kept', sql.prepare('SELECT rid FROM reminders').all().map(x => x.rid).join() === 'b|15');
 pushes.length = 0; await worker.scheduled({}, env, { waitUntil: p => waits.push(p) }); await Promise.all(waits);
 ok('no duplicate on next cron', pushes.length === 0);
+// snooze from a notification button (5.6)
+{
+  const t0 = Date.now();
+  await call('/sync', 'POST', { deviceId: dev, reminders: [
+    { id: 'task1|0|1', at: t0 + 600000, title: 'EGO FOCUS', body: 'x' }, { id: 'task1|overdue|daily|2', at: t0 + 86400000, title: 'EGO FOCUS', body: 'y' },
+    { id: 'task10|0|1', at: t0 + 600000, title: 'EGO FOCUS', body: 'z' }, { id: 'summary|morning|3', at: t0 + 700000, title: 's', body: 's' }] });
+  ok('snooze: bad task id rejected', (await call('/snooze', 'POST', { deviceId: dev, task: 'a b' })).status === 400);
+  ok('snooze ok', (await call('/snooze', 'POST', { deviceId: dev, task: 'task1', at: t0 + 3600000, title: 'EGO FOCUS', body: 'تذكير' })).status === 200);
+  const rows = sql.prepare("SELECT rid, fire_at FROM reminders WHERE device_id = ? ORDER BY rid").all(dev);
+  ok('snooze drops only that task (not task10) and adds one', rows.map(x => x.rid).sort().join() === ['summary|morning|3', 'task1|snooze|' + (t0 + 3600000), 'task10|0|1'].sort().join() && rows.some(x => x.fire_at === t0 + 3600000));
+  await call('/snooze', 'POST', { deviceId: dev, task: 'task1', at: 0 });
+  ok('done: all of that task gone', !sql.prepare("SELECT rid FROM reminders WHERE rid LIKE 'task1|%'").all().length);
+}
 // 410 Gone removes device
 globalThis.fetch = async () => new Response(null, { status: 410 });
 sql.prepare('UPDATE reminders SET fire_at = ?').run(Date.now() - 1000);

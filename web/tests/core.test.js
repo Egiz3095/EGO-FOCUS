@@ -867,3 +867,46 @@ t('syncCode', () => {
     assert.equal(C('أجل'), null);
   });
 }
+
+// ---------- 5.6: search words, templates by voice, notification buttons, plan your day ----------
+{
+  const { QSearch, TemplateVoice, NotifyActions, DayPlan } = require('../core.js');
+  const at = (m, d, h = 9) => new Date(2026, m - 1, d, h);
+  const now = at(12, 23, 12);
+  const tasks = [{ id: 'a', title: 'جرد مصنع بلجرشي', due: at(12, 24, 10).toISOString(), category: 'work' },
+    { id: 'b', title: 'دفع الإيجار', due: at(12, 20).toISOString(), category: 'finance' },
+    { id: 'c', title: 'تقرير', due: at(12, 22).toISOString(), completed: true, completedAt: at(12, 22, 15).toISOString(), category: 'work' },
+    { id: 'd', title: 'زيارة بلجرشي', due: at(12, 30).toISOString(), category: 'work' },
+    { id: 'e', title: 'متابعة العميل', due: at(12, 21).toISOString(), category: 'work' }];
+  const q = s => QSearch.filter(tasks, QSearch.parse(s, now), now).map(t => t.id).join();
+  t('naturalSearch', () => {
+    assert.equal(q('مهام بلجرشي الأسبوع ده'), 'a');
+    assert.equal(q('المتأخر في العمل'), 'e');
+    assert.equal(q('اللي خلصته امبارح'), 'c');
+    assert.equal(q('المتأخر'), 'b,e');
+    assert.equal(QSearch.parse('بلجرشي', now).active, false); // plain words: old search
+  });
+  t('templateVoice', () => {
+    const tpls = [{ id: '1', name: 'جرد شهري', title: 'جرد شهري' }, { id: '2', name: 'زيارة عميل', title: 'زيارة عميل' }];
+    assert.deepEqual(((r) => [r.tpl.id, r.rest])(TemplateVoice.match('جرد بلجرشي من القالب', tpls)), ['1', 'جرد بلجرشي']);
+    assert.equal(TemplateVoice.match('من قالب زيارة عميل بكرة 10', tpls).tpl.id, '2');
+    assert.equal(TemplateVoice.match('جرد بلجرشي', tpls), null);
+    assert.equal(TemplateVoice.match('عملت قالب كيكة', tpls), null);
+  });
+  t('notifyButtons', () => {
+    assert.equal(NotifyActions.taskId('ab12-cd|30|123'), 'ab12-cd');
+    assert.equal(NotifyActions.taskId('summary|morning|1'), null);
+    assert.equal(NotifyActions.taskId('review|1'), null);
+    assert.equal(NotifyActions.dateFor('hour', null, at(12, 23, 12)).getTime(), at(12, 23, 13).getTime());
+    assert.equal(NotifyActions.dateFor('tomorrow', at(12, 23, 10), at(12, 23, 12)).getTime(), at(12, 24, 10).getTime());
+  });
+  t('dayPlan', () => {
+    assert.deepEqual(DayPlan.leftovers(tasks, now).map(t => t.id), ['b', 'e']);
+    assert.equal(DayPlan.due({ lastPlan: '' }, tasks, now), true);
+    assert.equal(DayPlan.due({ morningPlan: false }, tasks, now), false);
+    assert.equal(DayPlan.due({ lastPlan: '2026-12-23' }, tasks, now), false);
+    assert.equal(DayPlan.due({}, tasks, at(12, 23, 2)), false); // not before 4 am
+    assert.equal(DayPlan.today(at(12, 20, 16), now).getTime(), at(12, 23, 16).getTime());
+    assert.equal(DayPlan.today(at(12, 20, 9), now).getTime(), at(12, 23, 13).getTime()); // time passed → next hour
+  });
+}

@@ -1364,8 +1364,8 @@
   // "kind:id" (settings per key as "s:<name>"). Device-local state (fired
   // reminders, push subscription, backup dates) never syncs.
   const Sync = {
-    KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['fs', 'focusSessions']],
-    SETTINGS: ['appearance', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
+    KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['tt', 'taskTrash'], ['fs', 'focusSessions']],
+    SETTINGS: ['appearance', 'morningPlan', 'lastPlan', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
       'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'autoAddDelay', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
     ID: /^[A-Za-z0-9_.-]{1,80}$/,
     records(db) {
@@ -1586,6 +1586,117 @@
     }
   };
 
-  const api = { Postpone, Commands, Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
+  // ---------- Natural-language search (5.6) ----------
+  // «مهام بلجرشي الأسبوع ده», «المتأخر في العمل», «اللي خلصته امبارح».
+  // Pulls out status / period / category words; the rest is text to match.
+  const CAT_WORDS = [['work', 'العمل|عمل|الشغل|شغل'], ['finance', 'الماليه|ماليه|فلوس'], ['personal', 'شخصي|الشخصي|شخصيه'],
+    ['learning', 'التعلم|تعلم|المذاكره|مذاكره'], ['health', 'الصحه|صحه'], ['other', 'اخري|الاخري']];
+  const QSearch = {
+    parse(q, now) {
+      let t = ' ' + normalizeLetters(String(q || '')).replace(/[\u064B-\u0652]/g, '').toLowerCase().replace(/\s+/g, ' ').trim() + ' ';
+      const f = { status: null, from: null, to: null, category: null, labels: [] };
+      const take = (re, fn) => { const m = re.exec(t); if (m) { fn(m); t = t.replace(re, ' '); return true; } return false; };
+      const sod = D.startOfDay(now), sow = D.startOfWeek(now);
+      take(/ (?:المهام |مهام )?(?:المتاخره?|متاخره?|المتأخره?|الفايته?|اللي فاتت) /, () => { f.status = 'overdue'; f.labels.push('متأخرة'); });
+      take(/ (?:اللي |الي )?(?:خلصته|خلصتها|خلصتهم|خلصت|انجزته|انجزتها|المنجزه?|المخلصه|المكتمله|منجزه) /, () => { f.status = 'done'; f.labels.push('منجزة'); });
+      take(/ (?:المفتوحه|اللي لسه|اللي باقيه|الباقيه|الباقي) /, () => { f.status = 'open'; f.labels.push('مفتوحة'); });
+      const P = [
+        [/ (?:الاسبوع ده|الاسبوع دا|هذا الاسبوع|الاسبوع الحالي) /, () => [sow, D.addDays(sow, 7), 'الأسبوع ده']],
+        [/ (?:الاسبوع الجاي|الاسبوع القادم|الاسبوع اللي جاي) /, () => [D.addDays(sow, 7), D.addDays(sow, 14), 'الأسبوع الجاي']],
+        [/ (?:الاسبوع اللي فات|الاسبوع الماضي) /, () => [D.addDays(sow, -7), sow, 'الأسبوع اللي فات']],
+        [/ (?:الشهر ده|الشهر دا|هذا الشهر) /, () => { const a = new Date(now.getFullYear(), now.getMonth(), 1); return [a, new Date(now.getFullYear(), now.getMonth() + 1, 1), 'الشهر ده']; }],
+        [/ (?:امبارح|امس|البارحه) /, () => [D.addDays(sod, -1), sod, 'امبارح']],
+        [/ (?:النهارده|اليوم|النهاردة) /, () => [sod, D.addDays(sod, 1), 'النهارده']],
+        [/ (?:بكره|بكرا|غدا|بكرة) /, () => [D.addDays(sod, 1), D.addDays(sod, 2), 'بكرة']]];
+      for (const [re, fn] of P) if (take(re, () => { const [a, b, l] = fn(); f.from = a; f.to = b; f.labels.push(l); })) break;
+      for (const [id, words] of CAT_WORDS)
+        if (take(new RegExp(' (?:في |فى |ف |بتاعه? |تبع )?(?:' + words + ') '), () => { f.category = id; f.labels.push(id); })) break;
+      f.text = t.split(' ').filter(w => w && !/^(?:مهام|المهام|مهمه|المهمه|كل|اللي|الي|في|فى|عن|بتاع|بتاعه|ايه|وريني|هات|ابحث|دور)$/.test(w)).join(' ');
+      f.active = !!(f.status || f.from || f.category);
+      return f;
+    },
+    // Tasks matching the understood filters (text matched loosely by words).
+    filter(tasks, f, now) {
+      const words = Commands.tokens(f.text);
+      return (tasks || []).filter(t => {
+        if (!t) return false;
+        const d = new Date(f.status === 'done' && t.completedAt ? t.completedAt : t.due);
+        if (f.status === 'done' && !t.completed) return false;
+        if (f.status === 'open' && t.completed) return false;
+        if (f.status === 'overdue' && (t.completed || new Date(t.due) >= now)) return false;
+        if (f.from && (d < f.from || d >= f.to)) return false;
+        if (f.category && (t.category || 'work') !== f.category) return false;
+        if (words.length) {
+          const tt = Commands.tokens([t.title, t.details, t.notes].join(' '));
+          if (!words.every(w => tt.some(x => x === w || (w.length >= 3 && (x.startsWith(w) || w.startsWith(x) && x.length >= 3))))) return false;
+        }
+        return true;
+      }).sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due))).slice(0, 40);
+    }
+  };
+
+  // ---------- Templates by voice (5.6) ----------
+  // «جرد بلجرشي من القالب» → template «جرد شهري», title «جرد بلجرشي».
+  const TemplateVoice = {
+    PHRASE: /(?:^|\s)(?:من|ب|بال|عل[ىي])?\s*(?:ال)?قالب(?:\s+(?:بتاع|بتاع[ةه]))?(?=\s|$)/u,
+    match(text, templates) {
+      const n = String(text || '').replace(/[\u064B-\u0652]/g, '');
+      const m = TemplateVoice.PHRASE.exec(n); if (!m || !(templates || []).length) return null;
+      const before = n.slice(0, m.index).trim(), after = n.slice(m.index + m[0].length).trim();
+      const words = Commands.tokens(before + ' ' + after);
+      let best = null, bestScore = 0;
+      for (const tp of templates) {
+        const tw = Commands.tokens(tp.name || tp.title); if (!tw.length) continue;
+        let hit = 0; for (const w of tw) if (words.some(x => x === w || (w.length >= 3 && x.length >= 3 && (x.startsWith(w) || w.startsWith(x))))) hit++;
+        const sc = hit / tw.length; if (hit && sc > bestScore) { best = tp; bestScore = sc; }
+      }
+      if (!best && templates.length === 1) best = templates[0];
+      if (!best) return null;
+      // Rest = the spoken words around the phrase, minus a trailing «قالب X» name.
+      let rest = before;
+      if (after) rest = (rest + ' ' + after).trim();
+      return { tpl: best, rest };
+    }
+  };
+
+  // ---------- Notification buttons (5.6) ----------
+  const NotifyActions = {
+    // Reminder tags look like «<taskId>|<offset>|<ts>», «<taskId>|overdue|…»
+    // or «<taskId>|snooze|…»; summaries/reviews have no task.
+    taskId(tag) {
+      const s = String(tag || ''), id = s.split('|')[0];
+      if (!s.includes('|') || /^(summary|review|focus|brief)$/.test(id) || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) return null;
+      return id;
+    },
+    // New due date for «hour» / «tomorrow» pressed at time `at`.
+    dateFor(action, dueDate, at) {
+      if (action === 'hour') { const d = new Date(at.getTime() + 3600000); d.setSeconds(0, 0); d.setMinutes(Math.ceil(d.getMinutes() / 5) * 5); return d; }
+      if (action === 'tomorrow') return Swipe.postponeDate(dueDate, at);
+      return null;
+    }
+  };
+
+  // ---------- Plan your day (5.6) ----------
+  // Open tasks from before today, shown once each morning to decide.
+  const DayPlan = {
+    leftovers(tasks, now) {
+      const sod = D.startOfDay(now);
+      return (tasks || []).filter(t => t && !t.completed && new Date(t.due) < sod)
+        .sort((a, b) => new Date(a.due) - new Date(b.due));
+    },
+    due(settings, tasks, now) {
+      if (!settings || settings.morningPlan === false) return false;
+      if (now.getHours() < 4) return false;
+      if (settings.lastPlan === Home.dayKey(now)) return false;
+      return DayPlan.leftovers(tasks, now).length > 0;
+    },
+    // «النهارده»: same clock time today if still ahead, else the next hour.
+    today(dueDate, now) {
+      const d = D.atTime(now, dueDate.getHours(), dueDate.getMinutes());
+      return d > now ? d : NotifyActions.dateFor('hour', null, now);
+    }
+  };
+
+  const api = { QSearch, TemplateVoice, NotifyActions, DayPlan, Postpone, Commands, Calendar, Review, Sync, Themes, D, Recurrence, parse, reminderLabel, normalizeLetters, ALLOWED_OFFSETS, Focus, Tasks, Home, Dictation, Format, QuickNL, Swipe, Backup, DeepLink, Overdue, AutoAdd, Ideas };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.EGOCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
