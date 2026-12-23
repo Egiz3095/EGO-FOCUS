@@ -1525,7 +1525,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.5';
+  const WEB_VERSION = '5.5.1';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2013,6 +2013,17 @@
     else { row.style.transform = ''; setTimeout(() => wrap.classList.remove('left', 'right'), 300); }
   });
   document.addEventListener('click', e => { if (swallowClick) { e.stopPropagation(); e.preventDefault(); } }, true);
+
+  // ---------- Hidden date pickers (5.5.1) ----------
+  // The «موعد…» chip and «اختيار يوم» lay an invisible date input over a
+  // button. On phones a tap opens the picker; on PC browsers a click only
+  // focuses the invisible text, so nothing seems to happen. Open it directly.
+  document.addEventListener('click', e => {
+    const lab = e.target.closest('.task-due-chip, .pp-day'); if (!lab) return;
+    const inp = lab.querySelector('input'); if (!inp || typeof inp.showPicker !== 'function') return;
+    e.preventDefault();
+    try { inp.showPicker(); } catch (err) { inp.focus(); }
+  });
 
   // ---------- Long-press on a task row (touch) → actions sheet ----------
   let lp = null;
