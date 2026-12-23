@@ -157,6 +157,17 @@ async def main():
         sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
         ok('after 3 tries it is set aside and sync is green', 'n:note-500' in (sst.get('rejected') or {}) and 'رفض' not in await A.inner_text('#syncStatus'))
         await A.unroute('**/sync/push')
+        # 5.7.3: the daily write limit is the server's problem, never one record's.
+        async def quota(route):
+            await route.fulfill(status=500, content_type='application/json', body='{"error":"server error","why":"D1_ERROR: Your account has exceeded D1\'s free tier daily row write limit."}')
+        await A.route('**/sync/push', quota)
+        q1 = await A.evaluate(JS_ADD, ['وقت الحد اليومي'])
+        for _ in range(4): await run(A)
+        sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
+        ok('write-limit error: nothing set aside, change kept for later', ('t:' + q1) in sst.get('dirty', {}) and not any('t:' + q1 == k for k in (sst.get('rejected') or {})) and 'exceeded' in await A.inner_text('#syncStatus'))
+        await A.unroute('**/sync/push'); await run(A)
+        sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
+        ok('…and it goes through once the server takes writes again', ('t:' + q1) in sst.get('hashes', {}) and ('t:' + q1) not in sst.get('dirty', {}))
         await ba.close(); await bb.close()
 
 try:

@@ -341,7 +341,11 @@
   }
   // 5.7.2: a 5xx on one record is retried on the next syncs; after 3 in a
   // row that record is set aside like a refused one so the rest keeps going.
-  const hard = e => !e.status || e.status === 507;            // offline / space full: stop the cycle
+  // Whole-server problems (offline, space full, the database's daily write
+  // allowance used up) stop the cycle and are retried later — they are never
+  // blamed on one record.
+  const QUOTA = /exceeded|limit|overloaded|too many requests|internal error/i;
+  const hard = e => !e.status || e.status === 507 || e.status === 429 || e.status === 503 || QUOTA.test(e.message || '');
   function failOne(k, e) {
     st.fails = st.fails || {};
     if (e.status < 500) { st.fails[k] = 3; } else st.fails[k] = (st.fails[k] || 0) + 1;
@@ -350,6 +354,19 @@
   }
   const passOne = k => { if (st.fails) delete st.fails[k]; if (st.rejected) delete st.rejected[k]; };
   let softError = null;
+  // 5.7.3: put back what 5.7.2 set aside only because the server was down
+  // (500 / daily write limit) — it was never the record's fault.
+  if (st && st.rejected) {
+    let moved = 0;
+    for (const [k, r] of Object.entries(st.rejected)) {
+      if (!/server error|D1_ERROR|exceeded|limit|HTTP 5/i.test((r && r.why) || '')) continue;
+      delete st.rejected[k]; if (st.fails) delete st.fails[k]; moved++;
+      if (k.startsWith('p:')) { st.photoDirty = st.photoDirty || {}; st.photoDirty[k.slice(2)] = { ts: Date.now(), del: false }; }
+      else if (k.startsWith('fc:')) { st.fileDirty = st.fileDirty || {}; st.fileDirty[k.slice(3)] = { ts: Date.now() }; }
+      else st.dirty[k] = Date.now();
+    }
+    if (moved) saveState();
+  }
   // Tell once, in words, what stayed on this device (5.7.1).
   function refusedNote(k, why) {
     const id = k.slice(k.indexOf(':') + 1), db = A.db;

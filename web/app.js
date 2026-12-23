@@ -478,7 +478,7 @@
       try { await Push.post('/unsubscribe', {}); const sub = await (await navigator.serviceWorker.ready).pushManager.getSubscription(); await sub?.unsubscribe(); } catch (e) { /* offline: server drops it later */ }
     },
     reminders() {
-      const n = now(), horizon = D.addDays(n, 30), out = [], s = db.settings;
+      const n = now(), horizon = D.addDays(n, Push.DAYS), out = [], s = db.settings;
       if (s.remindersEnabled) for (const t of db.tasks) {
         if (t.completed || !t.offsets.length) continue;
         let occ = due(t); if (t.recurrence !== 'none' && occ <= n) occ = Recurrence.nextOccurrence(occ, n, t.recurrence, t.anchorDay, Recurrence.of(t));
@@ -505,7 +505,7 @@
       // replaces the server list, so content refreshes on app open and
       // reflects the tasks known at sync time (honest snapshot limit).
       if (s.summaryEnabled) {
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < Push.DAYS; i++) {
           const day = D.addDays(n, i);
           for (const [kind, time, title] of [
             ['morning', s.morningTime || '08:00', 'صباحك منظّم مع EGO FOCUS'],
@@ -523,7 +523,7 @@
       }
       if (s.weeklyReview !== false) {
         const [h, m] = String(s.reviewTime || '16:00').split(':').map(Number);
-        for (let i = 0; i < 30; i++) {
+        for (let i = 0; i < Push.DAYS; i++) {
           const day = D.addDays(n, i); if (day.getDay() !== +(s.reviewDay ?? 5)) continue;
           const at = D.atTime(day, h || 0, m || 0); if (at <= n || s.lastReview === window.EGOCore.Review.weekKey(day)) continue;
           const r = window.EGOCore.Review.pick(db.tasks, db.events, at), need = r.postponed.length + r.overdue.length;
@@ -539,14 +539,28 @@
       // end of that day, as known now); the service worker sets it on arrival.
       const open = db.tasks.filter(t => !t.completed).map(t => due(t).getTime()).sort((x, y) => x - y);
       const countAt = ms => { const end = D.addDays(D.startOfDay(new Date(ms)), 1).getTime(); let c = 0; for (const d of open) { if (d < end) c++; else break; } return Math.min(c, 99); };
-      out.forEach(r => { r.id = String(r.id).slice(0, 110) + '|b' + countAt(r.at); });
+      const soon = n.getTime() + 36 * 3600000;
+      out.forEach(r => { if (r.at <= soon) r.id = String(r.id).slice(0, 110) + '|b' + countAt(r.at); });
       return out.sort((a, b) => a.at - b.at).slice(0, 300);
     },
+    // 5.7.3: the free database allows a limited number of writes a day, so
+    // reminders are kept 10 days ahead (refreshed whenever the app opens),
+    // and the list is only sent when it actually changed.
+    DAYS: 10,
     _timer: null,
     sync(immediate) {
       if (!db.settings.pushEnabled || !Push.available()) return Promise.resolve();
       clearTimeout(Push._timer);
-      return new Promise(res => { Push._timer = setTimeout(() => Push.post('/sync', { reminders: Push.reminders() }).catch(() => {}).finally(res), immediate ? 0 : 1200); });
+      return new Promise(res => { Push._timer = setTimeout(async () => {
+        try {
+          const list = Push.reminders(), h = window.EGOCore.Sync.hash(JSON.stringify(list));
+          let last = {}; try { last = JSON.parse(localStorage.getItem('egofocus.pushSent') || '{}'); } catch (e) {}
+          if (!immediate && last.h === h && last.dev === Push.deviceId() && Date.now() - (last.at || 0) < 12 * 3600000) return;
+          await Push.post('/sync', { reminders: list });
+          try { localStorage.setItem('egofocus.pushSent', JSON.stringify({ h, at: Date.now(), dev: Push.deviceId() })); } catch (e) {}
+        } catch (e) { /* offline or server busy: next change or open retries */ }
+        finally { res(); }
+      }, immediate ? 0 : 4000); });
     },
     async test() {
       const via = { apple: 'Apple (آيفون)', google: 'Google (Chrome/أندرويد)', microsoft: 'Microsoft (Edge/ويندوز)', mozilla: 'Mozilla (Firefox)' };
@@ -1668,7 +1682,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.2';
+  const WEB_VERSION = '5.7.3';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
