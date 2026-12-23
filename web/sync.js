@@ -18,7 +18,7 @@
   let st = null;
   try { st = JSON.parse(localStorage.getItem(SKEY) || 'null'); } catch (e) { st = null; }
   const saveState = () => { try { if (st) localStorage.setItem(SKEY, JSON.stringify(st)); else localStorage.removeItem(SKEY); } catch (e) { /* full */ } };
-  let key = null, status = st ? 'idle' : 'off', lastError = '';
+  let key = null, status = st ? 'idle' : 'off', lastError = '', lastDetail = '';
   const seen = {}; // last hash seen per record in this session (refreshes change times)
   const deferred = {}; // remote changes to records open in an editor right now
 
@@ -94,6 +94,7 @@
       st.lastSync = Date.now(); lastError = ''; saveState(); setStatus('idle');
     } catch (e) {
       lastError = e.status === 507 ? 'full' : (e.status ? 'server' : 'offline');
+      lastDetail = e.status ? e.status + (e.message && !/^HTTP/.test(e.message) ? ' · ' + e.message : '') : '';
       setStatus('error');
     } finally {
       running = false;
@@ -217,11 +218,14 @@
         const blob = await A.Files.get(id).catch(() => null);
         if (blob) {
           const buf = new Uint8Array(await blob.arrayBuffer()), n = Math.max(1, Math.ceil(buf.length / CHUNK));
+          let refused = null;
           for (let i = 0; i < n; i++) {
             const k = 'fc:' + id + '.' + i;
-            await post('/sync/push', { items: [{ k, ts: job.ts, del: false, data: await seal(k, { i, n, type: blob.type, d: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)) }) }] });
+            try { await post('/sync/push', { items: [{ k, ts: job.ts, del: false, data: await seal(k, { i, n, type: blob.type, d: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)) }) }] }); }
+            catch (e) { if (!e.status || e.status >= 500 || e.status === 507) throw e; refused = e.message; break; }
           }
-          st.fileChunks[id] = n;
+          if (refused) { st.rejected = st.rejected || {}; if (!st.rejected['fc:' + id]) refusedNote('fc:' + id, refused); st.rejected['fc:' + id] = { why: refused, at: Date.now() }; }
+          else { st.fileChunks[id] = n; if (st.rejected) delete st.rejected['fc:' + id]; }
         }
       }
       if (st.fileDirty[id] && st.fileDirty[id].ts === job.ts) delete st.fileDirty[id];
@@ -252,8 +256,25 @@
         batch.push({ k, ts, del, data }); sent.push({ k, ts, h: del ? null : Sync.hash(JSON.stringify(r)) }); bytes += data.length;
       }
       if (!batch.length) continue;
-      await post('/sync/push', { items: batch });
-      for (const x of sent) {
+      let ok = sent;
+      try { await post('/sync/push', { items: batch }); }
+      catch (e) {
+        // 5.7.1: one bad record (too large, bad key) used to block every
+        // sync. Retry one by one; a record the server refuses stays on this
+        // device, is listed in Settings, and is tried again when it changes.
+        if (!e.status || e.status >= 500 || e.status === 507) throw e;
+        ok = [];
+        for (let j = 0; j < batch.length; j++) {
+          try { await post('/sync/push', { items: [batch[j]] }); ok.push(sent[j]); }
+          catch (e2) {
+            if (!e2.status || e2.status >= 500 || e2.status === 507) throw e2;
+            st.rejected = st.rejected || {}; if (!st.rejected[batch[j].k]) refusedNote(batch[j].k, e2.message); st.rejected[batch[j].k] = { why: e2.message, at: Date.now() };
+            if (st.dirty[batch[j].k] === sent[j].ts) delete st.dirty[batch[j].k];
+          }
+        }
+      }
+      for (const x of ok) {
+        if (st.rejected) delete st.rejected[x.k];
         if (st.dirty[x.k] === x.ts) delete st.dirty[x.k];
         if (x.h === null) delete st.hashes[x.k]; else st.hashes[x.k] = x.h;
         // What was sent is also what we last saw; otherwise the next scan
@@ -278,7 +299,14 @@
         item = { k, ts: job.ts, del: false, data: await seal(k, dataUrl), h: Sync.hash(dataUrl) };
       }
       const h = item.h; delete item.h;
-      await post('/sync/push', { items: [item] });
+      try { await post('/sync/push', { items: [item] }); }
+      catch (e) {
+        if (!e.status || e.status >= 500 || e.status === 507) throw e;
+        st.rejected = st.rejected || {}; if (!st.rejected[k]) refusedNote(k, e.message); st.rejected[k] = { why: e.message, at: Date.now() };
+        if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id];
+        saveState(); continue;
+      }
+      if (st.rejected) delete st.rejected[k];
       if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id];
       if (job.del) delete st.hashes[k]; else st.hashes[k] = h;
       saveState();
@@ -306,16 +334,25 @@
     await run();
     return true;
   }
+  // Tell once, in words, what stayed on this device (5.7.1).
+  function refusedNote(k, why) {
+    const id = k.slice(k.indexOf(':') + 1), db = A.db;
+    const what = k.startsWith('n:') ? 'الملاحظة «' + (((db.notes || []).find(n => n.id === id) || {}).title || 'بدون عنوان') + '»'
+      : k.startsWith('t:') ? 'المهمة «' + (((db.tasks || []).find(t => t.id === id) || {}).title || '') + '»'
+      : k.startsWith('p:') ? 'صورة' : k.startsWith('fc:') ? 'ملف مرفق' : 'عنصر';
+    A.toast(what + (/large/.test(why || '') ? ' كبيرة على المزامنة' : ' ما اتقبلتش في المزامنة') + ' — هتفضل على الجهاز ده بس، وباقي المزامنة شغالة.');
+  }
   function stop() { st = null; key = null; saveState(); setStatus('off'); }
 
   // ---------- UI ----------
   function statusText() {
     if (!st) return '';
     if (status === 'syncing') return 'جارٍ المزامنة…';
-    if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? 'الخادم رفض المزامنة — هنحاول تاني' : 'مش متصل — هتتزامن لما يرجع النت';
+    if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? 'الخادم رفض المزامنة (' + (lastDetail || '؟') + ') — هنحاول تاني' : 'مش متصل — هتتزامن لما يرجع النت';
     if (!st.lastSync) return 'في انتظار أول مزامنة';
     const pend = Object.keys(st.dirty).length + Object.keys(st.photoDirty).length + Object.keys(st.fileDirty || {}).length;
-    return 'متزامن ✓ · ' + A.F.time(new Date(st.lastSync)) + (pend ? ' · ' + pend + ' تغيير منتظر' : '');
+    const rej = Object.keys(st.rejected || {}).length;
+    return 'متزامن ✓ · ' + A.F.time(new Date(st.lastSync)) + (pend ? ' · ' + pend + ' تغيير منتظر' : '') + (rej ? ' · ' + rej + ' ما اتزامنش' : '');
   }
   function setStatus(s) {
     status = s;
