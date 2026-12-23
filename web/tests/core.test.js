@@ -688,16 +688,16 @@ t('arabic due label: RTL order, Arabic month, no English', () => {
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('FAIL dictation manager lifecycle -', e.message); process.exit(1); });
 
-t('themesList', () => { assert.equal(Themes.list.length, 5);
-  assert.deepEqual(Themes.list.map(x => x.id), ['calm', 'blue', 'sand', 'violet', 'black']);
-  assert.equal(Themes.list[0].primary, '#0B6B57'); assert.equal(Themes.list[4].primary, '#C9A227'); });
+t('themesList', () => { assert.equal(Themes.list.length, 6);
+  assert.deepEqual(Themes.list.map(x => x.id), ['pure', 'calm', 'blue', 'sand', 'violet', 'black']);
+  assert.equal(Themes.list[0].primary, '#111111'); assert.equal(Themes.list[1].primary, '#0B6B57'); assert.equal(Themes.list[5].primary, '#C9A227'); });
 t('themesSanitize', () => { assert.equal(Themes.sanitize('blue'), 'blue');
-  assert.equal(Themes.sanitize('nope'), 'calm'); assert.equal(Themes.sanitize(undefined), 'calm');
-  assert.equal(Themes.sanitize(null), 'calm'); });
+  assert.equal(Themes.sanitize('nope'), 'pure'); assert.equal(Themes.sanitize(undefined), 'pure');
+  assert.equal(Themes.sanitize(null), 'pure'); assert.equal(Themes.sanitize('calm'), 'calm'); });
 t('themesMeta', () => { assert.equal(Themes.meta('blue', false), '#EEF2F8');
   assert.equal(Themes.meta('blue', true), '#0D1522');
   assert.equal(Themes.meta('black', true), '#101010');
-  assert.equal(Themes.meta('junk', false), '#F7F8F7'); });
+  assert.equal(Themes.meta('junk', false), '#FFFFFF'); });
 
 // ---------- Sync (4.0) ----------
 t('syncRecords', () => {
