@@ -211,7 +211,10 @@ async function handle(req, env) {
     const device = await env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(data.deviceId).first();
     if (!device) return json(req, { error: 'not subscribed' }, 404);
     const status = await sendPush(env, await getVapid(env), device, { title: 'EGO FOCUS', body: 'تنبيه تجريبي من الخادم — سيصلك التذكير حتى والتطبيق مغلق.' });
-    return json(req, { ok: status < 300, status });
+    // Which push service took it (Apple / Google / Microsoft / Mozilla) — helps tell a wrong or stale device row.
+    let host = ''; try { host = new URL(device.endpoint).hostname; } catch (e) {}
+    const service = /apple\.com$/.test(host) ? 'apple' : /googleapis\.com$/.test(host) ? 'google' : /windows\.com$/.test(host) ? 'microsoft' : /mozilla|mozaws/.test(host) ? 'mozilla' : 'other';
+    return json(req, { ok: status < 300, status, service });
   }
   if (url.pathname === '/unsubscribe') {
     await env.DB.batch([env.DB.prepare('DELETE FROM reminders WHERE device_id = ?').bind(data.deviceId),
