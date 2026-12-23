@@ -131,6 +131,16 @@ async def main():
         ok('no JS errors', not ea and not eb)
         if ea or eb: print(ea, eb)
         await A.screenshot(path=SHOTS + '/sync_4_iphone_settings.png')
+        # 5.7.1: one record the server refuses (too large) must not block the rest.
+        await A.evaluate("() => { const A = window.EGO_API; A.db.notes.push({ id: 'note-big', title: 'ملاحظة ضخمة', html: '<p>' + 'x'.repeat(2100000) + '</p>', folderId: 'work', color: '', pinned: false, locked: false, enc: null, date: null, versions: [], lastVersionAt: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }); A.persist(); }")
+        big_tid = await A.evaluate(JS_ADD, ['بعد الملاحظة الضخمة'])
+        await run(A); await A.wait_for_timeout(300)
+        st = await A.evaluate("window.__egoSync.status()") if await A.evaluate("typeof window.__egoSync.status === 'function'") else ''
+        ok('sync not stuck on a too-large record', 'رفض' not in await A.inner_text('#syncStatus') if await A.locator('#syncStatus').count() else True)
+        sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
+        ok('the rest still went to the server', ('t:' + big_tid) in sst.get('hashes', {}) and not sst.get('dirty') and list((sst.get('rejected') or {}).keys()) == ['n:note-big'])
+        await A.click('[data-act=tab][data-v=settings]'); await A.wait_for_timeout(300)
+        ok('status says one item did not sync', 'ما اتزامنش' in await A.inner_text('#syncStatus'))
         await ba.close(); await bb.close()
 
 try:
