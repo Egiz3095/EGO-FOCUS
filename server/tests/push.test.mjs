@@ -35,6 +35,16 @@ const r = await (await call('/sync', 'POST', { deviceId: dev, reminders: [
   { id: 'b|15', at: now + 3600000, title: 'EGO FOCUS', body: 'بعد 15 دقيقة: ب' },
   { id: 'old', at: now - 86400000, title: 'x', body: 'x' } ] })).json();
 ok('sync stores valid reminders only (2)', r.stored === 2);
+{ // 5.7.3: same list again writes nothing; one change writes one row
+  const same = await (await call('/sync', 'POST', { deviceId: dev, reminders: [
+    { id: 'a|0', at: now - 1000, title: 'EGO FOCUS', body: 'حان الآن موعد: أ' }, { id: 'b|15', at: now + 3600000, title: 'EGO FOCUS', body: 'بعد 15 دقيقة: ب' }] })).json();
+  ok('unchanged list → 0 writes', same.written === 0 && same.stored === 2);
+  const one = await (await call('/sync', 'POST', { deviceId: dev, reminders: [
+    { id: 'a|0', at: now - 1000, title: 'EGO FOCUS', body: 'حان الآن موعد: أ' }, { id: 'b|15', at: now + 3600000, title: 'EGO FOCUS', body: 'بعد 15 دقيقة: ب (عُدّل)' }] })).json();
+  ok('one changed reminder → 1 write', one.written === 1 && one.stored === 2);
+  const drop = await (await call('/sync', 'POST', { deviceId: dev, reminders: [{ id: 'a|0', at: now - 1000, title: 'EGO FOCUS', body: 'حان الآن موعد: أ' }, { id: 'b|15', at: now + 3600000, title: 'EGO FOCUS', body: 'بعد 15 دقيقة: ب' }] })).json();
+  ok('back to original → 1 write', drop.written === 1);
+}
 ok('CORS header', (await call('/vapid')).headers.get('Access-Control-Allow-Origin') === 'https://egiz3095.github.io');
 
 // 3) cron sends due reminder only

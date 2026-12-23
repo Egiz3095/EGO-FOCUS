@@ -182,16 +182,27 @@ async function handle(req, env) {
     return json(req, { ok: true });
   }
   if (url.pathname === '/sync') {
+    // 5.7.3: compare with what is stored and write only the difference —
+    // replacing the whole list on every app save used up the free daily
+    // write allowance (and then sent reminders could not be removed).
     const list = Array.isArray(data.reminders) ? data.reminders.slice(0, MAX_REMINDERS) : [];
-    const stmts = [env.DB.prepare('DELETE FROM reminders WHERE device_id = ?').bind(data.deviceId)];
+    const want = new Map();
     for (const r of list) {
       const at = Number(r.at);
       if (!Number.isFinite(at) || at < now - 60000 || at > now + 62 * 86400000) continue;
-      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, ?, ?, ?, ?)')
-        .bind(data.deviceId, String(r.id).slice(0, 120), at, String(r.title || 'EGO FOCUS').slice(0, 120), String(r.body || 'لديك تذكير').slice(0, 300)));
+      want.set(String(r.id).slice(0, 120), { at, title: String(r.title || 'EGO FOCUS').slice(0, 120), body: String(r.body || 'لديك تذكير').slice(0, 300) });
     }
-    await env.DB.batch(stmts);
-    return json(req, { ok: true, stored: stmts.length - 1 });
+    const have = (await env.DB.prepare('SELECT rid, fire_at, title, body FROM reminders WHERE device_id = ?').bind(data.deviceId).all()).results || [];
+    const stmts = []; let kept = 0;
+    for (const h of have) {
+      const w = want.get(h.rid);
+      if (!w) stmts.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(data.deviceId, h.rid));
+      else if (w.at === h.fire_at && w.title === h.title && w.body === h.body) { want.delete(h.rid); kept++; }
+    }
+    for (const [rid, w] of want)
+      stmts.push(env.DB.prepare('INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, ?, ?, ?, ?)').bind(data.deviceId, rid, w.at, w.title, w.body));
+    if (stmts.length) await env.DB.batch(stmts);
+    return json(req, { ok: true, stored: kept + want.size, written: stmts.length });
   }
   // A button on a reminder (5.6): drop the rest of that task's reminders
   // for this device, and for «أجّل» put one back at the new time. The app
