@@ -250,7 +250,13 @@ async function sendDue(env) {
 
 export default {
   async fetch(req, env) {
-    try { return await handle(req, env); } catch (e) { return json(req, { error: 'server error' }, 500); }
+    try { return await handle(req, env); }
+    catch (e) {
+      // 5.7.2: say what failed (database message only — never request data).
+      const why = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 160);
+      console.error('handle failed:', why);
+      return json(req, { error: 'server error', why }, 500);
+    }
   },
   async scheduled(event, env, ctx) { ctx.waitUntil(sendDue(env)); }
 };

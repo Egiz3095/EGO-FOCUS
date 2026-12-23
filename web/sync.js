@@ -45,7 +45,7 @@
   async function post(path, body) {
     const r = await fetch(url() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ space: st.space }, body)) });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) { const e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; throw e; }
+    if (!r.ok) { const e = new Error((j.error || ('HTTP ' + r.status)) + (j.why ? ': ' + j.why : '')); e.status = r.status; throw e; }
     if (typeof j.now === 'number') st.offset = j.now - Date.now();
     return j;
   }
@@ -90,8 +90,11 @@
       changed = (await pull()) || changed;
       if (changed) commit();
       if (conflicts) A.toast('اتعدّلت نفس الملاحظة على جهازين: آخر تعديل اتحفظ، والنسخة التانية محفوظة في «سجل التعديلات».');
+      softError = null;
       await push();
-      st.lastSync = Date.now(); lastError = ''; saveState(); setStatus('idle');
+      st.lastSync = Date.now(); saveState();
+      if (softError) throw softError;           // the rest synced; show why one did not
+      lastError = ''; setStatus('idle');
     } catch (e) {
       lastError = e.status === 507 ? 'full' : (e.status ? 'server' : 'offline');
       lastDetail = e.status ? e.status + (e.message && !/^HTTP/.test(e.message) ? ' · ' + e.message : '') : '';
@@ -181,10 +184,10 @@
       return true;
     } finally { applying = false; }
   }
-  // ---------- Attachments: files travel in ~900 KB encrypted chunks ----------
+  // ---------- Attachments: files travel in ~600 KB encrypted chunks ----------
   // Keys "fc:<fileId>.<i>"; each chunk carries {i, n, d(base64)}. Chunks are
   // kept on the device until all n have arrived, then the file is rebuilt.
-  const CHUNK = 900 * 1024;
+  const CHUNK = 600 * 1024; // 5.7.2: sealed chunk ≈ 1.1 MB, far from D1's 2 MB row limit
   async function pullFileChunk(it) {
     const m = /^fc:(.+)\.(\d+)$/.exec(it.k); if (!m) return false;
     const id = m[1], i = +m[2];
@@ -195,12 +198,15 @@
       if (it.del) { if (i === 0) { await A.Files.del(id, true).catch(() => {}); delete st.fileChunks[id]; } await A.Files.chunkDel(id + '.' + i).catch(() => {}); return i === 0; }
       if (await A.Files.get(id).catch(() => null)) return false; // files never change once attached
       const c = await open(it.k, it.data);
-      await A.Files.chunkPut(id + '.' + i, c.d);
+      // Chunks are kept per chunk size (5.7.2 changed it), so pieces cut at
+      // different sizes are never glued together.
+      const cs = c.cs || 921600, ck = k => id + '.' + k + (c.cs ? '@' + cs : '');
+      await A.Files.chunkPut(ck(i), c.d);
       const parts = [];
-      for (let k = 0; k < c.n; k++) { const p = k === i ? c.d : await A.Files.chunkGet(id + '.' + k); if (p == null) return false; parts.push(p); }
+      for (let k = 0; k < c.n; k++) { const p = k === i ? c.d : await A.Files.chunkGet(ck(k)); if (p == null) return false; parts.push(p); }
       const bytes = parts.map(p => unb64(p));
       await A.Files.put(id, new Blob(bytes, { type: c.type || '' }), true);
-      for (let k = 0; k < c.n; k++) await A.Files.chunkDel(id + '.' + k).catch(() => {});
+      for (let k = 0; k < c.n; k++) await A.Files.chunkDel(ck(k)).catch(() => {});
       st.fileChunks[id] = c.n;
       return true;
     } finally { applying = false; }
@@ -221,11 +227,11 @@
           let refused = null;
           for (let i = 0; i < n; i++) {
             const k = 'fc:' + id + '.' + i;
-            try { await post('/sync/push', { items: [{ k, ts: job.ts, del: false, data: await seal(k, { i, n, type: blob.type, d: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)) }) }] }); }
-            catch (e) { if (!e.status || e.status >= 500 || e.status === 507) throw e; refused = e.message; break; }
+            try { await post('/sync/push', { items: [{ k, ts: job.ts, del: false, data: await seal(k, { i, n, cs: CHUNK, type: blob.type, d: b64(buf.subarray(i * CHUNK, (i + 1) * CHUNK)) }) }] }); }
+            catch (e) { if (hard(e)) throw e; refused = e; break; }
           }
-          if (refused) { st.rejected = st.rejected || {}; if (!st.rejected['fc:' + id]) refusedNote('fc:' + id, refused); st.rejected['fc:' + id] = { why: refused, at: Date.now() }; }
-          else { st.fileChunks[id] = n; if (st.rejected) delete st.rejected['fc:' + id]; }
+          if (refused) { if (!failOne('fc:' + id, refused)) { softError = refused; continue; } }
+          else { st.fileChunks[id] = n; passOne('fc:' + id); }
         }
       }
       if (st.fileDirty[id] && st.fileDirty[id].ts === job.ts) delete st.fileDirty[id];
@@ -259,22 +265,21 @@
       let ok = sent;
       try { await post('/sync/push', { items: batch }); }
       catch (e) {
-        // 5.7.1: one bad record (too large, bad key) used to block every
-        // sync. Retry one by one; a record the server refuses stays on this
-        // device, is listed in Settings, and is tried again when it changes.
-        if (!e.status || e.status >= 500 || e.status === 507) throw e;
+        // 5.7.1/5.7.2: one bad record used to block every sync. Retry one by
+        // one; a record the server keeps refusing stays on this device.
+        if (hard(e)) throw e;
         ok = [];
         for (let j = 0; j < batch.length; j++) {
           try { await post('/sync/push', { items: [batch[j]] }); ok.push(sent[j]); }
           catch (e2) {
-            if (!e2.status || e2.status >= 500 || e2.status === 507) throw e2;
-            st.rejected = st.rejected || {}; if (!st.rejected[batch[j].k]) refusedNote(batch[j].k, e2.message); st.rejected[batch[j].k] = { why: e2.message, at: Date.now() };
-            if (st.dirty[batch[j].k] === sent[j].ts) delete st.dirty[batch[j].k];
+            if (hard(e2)) throw e2;
+            if (failOne(batch[j].k, e2)) { if (st.dirty[batch[j].k] === sent[j].ts) delete st.dirty[batch[j].k]; }
+            else softError = e2;
           }
         }
       }
       for (const x of ok) {
-        if (st.rejected) delete st.rejected[x.k];
+        passOne(x.k);
         if (st.dirty[x.k] === x.ts) delete st.dirty[x.k];
         if (x.h === null) delete st.hashes[x.k]; else st.hashes[x.k] = x.h;
         // What was sent is also what we last saw; otherwise the next scan
@@ -301,12 +306,12 @@
       const h = item.h; delete item.h;
       try { await post('/sync/push', { items: [item] }); }
       catch (e) {
-        if (!e.status || e.status >= 500 || e.status === 507) throw e;
-        st.rejected = st.rejected || {}; if (!st.rejected[k]) refusedNote(k, e.message); st.rejected[k] = { why: e.message, at: Date.now() };
-        if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id];
+        if (hard(e)) throw e;
+        if (failOne(k, e)) { if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id]; }
+        else softError = e;
         saveState(); continue;
       }
-      if (st.rejected) delete st.rejected[k];
+      passOne(k);
       if (st.photoDirty[id] && st.photoDirty[id].ts === job.ts) delete st.photoDirty[id];
       if (job.del) delete st.hashes[k]; else st.hashes[k] = h;
       saveState();
@@ -334,6 +339,17 @@
     await run();
     return true;
   }
+  // 5.7.2: a 5xx on one record is retried on the next syncs; after 3 in a
+  // row that record is set aside like a refused one so the rest keeps going.
+  const hard = e => !e.status || e.status === 507;            // offline / space full: stop the cycle
+  function failOne(k, e) {
+    st.fails = st.fails || {};
+    if (e.status < 500) { st.fails[k] = 3; } else st.fails[k] = (st.fails[k] || 0) + 1;
+    if (st.fails[k] >= 3) { st.rejected = st.rejected || {}; if (!st.rejected[k]) refusedNote(k, e.message); st.rejected[k] = { why: e.message, at: Date.now() }; return true; }
+    return false;
+  }
+  const passOne = k => { if (st.fails) delete st.fails[k]; if (st.rejected) delete st.rejected[k]; };
+  let softError = null;
   // Tell once, in words, what stayed on this device (5.7.1).
   function refusedNote(k, why) {
     const id = k.slice(k.indexOf(':') + 1), db = A.db;

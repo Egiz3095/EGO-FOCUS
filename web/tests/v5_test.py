@@ -73,7 +73,7 @@ async def main():
         code = (await A.inner_text('#syncCode')).strip(); await A.click('.sheet [data-act=close]')
         await A.evaluate("window.__egoSync.run()")
         dump = urllib.request.urlopen('http://127.0.0.1:8790/__dump').read().decode()
-        ok('big file stored as 3 encrypted chunks', sum(1 for x in json.loads(dump) if x['k'].startswith('fc:')) == 4 and 'PDF-1.4' not in dump)
+        ok('big file stored as 4 encrypted chunks (600 KB each)', sum(1 for x in json.loads(dump) if x['k'].startswith('fc:')) == 5 and 'PDF-1.4' not in dump)
         await B.click('[data-act=tab][data-v=settings]'); await B.click('[data-act=syncJoinOpen]'); await B.fill('#syncCodeInput', code); await B.click('[data-act=syncJoin]')
         await B.wait_for_selector('#syncStatus', timeout=20000); await B.evaluate("window.__egoSync.run()")
         sizes = await B.evaluate(f"Promise.all({T('دفع فاتورة الكهرباء')}.files.map(f => window.EGO_API.Files.get(f.id).then(b => b ? b.size : 0)))")
