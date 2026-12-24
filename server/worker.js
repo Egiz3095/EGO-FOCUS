@@ -225,7 +225,15 @@ async function handle(req, env) {
     // Which push service took it (Apple / Google / Microsoft / Mozilla) — helps tell a wrong or stale device row.
     let host = ''; try { host = new URL(device.endpoint).hostname; } catch (e) {}
     const service = /apple\.com$/.test(host) ? 'apple' : /googleapis\.com$/.test(host) ? 'google' : /windows\.com$/.test(host) ? 'microsoft' : /mozilla|mozaws/.test(host) ? 'mozilla' : 'other';
-    return json(req, { ok: status < 300, status, service });
+    // 5.7.5: also tell how many reminders the server holds for this device,
+    // when the next one is, and whether the database accepts writes today.
+    const rem = await env.DB.prepare('SELECT count(*) n, min(fire_at) next FROM reminders WHERE device_id = ?').bind(data.deviceId).first();
+    let write = 'ok';
+    try {
+      await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, 'probe', 0, '', '')").bind(data.deviceId),
+        env.DB.prepare("DELETE FROM reminders WHERE device_id = ? AND rid = 'probe'").bind(data.deviceId)]);
+    } catch (e) { write = String((e && e.message) || e).slice(0, 160); }
+    return json(req, { ok: status < 300, status, service, reminders: (rem && rem.n) || 0, next: (rem && rem.next) || null, write });
   }
   if (url.pathname === '/unsubscribe') {
     await env.DB.batch([env.DB.prepare('DELETE FROM reminders WHERE device_id = ?').bind(data.deviceId),
