@@ -479,13 +479,17 @@
     },
     reminders() {
       const n = now(), horizon = D.addDays(n, Push.DAYS), out = [], s = db.settings;
+      // 5.7.6: reminders that came due in the last 3 minutes stay in the list,
+      // so a save right at the due time can't remove one before the server
+      // sends it (the server keeps such a row but never re-adds a sent one).
+      const since = new Date(n.getTime() - 3 * 60000);
       if (s.remindersEnabled) for (const t of db.tasks) {
         if (t.completed || !t.offsets.length) continue;
         let occ = due(t); if (t.recurrence !== 'none' && occ <= n) occ = Recurrence.nextOccurrence(occ, n, t.recurrence, t.anchorDay, Recurrence.of(t));
         for (let k = 0; k < 40 && occ <= horizon; k++) {
           for (const o of t.offsets) {
             const at = D.addMinutes(occ, -o);
-            if (at > n) out.push({ id: `${t.id}|${o}|${occ.getTime()}`, at: at.getTime(), title: 'EGO FOCUS', body: s.pushShowTitles ? reminderText(t, o, occ) : 'لديك تذكير بمهمة — افتح EGO FOCUS' });
+            if (at > since) out.push({ id: `${t.id}|${o}|${occ.getTime()}`, at: at.getTime(), title: 'EGO FOCUS', body: s.pushShowTitles ? reminderText(t, o, occ) : 'لديك تذكير بمهمة — افتح EGO FOCUS' });
           }
           if (t.recurrence === 'none') break;
           occ = Recurrence.next(occ, t.recurrence, t.anchorDay, Recurrence.of(t));
@@ -495,7 +499,7 @@
         // task (or turning this off) cancels the rest of the chain.
         if (s.overdueReminders) {
           const stopAt = t.recurrence !== 'none' ? Recurrence.next(due(t), t.recurrence, t.anchorDay, Recurrence.of(t)) : null;
-          for (const c of window.EGOCore.Overdue.chain(due(t), n, horizon, stopAt))
+          for (const c of window.EGOCore.Overdue.chain(due(t), since, horizon, stopAt))
             out.push({ id: `${t.id}|overdue|${c.kind}|${c.fire.getTime()}`, at: c.fire.getTime(), title: 'EGO FOCUS',
               body: s.pushShowTitles ? window.EGOCore.Overdue.text(c.kind, t.title)
                 : (c.kind === 'daily' ? 'لم يتم إنجاز مهمة — افتح EGO FOCUS' : 'لسه ما اتعملتش مهمة — افتح EGO FOCUS') });
@@ -1691,7 +1695,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.5';
+  const WEB_VERSION = '5.7.6';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

@@ -30,6 +30,8 @@ const dev = crypto.randomUUID();
 ok('subscribe', (await call('/subscribe', 'POST', { deviceId: dev, subscription: { endpoint: 'https://web.push.apple.com/abc', keys: { p256dh, auth } } })).status === 200);
 ok('reject bad id', (await call('/subscribe', 'POST', { deviceId: 'x', subscription: {} })).status === 400);
 const now = Date.now();
+// 'a|0' is already stored and comes due now (5.7.6: a due reminder is kept, never re-added)
+sql.prepare("INSERT INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, 'a|0', ?, 'EGO FOCUS', 'حان الآن موعد: أ')").run(dev, now - 1000);
 const r = await (await call('/sync', 'POST', { deviceId: dev, reminders: [
   { id: 'a|0', at: now - 1000, title: 'EGO FOCUS', body: 'حان الآن موعد: أ' },
   { id: 'b|15', at: now + 3600000, title: 'EGO FOCUS', body: 'بعد 15 دقيقة: ب' },
@@ -67,6 +69,18 @@ ok('no duplicate on next cron', pushes.length === 0);
   const t = await (await call('/test', 'POST', { deviceId: dev })).json();
   ok('test reports reminders + write ok', t.ok && t.reminders === 1 && t.next > Date.now() && t.write === 'ok');
   ok('probe row cleaned up', !sql.prepare("SELECT 1 FROM reminders WHERE rid = 'probe'").get());
+}
+// 5.7.6: a save right at the due time must not remove an unsent reminder, nor re-add a sent one
+{
+  sql.prepare("DELETE FROM reminders WHERE device_id = ?").run(dev);
+  const t0 = Date.now(), R = [{ id: 'race|0|1', at: t0 + 2000, title: 'EGO FOCUS', body: 'حان الآن موعد' }];
+  sql.prepare("INSERT INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, 'race|0|1', ?, 'EGO FOCUS', 'حان الآن موعد')").run(dev, t0 + 2000);
+  const again = await (await call('/sync', 'POST', { deviceId: dev, reminders: R })).json();
+  ok('due-now reminder kept by a save at that moment', again.stored === 1 && again.written === 0);
+  pushes.length = 0; const w2 = []; await worker.scheduled({}, env, { waitUntil: p => w2.push(p) }); await Promise.all(w2);
+  ok('cron sends it', pushes.length === 1);
+  const after = await (await call('/sync', 'POST', { deviceId: dev, reminders: R })).json();
+  ok('…and a later save does not add it back', after.stored === 0 && !sql.prepare("SELECT 1 FROM reminders WHERE rid = 'race|0|1'").get());
 }
 // snooze from a notification button (5.6)
 {
