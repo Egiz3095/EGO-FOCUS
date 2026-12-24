@@ -236,10 +236,14 @@ async function handle(req, env) {
 }
 
 // ---------- Cron: send due reminders ----------
+// 5.7.4: a reminder is sent only within 3 minutes of its time. If the
+// database ever refuses the delete after sending (daily write limit), it can
+// repeat at most twice — and the phone shows repeats silently.
+const SEND_WINDOW = 3 * 60000;
 async function sendDue(env) {
   const now = Date.now();
   const due = await env.DB.prepare(`SELECT r.device_id, r.rid, r.title, r.body, d.endpoint, d.p256dh, d.auth
-    FROM reminders r JOIN devices d ON d.id = r.device_id WHERE r.fire_at <= ? AND r.fire_at > ? LIMIT 500`).bind(now + 20000, now - 15 * 60000).all();
+    FROM reminders r JOIN devices d ON d.id = r.device_id WHERE r.fire_at <= ? AND r.fire_at > ? LIMIT 500`).bind(now + 20000, now - SEND_WINDOW).all();
   if (!due.results.length) { await env.DB.prepare('DELETE FROM reminders WHERE fire_at <= ?').bind(now - 15 * 60000).run(); return 0; }
   const vapid = await getVapid(env);
   const gone = new Set(), sent = [];

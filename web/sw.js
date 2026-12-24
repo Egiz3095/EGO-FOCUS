@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v54';
-const SHELL = ['./', 'index.html', 'styles.css?v=54', 'push-config.js?v=54', 'core.js?v=54', 'notes.js?v=54', 'sync.js?v=54', 'desktop.js?v=54', 'app.js?v=54', 'manifest.webmanifest?v=54',
-  'fonts.css?v=54', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v55';
+const SHELL = ['./', 'index.html', 'styles.css?v=55', 'push-config.js?v=55', 'core.js?v=55', 'notes.js?v=55', 'sync.js?v=55', 'desktop.js?v=55', 'app.js?v=55', 'manifest.webmanifest?v=55',
+  'fonts.css?v=55', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
@@ -38,10 +38,22 @@ self.addEventListener('push', e => {
   if (b && self.navigator && self.navigator.setAppBadge) {
     try { +b[1] > 0 ? self.navigator.setAppBadge(+b[1]) : self.navigator.clearAppBadge && self.navigator.clearAppBadge(); } catch (err) {}
   }
-  e.waitUntil(self.registration.showNotification(d.title || 'EGO FOCUS', {
-    body: d.body || 'لديك تذكير', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl',
-    data: { task, title: d.title, body: d.body }, actions: task ? BUTTONS.slice(0, max) : []
-  }));
+  // 5.7.4: the same reminder arriving again (server retry) replaces the
+  // first one without a second sound.
+  e.waitUntil((async () => {
+    let seen = {}, again = false;
+    if (d.tag) {
+      try { seen = (await qget('kv', 'shown')) || {}; } catch (err) {}
+      const t = Date.now(); again = !!seen[d.tag] && t - seen[d.tag] < 30 * 60000;
+      seen[d.tag] = t; for (const k of Object.keys(seen)) if (t - seen[k] > 86400000) delete seen[k];
+      try { await qput('kv', seen, 'shown'); } catch (err) {}
+    }
+    await self.registration.showNotification(d.title || 'EGO FOCUS', {
+      body: d.body || 'لديك تذكير', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl',
+      silent: again, renotify: false,
+      data: { task, title: d.title, body: d.body }, actions: task ? BUTTONS.slice(0, max) : []
+    });
+  })());
 });
 self.addEventListener('notificationclick', e => {
   const n = e.notification, tag = n.tag || '', task = (n.data && n.data.task) || taskOf(tag), act = e.action;

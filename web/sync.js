@@ -381,7 +381,7 @@
   function statusText() {
     if (!st) return '';
     if (status === 'syncing') return 'جارٍ المزامنة…';
-    if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? 'الخادم رفض المزامنة (' + (lastDetail || '؟') + ') — هنحاول تاني' : 'مش متصل — هتتزامن لما يرجع النت';
+    if (status === 'error') return lastError === 'full' ? 'مساحة المزامنة امتلأت' : lastError === 'server' ? (/exceeded|limit/i.test(lastDetail) ? 'الخادم وصل لحده اليومي — تغييراتك محفوظة وهتتزامن لوحدها بعد 3 الفجر' : 'الخادم رفض المزامنة (' + (lastDetail || '؟') + ') — هنحاول تاني') : 'مش متصل — هتتزامن لما يرجع النت';
     if (!st.lastSync) return 'في انتظار أول مزامنة';
     const pend = Object.keys(st.dirty).length + Object.keys(st.photoDirty).length + Object.keys(st.fileDirty || {}).length;
     const rej = Object.keys(st.rejected || {}).length;
