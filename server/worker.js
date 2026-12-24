@@ -189,7 +189,7 @@ async function handle(req, env) {
     const want = new Map();
     for (const r of list) {
       const at = Number(r.at);
-      if (!Number.isFinite(at) || at < now - 60000 || at > now + 62 * 86400000) continue;
+      if (!Number.isFinite(at) || at < now - SEND_WINDOW || at > now + 62 * 86400000) continue;
       want.set(String(r.id).slice(0, 120), { at, title: String(r.title || 'EGO FOCUS').slice(0, 120), body: String(r.body || 'لديك تذكير').slice(0, 300) });
     }
     const have = (await env.DB.prepare('SELECT rid, fire_at, title, body FROM reminders WHERE device_id = ?').bind(data.deviceId).all()).results || [];
@@ -199,8 +199,12 @@ async function handle(req, env) {
       if (!w) stmts.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(data.deviceId, h.rid));
       else if (w.at === h.fire_at && w.title === h.title && w.body === h.body) { want.delete(h.rid); kept++; }
     }
-    for (const [rid, w] of want)
+    for (const [rid, w] of want) {
+      // 5.7.6: an already-due reminder is only kept, never added back —
+      // missing means the cron already sent it.
+      if (w.at <= now + 20000 && !have.some(h => h.rid === rid)) { want.delete(rid); continue; }
       stmts.push(env.DB.prepare('INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, ?, ?, ?, ?)').bind(data.deviceId, rid, w.at, w.title, w.body));
+    }
     if (stmts.length) await env.DB.batch(stmts);
     return json(req, { ok: true, stored: kept + want.size, written: stmts.length });
   }
