@@ -569,7 +569,16 @@
         const r = await Push.post('/test', {});
         if (!r.ok) { toast('لم يُقبل التنبيه (رمز ' + r.status + ') — اضغط «إيقاف» ثم «تفعيل» الإشعارات.'); return; }
         if (r.service && r.service !== 'other' && r.service !== here) { toast('التنبيه راح لجهاز تاني عبر ' + via[r.service] + ' — اضغط «إيقاف» ثم «تفعيل» الإشعارات على الجهاز ده.'); return; }
-        toast('أُرسل تنبيه من الخادم' + (r.service && via[r.service] ? ' عبر ' + via[r.service] : '') + ' — انتظر ثوانٍ.');
+        // 5.7.5: say what the server holds, so a silent problem shows here.
+        let extra = '';
+        if (r.write && r.write !== 'ok') extra = /exceeded|limit/i.test(r.write) ? ' — لكن الخادم وصل لحده اليومي، فالتذكيرات مش بتتحدّث لحد 3 الفجر.' : ' — لكن الخادم مش قادر يحفظ التذكيرات: ' + r.write;
+        else if (typeof r.reminders === 'number') {
+          const mine = Push.reminders().length;
+          extra = r.reminders ? ' — على الخادم ' + r.reminders + ' تذكير لجهازك، أقربهم ' + Format.arabicDateTime(new Date(r.next)) + '.'
+            : (mine ? ' — مفيش تذكيرات محفوظة لجهازك على الخادم؛ ببعتها دلوقتي.' : ' — مفيش تذكيرات جاية (فعّل «تذكيرات المهام» وحط مواعيد للمهام).');
+          if (!r.reminders && mine) { try { localStorage.removeItem('egofocus.pushSent'); } catch (e) {} Push.sync(true); }
+        }
+        toast('أُرسل تنبيه من الخادم' + (r.service && via[r.service] ? ' عبر ' + via[r.service] : '') + extra, 9000);
       } catch (e) { toast('الخادم مش عارف الجهاز ده — اضغط «إيقاف» ثم «تفعيل» الإشعارات.'); }
     }
   };
@@ -1666,11 +1675,11 @@
     el.querySelector('button').onclick = () => { el.remove(); clearTimeout(undoTimer); onUndo(); };
     document.body.appendChild(el); undoTimer = setTimeout(() => el.remove(), 5000);
   }
-  function toast(text) {
+  function toast(text, ms) {
     document.querySelector('.toast')?.remove();
     const el = document.createElement('div'); el.className = 'toast';
     el.innerHTML = `<img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="small">${esc(text)}</div></div>`;
-    document.body.appendChild(el); setTimeout(() => el.remove(), 5000);
+    document.body.appendChild(el); setTimeout(() => el.remove(), ms || 5000);
   }
 
   // ---------- Speech / dictation ----------
@@ -1682,7 +1691,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.4';
+  const WEB_VERSION = '5.7.5';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

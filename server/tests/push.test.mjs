@@ -61,6 +61,13 @@ ok('JWT aud = push origin', JSON.parse(Buffer.from(unb64u(cl)).toString()).aud =
 ok('sent reminder removed, future kept', sql.prepare('SELECT rid FROM reminders').all().map(x => x.rid).join() === 'b|15');
 pushes.length = 0; await worker.scheduled({}, env, { waitUntil: p => waits.push(p) }); await Promise.all(waits);
 ok('no duplicate on next cron', pushes.length === 0);
+// 5.7.5: the test button reports what the server holds and whether writes work
+{
+  await call('/sync', 'POST', { deviceId: dev, reminders: [{ id: 'z|0|1', at: Date.now() + 7200000, title: 'EGO FOCUS', body: 'x' }] });
+  const t = await (await call('/test', 'POST', { deviceId: dev })).json();
+  ok('test reports reminders + write ok', t.ok && t.reminders === 1 && t.next > Date.now() && t.write === 'ok');
+  ok('probe row cleaned up', !sql.prepare("SELECT 1 FROM reminders WHERE rid = 'probe'").get());
+}
 // snooze from a notification button (5.6)
 {
   const t0 = Date.now();
