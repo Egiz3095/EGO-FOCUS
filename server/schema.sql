@@ -18,3 +18,6 @@ CREATE TRIGGER IF NOT EXISTS sync_items_upd AFTER UPDATE OF ts, del, data ON syn
 END;
 -- Calendar subscription feeds (opt-in): ICS text at a secret link; only a hash of the link token is stored.
 CREATE TABLE IF NOT EXISTS ics_feeds (id TEXT PRIMARY KEY, body TEXT NOT NULL, updated_at INTEGER NOT NULL);
+-- 5.7.7: what the scheduler last did (one row per device / one row overall), to tell a silent failure.
+CREATE TABLE IF NOT EXISTS push_log (device_id TEXT PRIMARY KEY, at INTEGER NOT NULL, status INTEGER NOT NULL, rid TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS cron_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, due INTEGER NOT NULL, err TEXT NOT NULL DEFAULT '');

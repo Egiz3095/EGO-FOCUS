@@ -82,6 +82,21 @@ ok('no duplicate on next cron', pushes.length === 0);
   const after = await (await call('/sync', 'POST', { deviceId: dev, reminders: R })).json();
   ok('…and a later save does not add it back', after.stored === 0 && !sql.prepare("SELECT 1 FROM reminders WHERE rid = 'race|0|1'").get());
 }
+// 5.7.7: scheduler log + scheduled self-test
+{
+  const t = await (await call('/test', 'POST', { deviceId: dev })).json();
+  ok('test reports the last scheduled push for this device', t.last && t.last.status === 201 && t.cron && t.cron.due >= 1 && !t.cron.err);
+  const tl = await (await call('/test-later', 'POST', { deviceId: dev })).json();
+  ok('scheduled test stored ~1 min ahead', tl.ok && tl.at > Date.now() + 50000);
+  await call('/sync', 'POST', { deviceId: dev, reminders: [] });
+  ok('a reminder sync does not remove the self-test', !!sql.prepare("SELECT 1 FROM reminders WHERE rid LIKE 'selftest|%'").get());
+  sql.prepare("UPDATE reminders SET fire_at = ? WHERE rid LIKE 'selftest|%'").run(Date.now());
+  pushes.length = 0; const w3 = []; await worker.scheduled({}, env, { waitUntil: p => w3.push(p) }); await Promise.all(w3);
+  ok('cron sends the self-test', pushes.length === 1);
+  const real = env.DB; env.DB = { prepare: () => { throw new Error('D1_ERROR: boom'); } };
+  const w4 = []; await worker.scheduled({}, env, { waitUntil: p => w4.push(p) }); await Promise.all(w4);
+  env.DB = real;
+}
 // snooze from a notification button (5.6)
 {
   const t0 = Date.now();

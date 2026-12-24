@@ -1665,7 +1665,7 @@
     // or «<taskId>|snooze|…»; summaries/reviews have no task.
     taskId(tag) {
       const s = String(tag || ''), id = s.split('|')[0];
-      if (!s.includes('|') || /^(summary|review|focus|brief)$/.test(id) || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) return null;
+      if (!s.includes('|') || /^(summary|review|focus|brief|selftest)$/.test(id) || !/^[A-Za-z0-9_-]{4,64}$/.test(id)) return null;
       return id;
     },
     // New due date for «hour» / «tomorrow» pressed at time `at`.

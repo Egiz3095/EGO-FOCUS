@@ -196,7 +196,7 @@ async function handle(req, env) {
     const stmts = []; let kept = 0;
     for (const h of have) {
       const w = want.get(h.rid);
-      if (!w) stmts.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(data.deviceId, h.rid));
+      if (!w) { if (/^selftest\||\|snooze\|/.test(h.rid)) { kept++; continue; } stmts.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(data.deviceId, h.rid)); }
       else if (w.at === h.fire_at && w.title === h.title && w.body === h.body) { want.delete(h.rid); kept++; }
     }
     for (const [rid, w] of want) {
@@ -237,7 +237,16 @@ async function handle(req, env) {
       await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, 'probe', 0, '', '')").bind(data.deviceId),
         env.DB.prepare("DELETE FROM reminders WHERE device_id = ? AND rid = 'probe'").bind(data.deviceId)]);
     } catch (e) { write = String((e && e.message) || e).slice(0, 160); }
-    return json(req, { ok: status < 300, status, service, reminders: (rem && rem.n) || 0, next: (rem && rem.next) || null, write });
+    const last = await env.DB.prepare('SELECT at, status, rid FROM push_log WHERE device_id = ?').bind(data.deviceId).first().catch(() => null);
+    const cron = await env.DB.prepare('SELECT at, due, err FROM cron_log WHERE id = 1').first().catch(() => null);
+    return json(req, { ok: status < 300, status, service, reminders: (rem && rem.n) || 0, next: (rem && rem.next) || null, write, last, cron });
+  }
+  // 5.7.7: a scheduled test — goes through the same path as real reminders.
+  if (url.pathname === '/test-later') {
+    const at = Date.now() + 60000;
+    await env.DB.prepare('INSERT OR REPLACE INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, ?, ?, ?, ?)')
+      .bind(data.deviceId, 'selftest|' + at, at, 'EGO FOCUS', 'تذكير مجدول تجريبي — لو وصلك يبقى الجدولة شغالة ✓').run();
+    return json(req, { ok: true, at });
   }
   if (url.pathname === '/unsubscribe') {
     await env.DB.batch([env.DB.prepare('DELETE FROM reminders WHERE device_id = ?').bind(data.deviceId),
@@ -253,10 +262,24 @@ async function handle(req, env) {
 // repeat at most twice — and the phone shows repeats silently.
 const SEND_WINDOW = 3 * 60000;
 async function sendDue(env) {
+  try { return await sendDueInner(env); }
+  catch (e) {
+    const err = String((e && e.message) || e).slice(0, 200);
+    console.error('cron failed:', err);
+    try { await env.DB.prepare('INSERT OR REPLACE INTO cron_log (id, at, due, err) VALUES (1, ?, -1, ?)').bind(Date.now(), err).run(); } catch (e2) {}
+    return -1;
+  }
+}
+async function sendDueInner(env) {
   const now = Date.now();
   const due = await env.DB.prepare(`SELECT r.device_id, r.rid, r.title, r.body, d.endpoint, d.p256dh, d.auth
     FROM reminders r JOIN devices d ON d.id = r.device_id WHERE r.fire_at <= ? AND r.fire_at > ? LIMIT 500`).bind(now + 20000, now - SEND_WINDOW).all();
-  if (!due.results.length) { await env.DB.prepare('DELETE FROM reminders WHERE fire_at <= ?').bind(now - 15 * 60000).run(); return 0; }
+  if (!due.results.length) {
+    await env.DB.prepare('DELETE FROM reminders WHERE fire_at <= ?').bind(now - 15 * 60000).run();
+    // heartbeat every 30 minutes, so «the scheduler is running» can be checked
+    if (now % 1800000 < 60000) await env.DB.prepare("INSERT OR REPLACE INTO cron_log (id, at, due, err) VALUES (1, ?, 0, '')").bind(now).run();
+    return 0;
+  }
   const vapid = await getVapid(env);
   const gone = new Set(), sent = [];
   for (const r of due.results) {
@@ -264,13 +287,18 @@ async function sendDue(env) {
     try {
       const status = await sendPush(env, vapid, r, { title: r.title, body: r.body, tag: r.rid });
       if (status === 404 || status === 410) gone.add(r.device_id);
-    } catch (e) { /* retry next minute while within the window */ continue; }
+      sent.push(env.DB.prepare('INSERT OR REPLACE INTO push_log (device_id, at, status, rid) VALUES (?, ?, ?, ?)').bind(r.device_id, now, status, r.rid.slice(0, 120)));
+    } catch (e) {
+      sent.push(env.DB.prepare('INSERT OR REPLACE INTO push_log (device_id, at, status, rid) VALUES (?, ?, ?, ?)').bind(r.device_id, now, -1, ('error: ' + ((e && e.message) || e)).slice(0, 120)));
+      continue; /* retry next minute while within the window */
+    }
     sent.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(r.device_id, r.rid));
   }
   for (const id of gone) {
     sent.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ?').bind(id), env.DB.prepare('DELETE FROM devices WHERE id = ?').bind(id));
   }
   sent.push(env.DB.prepare('DELETE FROM reminders WHERE fire_at <= ?').bind(now - 15 * 60000));
+  sent.push(env.DB.prepare("INSERT OR REPLACE INTO cron_log (id, at, due, err) VALUES (1, ?, ?, '')").bind(now, due.results.length));
   await env.DB.batch(sent);
   return due.results.length;
 }
