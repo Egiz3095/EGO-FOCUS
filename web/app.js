@@ -566,6 +566,10 @@
         finally { res(); }
       }, immediate ? 0 : 4000); });
     },
+    async testLater() {
+      try { const r = await Push.post('/test-later', {}); toast('هيوصلك تذكير تجريبي حوالي ' + F.time(new Date(r.at)) + ' — اقفل التطبيق واستنى دقيقة.', 9000); }
+      catch (e) { toast('ما قدرتش أجدول التجربة' + (e && e.message ? ': ' + e.message : '') + '.', 9000); }
+    },
     async test() {
       const via = { apple: 'Apple (آيفون)', google: 'Google (Chrome/أندرويد)', microsoft: 'Microsoft (Edge/ويندوز)', mozilla: 'Mozilla (Firefox)' };
       const here = /iPhone|iPad/.test(navigator.userAgent) ? 'apple' : /Edg\//.test(navigator.userAgent) ? 'microsoft' : /Firefox/.test(navigator.userAgent) ? 'mozilla' : 'google';
@@ -582,7 +586,14 @@
             : (mine ? ' — مفيش تذكيرات محفوظة لجهازك على الخادم؛ ببعتها دلوقتي.' : ' — مفيش تذكيرات جاية (فعّل «تذكيرات المهام» وحط مواعيد للمهام).');
           if (!r.reminders && mine) { try { localStorage.removeItem('egofocus.pushSent'); } catch (e) {} Push.sync(true); }
         }
-        toast('أُرسل تنبيه من الخادم' + (r.service && via[r.service] ? ' عبر ' + via[r.service] : '') + extra, 9000);
+        // 5.7.7: what the scheduler last did for this device.
+        const tm = ms => Format.arabicDateTime(new Date(ms));
+        if (r.last) extra += r.last.status === -1 ? ' آخر تذكير مجدول فشل: ' + String(r.last.rid).replace(/^error: /, '') + '.'
+          : ' آخر تذكير مجدول اتبعت ' + tm(r.last.at) + (r.last.status >= 300 ? ' لكن خدمة الإشعارات رفضته (رمز ' + r.last.status + ').' : '.');
+        else extra += ' لسه مفيش تذكير مجدول اتبعت لجهازك.';
+        if (r.cron && r.cron.err) extra += ' الجدولة عندها خطأ: ' + r.cron.err;
+        else if (r.cron && Date.now() - r.cron.at > 45 * 60000) extra += ' الجدولة ما اشتغلتش من ' + tm(r.cron.at) + '!';
+        toast('أُرسل تنبيه من الخادم' + (r.service && via[r.service] ? ' عبر ' + via[r.service] : '') + extra, 15000);
       } catch (e) { toast('الخادم مش عارف الجهاز ده — اضغط «إيقاف» ثم «تفعيل» الإشعارات.'); }
     }
   };
@@ -1088,6 +1099,7 @@
     return `<div class="item"><span>الحالة</span><span class="val" style="color:var(--primary)">مفعّلة ✓</span></div>
       <label class="item"><span>إظهار اسم المهمة في الإشعار</span><span class="switch"><input type="checkbox" data-set="pushShowTitles" ${s.pushShowTitles ? 'checked' : ''}><span></span></span></label>
       <button class="item btn" data-act="pushTest">${icon('bell')} إرسال تنبيه تجريبي من الخادم</button>
+      <button class="item btn" data-act="pushTestLater">${icon('clock')} تجربة تذكير مجدول (بعد دقيقة)</button>
       <button class="item btn red" data-act="pushOff">إيقاف الإشعارات والتطبيق مغلق</button>`;
   }
 
@@ -1695,7 +1707,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.6';
+  const WEB_VERSION = '5.7.7';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1930,6 +1942,7 @@
       case 'icsCopy': { const v = Cal.url(); if (navigator.clipboard) navigator.clipboard.writeText(v).then(() => toast('نُسخ رابط التقويم.')).catch(() => prompt('انسخ الرابط:', v)); else prompt('انسخ الرابط:', v); } break;
       case 'pushOff': Push.disable(); break;
       case 'pushTest': Push.test(); break;
+      case 'pushTestLater': Push.testLater(); break;
       case 'export': exportData(); break;
       case 'exportEnc': exportEncrypted(); break;
       case 'backupLater': db.settings.backupRemindDismissedAt = now().toISOString(); save(); render(); break;
