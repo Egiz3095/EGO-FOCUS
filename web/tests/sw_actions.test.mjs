@@ -57,4 +57,8 @@ ok('icon number set from the reminder (app closed)', badges[badges.length - 1] =
 ok('…and the buttons still know the task', shown[shown.length - 1].opts.data.task === 'abc-123');
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'z', tag: 'summary|evening|1|b0' }) } });
 ok('zero clears the number', badges[badges.length - 1] === 0);
+await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
+await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
+ok('first arrival rings', shown[shown.length - 2].opts.silent === false);
+ok('the same reminder again is silent', shown[shown.length - 1].opts.silent === true && shown[shown.length - 1].opts.tag === 'dup-1|0|9');
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

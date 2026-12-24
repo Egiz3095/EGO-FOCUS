@@ -164,7 +164,7 @@ async def main():
         q1 = await A.evaluate(JS_ADD, ['وقت الحد اليومي'])
         for _ in range(4): await run(A)
         sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
-        ok('write-limit error: nothing set aside, change kept for later', ('t:' + q1) in sst.get('dirty', {}) and not any('t:' + q1 == k for k in (sst.get('rejected') or {})) and 'exceeded' in await A.inner_text('#syncStatus'))
+        ok('write-limit error: nothing set aside, change kept for later', ('t:' + q1) in sst.get('dirty', {}) and not any('t:' + q1 == k for k in (sst.get('rejected') or {})) and 'حده اليومي' in await A.inner_text('#syncStatus'))
         await A.unroute('**/sync/push'); await run(A)
         sst = await A.evaluate("JSON.parse(localStorage.getItem('egofocus.sync.v1') || '{}')")
         ok('…and it goes through once the server takes writes again', ('t:' + q1) in sst.get('hashes', {}) and ('t:' + q1) not in sst.get('dirty', {}))
