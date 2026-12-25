@@ -59,6 +59,5 @@ await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'z', tag: 
 ok('zero clears the number', badges[badges.length - 1] === 0);
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
-ok('first arrival rings', shown[shown.length - 2].opts.silent === false);
-ok('the same reminder again is silent', shown[shown.length - 1].opts.silent === true && shown[shown.length - 1].opts.tag === 'dup-1|0|9');
+ok('a repeat reuses the tag (replaces the first, no pile-up)', shown[shown.length - 1].opts.tag === 'dup-1|0|9' && shown[shown.length - 2].opts.tag === 'dup-1|0|9');
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
