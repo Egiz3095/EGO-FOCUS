@@ -146,7 +146,7 @@ async function icsGet(req, env, token) {
   return new Response(row.body, { headers: { 'Content-Type': 'text/calendar; charset=utf-8', 'Cache-Control': 'max-age=300', 'Content-Disposition': 'inline; filename="ego-focus.ics"' } });
 }
 
-async function handle(req, env) {
+async function handle(req, env, ctx) {
   if (env.EXTRA_ORIGINS) extraOrigins = String(env.EXTRA_ORIGINS).split(',');
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors(req) });
   const url = new URL(req.url);
@@ -221,6 +221,21 @@ async function handle(req, env) {
         .bind(data.deviceId, (task + '|snooze|' + at).slice(0, 120), at, String(data.title || 'EGO FOCUS').slice(0, 120), String(data.body || 'لديك تذكير').slice(0, 300)));
     await env.DB.batch(stmts);
     return json(req, { ok: true });
+  }
+  // 5.7.11: the same instant test, sent 20 s later — time to close the app.
+  // Tells «the phone drops pushes while the app is closed» apart from «the
+  // scheduler path differs».
+  if (url.pathname === '/test-delayed') {
+    const device = await env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(data.deviceId).first();
+    if (!device) return json(req, { error: 'not subscribed' }, 404);
+    const vapid = await getVapid(env);
+    const job = (async () => {
+      await new Promise(r => setTimeout(r, 20000));
+      const status = await sendPush(env, vapid, device, { title: 'EGO FOCUS', body: 'تنبيه تجريبي بعد 20 ثانية — وصل والتطبيق مقفول ✓' }).catch(e => -1);
+      try { await env.DB.prepare('INSERT OR REPLACE INTO push_log (device_id, at, status, rid) VALUES (?, ?, ?, ?)').bind(data.deviceId, Date.now(), status, 'delayed-test').run(); } catch (e) {}
+    })();
+    if (ctx && ctx.waitUntil) ctx.waitUntil(job); else await job;
+    return json(req, { ok: true, at: Date.now() + 20000 });
   }
   if (url.pathname === '/test') {
     const device = await env.DB.prepare('SELECT * FROM devices WHERE id = ?').bind(data.deviceId).first();
@@ -308,8 +323,8 @@ async function sendDueInner(env) {
 }
 
 export default {
-  async fetch(req, env) {
-    try { return await handle(req, env); }
+  async fetch(req, env, ctx) {
+    try { return await handle(req, env, ctx); }
     catch (e) {
       // 5.7.2: say what failed (database message only — never request data).
       const why = String((e && e.message) || e).replace(/\s+/g, ' ').slice(0, 160);

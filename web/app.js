@@ -566,6 +566,10 @@
         finally { res(); }
       }, immediate ? 0 : 4000); });
     },
+    async testDelayed() {
+      try { await Push.post('/test-delayed', {}); toast('اقفل التطبيق دلوقتي — التنبيه هيوصل بعد 20 ثانية.', 8000); }
+      catch (e) { toast('ما قدرتش أبعت التجربة' + (e && e.message ? ': ' + e.message : '') + '.', 9000); }
+    },
     async testLater() {
       try { const r = await Push.post('/test-later', {}); toast('هيوصلك تذكير تجريبي حوالي ' + F.time(new Date(r.at)) + ' — اقفل التطبيق واستنى دقيقة.', 9000); }
       catch (e) { toast('ما قدرتش أجدول التجربة' + (e && e.message ? ': ' + e.message : '') + '.', 9000); }
@@ -1099,6 +1103,7 @@
     return `<div class="item"><span>الحالة</span><span class="val" style="color:var(--primary)">مفعّلة ✓</span></div>
       <label class="item"><span>إظهار اسم المهمة في الإشعار</span><span class="switch"><input type="checkbox" data-set="pushShowTitles" ${s.pushShowTitles ? 'checked' : ''}><span></span></span></label>
       <button class="item btn" data-act="pushTest">${icon('bell')} إرسال تنبيه تجريبي من الخادم</button>
+      <button class="item btn" data-act="pushTestDelayed">${icon('bell')} تنبيه تجريبي بعد 20 ثانية (اقفل التطبيق)</button>
       <button class="item btn" data-act="pushTestLater">${icon('clock')} تجربة تذكير مجدول (بعد دقيقة)</button>
       <button class="item btn red" data-act="pushOff">إيقاف الإشعارات والتطبيق مغلق</button>`;
   }
@@ -1707,7 +1712,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.10';
+  const WEB_VERSION = '5.7.11';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1943,6 +1948,7 @@
       case 'pushOff': Push.disable(); break;
       case 'pushTest': Push.test(); break;
       case 'pushTestLater': Push.testLater(); break;
+      case 'pushTestDelayed': Push.testDelayed(); break;
       case 'export': exportData(); break;
       case 'exportEnc': exportEncrypted(); break;
       case 'backupLater': db.settings.backupRemindDismissedAt = now().toISOString(); save(); render(); break;
