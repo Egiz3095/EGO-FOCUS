@@ -1,0 +1,175 @@
+Command line invocation:
+    /Applications/Xcode_16.4.app/Contents/Developer/usr/bin/xcodebuild test-without-building -project EGOFocus.xcodeproj -scheme EGOFocus -destination id=124A5207-8557-4449-A3CD-D20DDB70528D -derivedDataPath DerivedData "-only-testing:EGOFocusTests" -resultBundlePath results/UnitTests.xcresult
+
+Writing result bundle at path:
+	/Users/runner/work/EGO-FOCUS/EGO-FOCUS/results/UnitTests.xcresult
+
+--- xcodebuild: WARNING: Using the first of multiple matching destinations:
+{ platform:iOS Simulator, arch:arm64, id:124A5207-8557-4449-A3CD-D20DDB70528D, OS:18.5, name:iPhone 16 }
+{ platform:iOS Simulator, arch:x86_64, id:124A5207-8557-4449-A3CD-D20DDB70528D, OS:18.5, name:iPhone 16 }
+2026-12-25 10:58:11.787632+0000 EGOFocus[16196:49307] [library] load_eligibility_plist: Failed to open /Users/runner/Library/Developer/CoreSimulator/Devices/124A5207-8557-4449-A3CD-D20DDB70528D/data/Containers/Data/Application/785613DF-FDBB-49CC-95B9-BE4CDAABB3BC/private/var/db/eligibilityd/eligibility.plist: No such file or directory(2)
+2026-12-25 10:58:11.913488+0000 EGOFocus[16196:49307] [error] CoreData: error: Attempting to retrieve an NSManagedObjectModel version checksum while the model is still editable. This may result in an unstable verison checksum. Add model to NSPersistentStoreCoordinator and try again.
+CoreData: error: Attempting to retrieve an NSManagedObjectModel version checksum while the model is still editable. This may result in an unstable verison checksum. Add model to NSPersistentStoreCoordinator and try again.
+2026-12-25 10:58:12.969092+0000 EGOFocus[16196:49307] [library] load_eligibility_plist: Failed to open /Users/runner/Library/Developer/CoreSimulator/Devices/124A5207-8557-4449-A3CD-D20DDB70528D/data/Containers/Data/Application/785613DF-FDBB-49CC-95B9-BE4CDAABB3BC/private/var/db/eligibilityd/eligibility.plist: No such file or directory(2)
+Test Suite 'All tests' started at 2026-12-25 10:58:15.621.
+Test Suite 'EGOFocusTests.xctest' started at 2026-12-25 10:58:15.623.
+Test Suite 'NotificationActionTests' started at 2026-12-25 10:58:15.624.
+Test Case '-[EGOFocusTests.NotificationActionTests testMarkDoneActionCompletesTask]' started.
+Test Case '-[EGOFocusTests.NotificationActionTests testMarkDoneActionCompletesTask]' passed (0.103 seconds).
+Test Case '-[EGOFocusTests.NotificationActionTests testMarkDoneOnRecurringTaskMovesToNextOccurrence]' started.
+Test Case '-[EGOFocusTests.NotificationActionTests testMarkDoneOnRecurringTaskMovesToNextOccurrence]' passed (0.082 seconds).
+Test Case '-[EGOFocusTests.NotificationActionTests testSnoozeSchedulesTenMinuteReminder]' started.
+Test Case '-[EGOFocusTests.NotificationActionTests testSnoozeSchedulesTenMinuteReminder]' passed (0.044 seconds).
+Test Suite 'NotificationActionTests' passed at 2026-12-25 10:58:15.855.
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.229 (0.231) seconds
+Test Suite 'ParserTests' started at 2026-12-25 10:58:15.855.
+Test Case '-[EGOFocusTests.ParserTests testAddTaskOnSunday]' started.
+Test Case '-[EGOFocusTests.ParserTests testAddTaskOnSunday]' passed (0.039 seconds).
+Test Case '-[EGOFocusTests.ParserTests testAmbiguousHourIsFlagged]' started.
+Test Case '-[EGOFocusTests.ParserTests testAmbiguousHourIsFlagged]' passed (0.041 seconds).
+Test Case '-[EGOFocusTests.ParserTests testArabicIndicDigitsAndMinutes]' started.
+Test Case '-[EGOFocusTests.ParserTests testArabicIndicDigitsAndMinutes]' passed (0.036 seconds).
+Test Case '-[EGOFocusTests.ParserTests testDailyRecurrence]' started.
+Test Case '-[EGOFocusTests.ParserTests testDailyRecurrence]' passed (0.019 seconds).
+Test Case '-[EGOFocusTests.ParserTests testDayAfterTomorrow]' started.
+Test Case '-[EGOFocusTests.ParserTests testDayAfterTomorrow]' passed (0.023 seconds).
+Test Case '-[EGOFocusTests.ParserTests testEgyptianToday]' started.
+Test Case '-[EGOFocusTests.ParserTests testEgyptianToday]' passed (0.029 seconds).
+Test Case '-[EGOFocusTests.ParserTests testExplicitNumericDate]' started.
+Test Case '-[EGOFocusTests.ParserTests testExplicitNumericDate]' passed (0.026 seconds).
+Test Case '-[EGOFocusTests.ParserTests testHalfPastWithPeriodWord]' started.
+Test Case '-[EGOFocusTests.ParserTests testHalfPastWithPeriodWord]' passed (0.030 seconds).
+Test Case '-[EGOFocusTests.ParserTests testLunchIsNotTomorrow]' started.
+Test Case '-[EGOFocusTests.ParserTests testLunchIsNotTomorrow]' passed (0.020 seconds).
+Test Case '-[EGOFocusTests.ParserTests testMeetingTomorrowAtThreeAfternoon]' started.
+Test Case '-[EGOFocusTests.ParserTests testMeetingTomorrowAtThreeAfternoon]' passed (0.027 seconds).
+Test Case '-[EGOFocusTests.ParserTests testMonthlyOn31st]' started.
+Test Case '-[EGOFocusTests.ParserTests testMonthlyOn31st]' passed (0.018 seconds).
+Test Case '-[EGOFocusTests.ParserTests testNoDateIsNotSilentlyAccepted]' started.
+Test Case '-[EGOFocusTests.ParserTests testNoDateIsNotSilentlyAccepted]' passed (0.031 seconds).
+Test Case '-[EGOFocusTests.ParserTests testPastTimeTodayIsFlagged]' started.
+Test Case '-[EGOFocusTests.ParserTests testPastTimeTodayIsFlagged]' passed (0.026 seconds).
+Test Case '-[EGOFocusTests.ParserTests testQuarterTo]' started.
+Test Case '-[EGOFocusTests.ParserTests testQuarterTo]' passed (0.026 seconds).
+Test Case '-[EGOFocusTests.ParserTests testRelativeHour]' started.
+Test Case '-[EGOFocusTests.ParserTests testRelativeHour]' passed (0.027 seconds).
+Test Case '-[EGOFocusTests.ParserTests testRemindBillsTomorrowAtTenMorning]' started.
+Test Case '-[EGOFocusTests.ParserTests testRemindBillsTomorrowAtTenMorning]' passed (0.034 seconds).
+Test Case '-[EGOFocusTests.ParserTests testReminderOffsetPhrase]' started.
+Test Case '-[EGOFocusTests.ParserTests testReminderOffsetPhrase]' passed (0.028 seconds).
+Test Case '-[EGOFocusTests.ParserTests testRentOnFirstOfMonth]' started.
+Test Case '-[EGOFocusTests.ParserTests testRentOnFirstOfMonth]' passed (0.030 seconds).
+Test Case '-[EGOFocusTests.ParserTests testWeeklyOnWeekday]' started.
+Test Case '-[EGOFocusTests.ParserTests testWeeklyOnWeekday]' passed (0.025 seconds).
+Test Suite 'ParserTests' passed at 2026-12-25 10:58:16.395.
+	 Executed 19 tests, with 0 failures (0 unexpected) in 0.535 (0.540) seconds
+Test Suite 'PersistenceTests' started at 2026-12-25 10:58:16.395.
+Test Case '-[EGOFocusTests.PersistenceTests testDataSurvivesReopeningTheStore]' started.
+Test Case '-[EGOFocusTests.PersistenceTests testDataSurvivesReopeningTheStore]' passed (0.090 seconds).
+Test Suite 'PersistenceTests' passed at 2026-12-25 10:58:16.485.
+	 Executed 1 test, with 0 failures (0 unexpected) in 0.090 (0.090) seconds
+Test Suite 'Phase1Tests' started at 2026-12-25 10:58:16.485.
+Test Case '-[EGOFocusTests.Phase1Tests testBackupRoundTripPreservesTasksNotesAndLink]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testBackupRoundTripPreservesTasksNotesAndLink]' passed (0.094 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testConvertNoteToTaskLinksBack]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testConvertNoteToTaskLinksBack]' passed (0.019 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testDeleteFolderKeepsNotes]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testDeleteFolderKeepsNotes]' passed (0.024 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testHTMLToPlainText]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testHTMLToPlainText]' passed (0.021 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testImportWebBackupSkipsLockedAndSecrets]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testImportWebBackupSkipsLockedAndSecrets]' passed (0.025 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testInvalidImportLeavesDataUntouched]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testInvalidImportLeavesDataUntouched]' passed (0.012 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testNoteLifecycleFolderPinTrashRestore]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testNoteLifecycleFolderPinTrashRestore]' passed (0.046 seconds).
+Test Case '-[EGOFocusTests.Phase1Tests testUndoDeleteRestoresTaskAndHistory]' started.
+Test Case '-[EGOFocusTests.Phase1Tests testUndoDeleteRestoresTaskAndHistory]' passed (0.034 seconds).
+Test Suite 'Phase1Tests' passed at 2026-12-25 10:58:16.762.
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.274 (0.276) seconds
+Test Suite 'Phase2Tests' started at 2026-12-25 10:58:16.762.
+Test Case '-[EGOFocusTests.Phase2Tests testChooseStoreLocation]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testChooseStoreLocation]' passed (0.002 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testCopyLegacyStoreIfNeeded]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testCopyLegacyStoreIfNeeded]' passed (0.004 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testDeepLinkParsing]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testDeepLinkParsing]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testIntentHelpers]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testIntentHelpers]' passed (0.025 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testProcessSharedInboxCreatesOnceAndCompletes]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testProcessSharedInboxCreatesOnceAndCompletes]' passed (0.040 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testSharedStoreDedupAndProcessedIDs]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testSharedStoreDedupAndProcessedIDs]' passed (0.007 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testShareItemTitleFallsBackToHost]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testShareItemTitleFallsBackToHost]' passed (0.002 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testSnapshotOrderingCountsAndQueuedFilter]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testSnapshotOrderingCountsAndQueuedFilter]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.Phase2Tests testSpotlightDescriptorsOnlyOpenAndActive]' started.
+Test Case '-[EGOFocusTests.Phase2Tests testSpotlightDescriptorsOnlyOpenAndActive]' passed (0.043 seconds).
+Test Suite 'Phase2Tests' passed at 2026-12-25 10:58:16.889.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.125 (0.127) seconds
+Test Suite 'RecurrenceTests' started at 2026-12-25 10:58:16.889.
+Test Case '-[EGOFocusTests.RecurrenceTests testDailyAndWeekly]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testDailyAndWeekly]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthly31stClampsThenReturns]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthly31stClampsThenReturns]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthlyDecemberToJanuary]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthlyDecemberToJanuary]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthlyLeapYear]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testMonthlyLeapYear]' passed (0.000 seconds).
+Test Case '-[EGOFocusTests.RecurrenceTests testNextOccurrenceSkipsMissedDays]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testNextOccurrenceSkipsMissedDays]' passed (0.000 seconds).
+Test Case '-[EGOFocusTests.RecurrenceTests testOccursOnProjection]' started.
+Test Case '-[EGOFocusTests.RecurrenceTests testOccursOnProjection]' passed (0.001 seconds).
+Test Suite 'RecurrenceTests' passed at 2026-12-25 10:58:16.893.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+Test Suite 'ReminderPlannerTests' started at 2026-12-25 10:58:16.893.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testIdentifierParsing]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testIdentifierParsing]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.ReminderPlannerTests testOffsetsProduceOneRequestEach]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testOffsetsProduceOneRequestEach]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.ReminderPlannerTests testOverdueRecurringTaskRemindsForNextOccurrence]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testOverdueRecurringTaskRemindsForNextOccurrence]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.ReminderPlannerTests testPastFireTimesAndCompletedTasksAreSkipped]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testPastFireTimesAndCompletedTasksAreSkipped]' passed (0.001 seconds).
+Test Case '-[EGOFocusTests.ReminderPlannerTests testRepeatedPlanningIsStable]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testRepeatedPlanningIsStable]' passed (0.002 seconds).
+Test Case '-[EGOFocusTests.ReminderPlannerTests testRespectsSystemLimit]' started.
+Test Case '-[EGOFocusTests.ReminderPlannerTests testRespectsSystemLimit]' passed (0.002 seconds).
+Test Suite 'ReminderPlannerTests' passed at 2026-12-25 10:58:16.905.
+	 Executed 6 tests, with 0 failures (0 unexpected) in 0.006 (0.012) seconds
+Test Suite 'StoreTests' started at 2026-12-25 10:58:16.905.
+Test Case '-[EGOFocusTests.StoreTests testCalendarProjectsRecurringTasks]' started.
+Test Case '-[EGOFocusTests.StoreTests testCalendarProjectsRecurringTasks]' passed (0.006 seconds).
+Test Case '-[EGOFocusTests.StoreTests testCompleteAndReopen]' started.
+Test Case '-[EGOFocusTests.StoreTests testCompleteAndReopen]' passed (0.013 seconds).
+Test Case '-[EGOFocusTests.StoreTests testCompletionRate]' started.
+Test Case '-[EGOFocusTests.StoreTests testCompletionRate]' passed (0.010 seconds).
+Test Case '-[EGOFocusTests.StoreTests testCreateEditDelete]' started.
+Test Case '-[EGOFocusTests.StoreTests testCreateEditDelete]' passed (0.047 seconds).
+Test Case '-[EGOFocusTests.StoreTests testDeleteCascadesStatistics]' started.
+Test Case '-[EGOFocusTests.StoreTests testDeleteCascadesStatistics]' passed (0.018 seconds).
+Test Case '-[EGOFocusTests.StoreTests testEmptyTitleIsRejected]' started.
+Test Case '-[EGOFocusTests.StoreTests testEmptyTitleIsRejected]' passed (0.006 seconds).
+Test Case '-[EGOFocusTests.StoreTests testMonthlyAnchorIsKept]' started.
+Test Case '-[EGOFocusTests.StoreTests testMonthlyAnchorIsKept]' passed (0.022 seconds).
+Test Case '-[EGOFocusTests.StoreTests testRecurringCompletionAdvancesWithoutDuplicates]' started.
+Test Case '-[EGOFocusTests.StoreTests testRecurringCompletionAdvancesWithoutDuplicates]' passed (0.010 seconds).
+Test Case '-[EGOFocusTests.StoreTests testSectionsDoNotOverlap]' started.
+Test Case '-[EGOFocusTests.StoreTests testSectionsDoNotOverlap]' passed (0.021 seconds).
+Test Suite 'StoreTests' passed at 2026-12-25 10:58:17.059.
+	 Executed 9 tests, with 0 failures (0 unexpected) in 0.153 (0.155) seconds
+Test Suite 'EGOFocusTests.xctest' passed at 2026-12-25 10:58:17.060.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 1.415 (1.436) seconds
+Test Suite 'All tests' passed at 2026-12-25 10:58:17.060.
+	 Executed 61 tests, with 0 failures (0 unexpected) in 1.415 (1.439) seconds
+2026-12-25 10:58:17.778 xcodebuild[14786:45870] [MT] IDETestOperationsObserverDebug: 19.790 elapsed -- Testing started completed.
+2026-12-25 10:58:17.778 xcodebuild[14786:45870] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-25 10:58:17.778 xcodebuild[14786:45870] [MT] IDETestOperationsObserverDebug: 19.790 sec, +19.790 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/EGO-FOCUS/EGO-FOCUS/results/UnitTests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started

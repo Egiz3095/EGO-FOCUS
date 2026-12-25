@@ -1,0 +1,649 @@
+{
+  "devices" : [
+    {
+      "architecture" : "arm64",
+      "deviceId" : "124A5207-8557-4449-A3CD-D20DDB70528D",
+      "deviceName" : "iPhone 16",
+      "modelName" : "iPhone 16",
+      "osBuildNumber" : "22F77",
+      "osVersion" : "18.5",
+      "platform" : "iOS Simulator"
+    }
+  ],
+  "testNodes" : [
+    {
+      "children" : [
+        {
+          "children" : [
+            {
+              "children" : [
+                {
+                  "duration" : "0.1s",
+                  "durationInSeconds" : 0.10271704196929932,
+                  "name" : "testMarkDoneActionCompletesTask()",
+                  "nodeIdentifier" : "NotificationActionTests/testMarkDoneActionCompletesTask()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/NotificationActionTests/testMarkDoneActionCompletesTask",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.082s",
+                  "durationInSeconds" : 0.08172297477722168,
+                  "name" : "testMarkDoneOnRecurringTaskMovesToNextOccurrence()",
+                  "nodeIdentifier" : "NotificationActionTests/testMarkDoneOnRecurringTaskMovesToNextOccurrence()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/NotificationActionTests/testMarkDoneOnRecurringTaskMovesToNextOccurrence",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.044s",
+                  "durationInSeconds" : 0.04447603225708008,
+                  "name" : "testSnoozeSchedulesTenMinuteReminder()",
+                  "nodeIdentifier" : "NotificationActionTests/testSnoozeSchedulesTenMinuteReminder()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/NotificationActionTests/testSnoozeSchedulesTenMinuteReminder",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "NotificationActionTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/NotificationActionTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.039s",
+                  "durationInSeconds" : 0.039270997047424316,
+                  "name" : "testAddTaskOnSunday()",
+                  "nodeIdentifier" : "ParserTests/testAddTaskOnSunday()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testAddTaskOnSunday",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.041s",
+                  "durationInSeconds" : 0.041149020195007324,
+                  "name" : "testAmbiguousHourIsFlagged()",
+                  "nodeIdentifier" : "ParserTests/testAmbiguousHourIsFlagged()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testAmbiguousHourIsFlagged",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.036s",
+                  "durationInSeconds" : 0.03576195240020752,
+                  "name" : "testArabicIndicDigitsAndMinutes()",
+                  "nodeIdentifier" : "ParserTests/testArabicIndicDigitsAndMinutes()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testArabicIndicDigitsAndMinutes",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.019s",
+                  "durationInSeconds" : 0.01900303363800049,
+                  "name" : "testDailyRecurrence()",
+                  "nodeIdentifier" : "ParserTests/testDailyRecurrence()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testDailyRecurrence",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.023s",
+                  "durationInSeconds" : 0.02273094654083252,
+                  "name" : "testDayAfterTomorrow()",
+                  "nodeIdentifier" : "ParserTests/testDayAfterTomorrow()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testDayAfterTomorrow",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.029s",
+                  "durationInSeconds" : 0.028800010681152344,
+                  "name" : "testEgyptianToday()",
+                  "nodeIdentifier" : "ParserTests/testEgyptianToday()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testEgyptianToday",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.026s",
+                  "durationInSeconds" : 0.026100993156433105,
+                  "name" : "testExplicitNumericDate()",
+                  "nodeIdentifier" : "ParserTests/testExplicitNumericDate()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testExplicitNumericDate",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.03s",
+                  "durationInSeconds" : 0.030048012733459473,
+                  "name" : "testHalfPastWithPeriodWord()",
+                  "nodeIdentifier" : "ParserTests/testHalfPastWithPeriodWord()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testHalfPastWithPeriodWord",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.02s",
+                  "durationInSeconds" : 0.01967298984527588,
+                  "name" : "testLunchIsNotTomorrow()",
+                  "nodeIdentifier" : "ParserTests/testLunchIsNotTomorrow()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testLunchIsNotTomorrow",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.027s",
+                  "durationInSeconds" : 0.027392029762268066,
+                  "name" : "testMeetingTomorrowAtThreeAfternoon()",
+                  "nodeIdentifier" : "ParserTests/testMeetingTomorrowAtThreeAfternoon()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testMeetingTomorrowAtThreeAfternoon",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.018s",
+                  "durationInSeconds" : 0.01841104030609131,
+                  "name" : "testMonthlyOn31st()",
+                  "nodeIdentifier" : "ParserTests/testMonthlyOn31st()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testMonthlyOn31st",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.031s",
+                  "durationInSeconds" : 0.03131294250488281,
+                  "name" : "testNoDateIsNotSilentlyAccepted()",
+                  "nodeIdentifier" : "ParserTests/testNoDateIsNotSilentlyAccepted()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testNoDateIsNotSilentlyAccepted",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.026s",
+                  "durationInSeconds" : 0.025671005249023438,
+                  "name" : "testPastTimeTodayIsFlagged()",
+                  "nodeIdentifier" : "ParserTests/testPastTimeTodayIsFlagged()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testPastTimeTodayIsFlagged",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.026s",
+                  "durationInSeconds" : 0.025738000869750977,
+                  "name" : "testQuarterTo()",
+                  "nodeIdentifier" : "ParserTests/testQuarterTo()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testQuarterTo",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.027s",
+                  "durationInSeconds" : 0.026960015296936035,
+                  "name" : "testRelativeHour()",
+                  "nodeIdentifier" : "ParserTests/testRelativeHour()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testRelativeHour",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.034s",
+                  "durationInSeconds" : 0.03419291973114014,
+                  "name" : "testRemindBillsTomorrowAtTenMorning()",
+                  "nodeIdentifier" : "ParserTests/testRemindBillsTomorrowAtTenMorning()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testRemindBillsTomorrowAtTenMorning",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.028s",
+                  "durationInSeconds" : 0.02815699577331543,
+                  "name" : "testReminderOffsetPhrase()",
+                  "nodeIdentifier" : "ParserTests/testReminderOffsetPhrase()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testReminderOffsetPhrase",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.03s",
+                  "durationInSeconds" : 0.029897093772888184,
+                  "name" : "testRentOnFirstOfMonth()",
+                  "nodeIdentifier" : "ParserTests/testRentOnFirstOfMonth()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testRentOnFirstOfMonth",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.025s",
+                  "durationInSeconds" : 0.02490997314453125,
+                  "name" : "testWeeklyOnWeekday()",
+                  "nodeIdentifier" : "ParserTests/testWeeklyOnWeekday()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests/testWeeklyOnWeekday",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "ParserTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ParserTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.09s",
+                  "durationInSeconds" : 0.08982598781585693,
+                  "name" : "testDataSurvivesReopeningTheStore()",
+                  "nodeIdentifier" : "PersistenceTests/testDataSurvivesReopeningTheStore()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/PersistenceTests/testDataSurvivesReopeningTheStore",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "PersistenceTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/PersistenceTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.094s",
+                  "durationInSeconds" : 0.09428608417510986,
+                  "name" : "testBackupRoundTripPreservesTasksNotesAndLink()",
+                  "nodeIdentifier" : "Phase1Tests/testBackupRoundTripPreservesTasksNotesAndLink()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testBackupRoundTripPreservesTasksNotesAndLink",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.019s",
+                  "durationInSeconds" : 0.018779993057250977,
+                  "name" : "testConvertNoteToTaskLinksBack()",
+                  "nodeIdentifier" : "Phase1Tests/testConvertNoteToTaskLinksBack()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testConvertNoteToTaskLinksBack",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.024s",
+                  "durationInSeconds" : 0.02412998676300049,
+                  "name" : "testDeleteFolderKeepsNotes()",
+                  "nodeIdentifier" : "Phase1Tests/testDeleteFolderKeepsNotes()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testDeleteFolderKeepsNotes",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.021s",
+                  "durationInSeconds" : 0.020506978034973145,
+                  "name" : "testHTMLToPlainText()",
+                  "nodeIdentifier" : "Phase1Tests/testHTMLToPlainText()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testHTMLToPlainText",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.025s",
+                  "durationInSeconds" : 0.02457404136657715,
+                  "name" : "testImportWebBackupSkipsLockedAndSecrets()",
+                  "nodeIdentifier" : "Phase1Tests/testImportWebBackupSkipsLockedAndSecrets()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testImportWebBackupSkipsLockedAndSecrets",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.012s",
+                  "durationInSeconds" : 0.012187957763671875,
+                  "name" : "testInvalidImportLeavesDataUntouched()",
+                  "nodeIdentifier" : "Phase1Tests/testInvalidImportLeavesDataUntouched()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testInvalidImportLeavesDataUntouched",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.046s",
+                  "durationInSeconds" : 0.04592001438140869,
+                  "name" : "testNoteLifecycleFolderPinTrashRestore()",
+                  "nodeIdentifier" : "Phase1Tests/testNoteLifecycleFolderPinTrashRestore()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testNoteLifecycleFolderPinTrashRestore",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.034s",
+                  "durationInSeconds" : 0.033938050270080566,
+                  "name" : "testUndoDeleteRestoresTaskAndHistory()",
+                  "nodeIdentifier" : "Phase1Tests/testUndoDeleteRestoresTaskAndHistory()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests/testUndoDeleteRestoresTaskAndHistory",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "Phase1Tests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase1Tests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.0022s",
+                  "durationInSeconds" : 0.0022209882736206055,
+                  "name" : "testChooseStoreLocation()",
+                  "nodeIdentifier" : "Phase2Tests/testChooseStoreLocation()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testChooseStoreLocation",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0039s",
+                  "durationInSeconds" : 0.003936052322387695,
+                  "name" : "testCopyLegacyStoreIfNeeded()",
+                  "nodeIdentifier" : "Phase2Tests/testCopyLegacyStoreIfNeeded()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testCopyLegacyStoreIfNeeded",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0012s",
+                  "durationInSeconds" : 0.001219034194946289,
+                  "name" : "testDeepLinkParsing()",
+                  "nodeIdentifier" : "Phase2Tests/testDeepLinkParsing()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testDeepLinkParsing",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.025s",
+                  "durationInSeconds" : 0.025362014770507812,
+                  "name" : "testIntentHelpers()",
+                  "nodeIdentifier" : "Phase2Tests/testIntentHelpers()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testIntentHelpers",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.04s",
+                  "durationInSeconds" : 0.039552927017211914,
+                  "name" : "testProcessSharedInboxCreatesOnceAndCompletes()",
+                  "nodeIdentifier" : "Phase2Tests/testProcessSharedInboxCreatesOnceAndCompletes()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testProcessSharedInboxCreatesOnceAndCompletes",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0067s",
+                  "durationInSeconds" : 0.006657004356384277,
+                  "name" : "testSharedStoreDedupAndProcessedIDs()",
+                  "nodeIdentifier" : "Phase2Tests/testSharedStoreDedupAndProcessedIDs()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testSharedStoreDedupAndProcessedIDs",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0016s",
+                  "durationInSeconds" : 0.0016120672225952148,
+                  "name" : "testShareItemTitleFallsBackToHost()",
+                  "nodeIdentifier" : "Phase2Tests/testShareItemTitleFallsBackToHost()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testShareItemTitleFallsBackToHost",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00094s",
+                  "durationInSeconds" : 0.0009369850158691406,
+                  "name" : "testSnapshotOrderingCountsAndQueuedFilter()",
+                  "nodeIdentifier" : "Phase2Tests/testSnapshotOrderingCountsAndQueuedFilter()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testSnapshotOrderingCountsAndQueuedFilter",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.043s",
+                  "durationInSeconds" : 0.04332602024078369,
+                  "name" : "testSpotlightDescriptorsOnlyOpenAndActive()",
+                  "nodeIdentifier" : "Phase2Tests/testSpotlightDescriptorsOnlyOpenAndActive()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests/testSpotlightDescriptorsOnlyOpenAndActive",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "Phase2Tests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/Phase2Tests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.00052s",
+                  "durationInSeconds" : 0.0005220174789428711,
+                  "name" : "testDailyAndWeekly()",
+                  "nodeIdentifier" : "RecurrenceTests/testDailyAndWeekly()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testDailyAndWeekly",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00057s",
+                  "durationInSeconds" : 0.000574946403503418,
+                  "name" : "testMonthly31stClampsThenReturns()",
+                  "nodeIdentifier" : "RecurrenceTests/testMonthly31stClampsThenReturns()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testMonthly31stClampsThenReturns",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00059s",
+                  "durationInSeconds" : 0.0005949735641479492,
+                  "name" : "testMonthlyDecemberToJanuary()",
+                  "nodeIdentifier" : "RecurrenceTests/testMonthlyDecemberToJanuary()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testMonthlyDecemberToJanuary",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00047s",
+                  "durationInSeconds" : 0.00047397613525390625,
+                  "name" : "testMonthlyLeapYear()",
+                  "nodeIdentifier" : "RecurrenceTests/testMonthlyLeapYear()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testMonthlyLeapYear",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00048s",
+                  "durationInSeconds" : 0.00047898292541503906,
+                  "name" : "testNextOccurrenceSkipsMissedDays()",
+                  "nodeIdentifier" : "RecurrenceTests/testNextOccurrenceSkipsMissedDays()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testNextOccurrenceSkipsMissedDays",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00053s",
+                  "durationInSeconds" : 0.0005300045013427734,
+                  "name" : "testOccursOnProjection()",
+                  "nodeIdentifier" : "RecurrenceTests/testOccursOnProjection()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests/testOccursOnProjection",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "RecurrenceTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/RecurrenceTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.00052s",
+                  "durationInSeconds" : 0.000516057014465332,
+                  "name" : "testIdentifierParsing()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testIdentifierParsing()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testIdentifierParsing",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00077s",
+                  "durationInSeconds" : 0.0007699728012084961,
+                  "name" : "testOffsetsProduceOneRequestEach()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testOffsetsProduceOneRequestEach()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testOffsetsProduceOneRequestEach",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00056s",
+                  "durationInSeconds" : 0.0005550384521484375,
+                  "name" : "testOverdueRecurringTaskRemindsForNextOccurrence()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testOverdueRecurringTaskRemindsForNextOccurrence()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testOverdueRecurringTaskRemindsForNextOccurrence",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.00056s",
+                  "durationInSeconds" : 0.0005550384521484375,
+                  "name" : "testPastFireTimesAndCompletedTasksAreSkipped()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testPastFireTimesAndCompletedTasksAreSkipped()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testPastFireTimesAndCompletedTasksAreSkipped",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0017s",
+                  "durationInSeconds" : 0.0017169713973999023,
+                  "name" : "testRepeatedPlanningIsStable()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testRepeatedPlanningIsStable()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testRepeatedPlanningIsStable",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.002s",
+                  "durationInSeconds" : 0.00203096866607666,
+                  "name" : "testRespectsSystemLimit()",
+                  "nodeIdentifier" : "ReminderPlannerTests/testRespectsSystemLimit()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests/testRespectsSystemLimit",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "ReminderPlannerTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/ReminderPlannerTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            },
+            {
+              "children" : [
+                {
+                  "duration" : "0.0065s",
+                  "durationInSeconds" : 0.006469011306762695,
+                  "name" : "testCalendarProjectsRecurringTasks()",
+                  "nodeIdentifier" : "StoreTests/testCalendarProjectsRecurringTasks()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testCalendarProjectsRecurringTasks",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.013s",
+                  "durationInSeconds" : 0.012804985046386719,
+                  "name" : "testCompleteAndReopen()",
+                  "nodeIdentifier" : "StoreTests/testCompleteAndReopen()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testCompleteAndReopen",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.01s",
+                  "durationInSeconds" : 0.0100630521774292,
+                  "name" : "testCompletionRate()",
+                  "nodeIdentifier" : "StoreTests/testCompletionRate()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testCompletionRate",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.047s",
+                  "durationInSeconds" : 0.04724407196044922,
+                  "name" : "testCreateEditDelete()",
+                  "nodeIdentifier" : "StoreTests/testCreateEditDelete()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testCreateEditDelete",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.018s",
+                  "durationInSeconds" : 0.01787400245666504,
+                  "name" : "testDeleteCascadesStatistics()",
+                  "nodeIdentifier" : "StoreTests/testDeleteCascadesStatistics()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testDeleteCascadesStatistics",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0056s",
+                  "durationInSeconds" : 0.005604982376098633,
+                  "name" : "testEmptyTitleIsRejected()",
+                  "nodeIdentifier" : "StoreTests/testEmptyTitleIsRejected()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testEmptyTitleIsRejected",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.022s",
+                  "durationInSeconds" : 0.022129058837890625,
+                  "name" : "testMonthlyAnchorIsKept()",
+                  "nodeIdentifier" : "StoreTests/testMonthlyAnchorIsKept()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testMonthlyAnchorIsKept",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.0097s",
+                  "durationInSeconds" : 0.009695053100585938,
+                  "name" : "testRecurringCompletionAdvancesWithoutDuplicates()",
+                  "nodeIdentifier" : "StoreTests/testRecurringCompletionAdvancesWithoutDuplicates()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testRecurringCompletionAdvancesWithoutDuplicates",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                },
+                {
+                  "duration" : "0.021s",
+                  "durationInSeconds" : 0.02088797092437744,
+                  "name" : "testSectionsDoNotOverlap()",
+                  "nodeIdentifier" : "StoreTests/testSectionsDoNotOverlap()",
+                  "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests/testSectionsDoNotOverlap",
+                  "nodeType" : "Test Case",
+                  "result" : "Passed"
+                }
+              ],
+              "name" : "StoreTests",
+              "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests/StoreTests",
+              "nodeType" : "Test Suite",
+              "result" : "Passed"
+            }
+          ],
+          "name" : "EGOFocusTests",
+          "nodeIdentifierURL" : "test://com.apple.xcode/EGOFocus/EGOFocusTests",
+          "nodeType" : "Unit test bundle",
+          "result" : "Passed"
+        }
+      ],
+      "name" : "EGOFocus",
+      "nodeType" : "Test Plan",
+      "result" : "Passed"
+    }
+  ],
+  "testPlanConfigurations" : [
+    {
+      "configurationId" : "1",
+      "configurationName" : "Test Scheme Action"
+    }
+  ]
+}
