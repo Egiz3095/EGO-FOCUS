@@ -55,6 +55,7 @@ ok('one push sent', pushes.length === 1 && pushes[0].url === 'https://web.push.a
 const h = pushes[0].init.headers;
 ok('push headers', h['Content-Encoding'] === 'aes128gcm' && h.TTL && h.Authorization.startsWith('vapid t='));
 ok('push payload decrypts', JSON.parse(decrypt(new Uint8Array(pushes[0].init.body))).body === 'حان الآن موعد: أ');
+{ const m = JSON.parse(decrypt(new Uint8Array(pushes[0].init.body))); ok('reminder id sent as «t», no «tag» (old phone workers)', m.t === 'a|0' && !('tag' in m)); }
 // verify JWT signature with vapid public key
 const [, t] = h.Authorization.match(/t=([^,]+)/); const [hd, cl, sg] = t.split('.');
 const pub = await crypto.webcrypto.subtle.importKey('raw', unb64u(v.publicKey), { name: 'ECDSA', namedCurve: 'P-256' }, false, ['verify']);

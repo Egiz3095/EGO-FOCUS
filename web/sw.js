@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v60';
-const SHELL = ['./', 'index.html', 'styles.css?v=60', 'push-config.js?v=60', 'core.js?v=60', 'notes.js?v=60', 'sync.js?v=60', 'desktop.js?v=60', 'app.js?v=60', 'manifest.webmanifest?v=60',
-  'fonts.css?v=60', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v61';
+const SHELL = ['./', 'index.html', 'styles.css?v=61', 'push-config.js?v=61', 'core.js?v=61', 'notes.js?v=61', 'sync.js?v=61', 'desktop.js?v=61', 'app.js?v=61', 'manifest.webmanifest?v=61',
+  'fonts.css?v=61', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
@@ -33,6 +33,7 @@ const BUTTONS = [{ action: 'done', title: 'تم' }, { action: 'hour', title: 'أ
 
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
+  if (!d.tag && d.t) d.tag = d.t; // 5.7.10: the server sends the reminder id as «t»
   const task = taskOf(d.tag), max = (self.Notification && Notification.maxActions) || 2;
   // 5.7.8: show the notification first and keep the handler light. On the
   // iPhone a push handler that waits on storage (IndexedDB, added in 5.7.4)

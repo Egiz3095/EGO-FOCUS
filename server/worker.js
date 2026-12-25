@@ -285,7 +285,11 @@ async function sendDueInner(env) {
   for (const r of due.results) {
     if (gone.has(r.device_id)) continue;
     try {
-      const status = await sendPush(env, vapid, r, { title: r.title, body: r.body, tag: r.rid });
+      // 5.7.10: the reminder id travels as «t», not «tag»: service workers
+      // from 5.7.4–5.7.7 still running on a phone that hasn't tapped «تحديث»
+      // fail on tagged pushes; without «tag» they take the plain path that
+      // the test notification proves works. Newer workers read «t».
+      const status = await sendPush(env, vapid, r, { title: r.title, body: r.body, t: r.rid });
       if (status === 404 || status === 410) gone.add(r.device_id);
       sent.push(env.DB.prepare('INSERT OR REPLACE INTO push_log (device_id, at, status, rid) VALUES (?, ?, ?, ?)').bind(r.device_id, now, status, r.rid.slice(0, 120)));
     } catch (e) {
