@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v58';
-const SHELL = ['./', 'index.html', 'styles.css?v=58', 'push-config.js?v=58', 'core.js?v=58', 'notes.js?v=58', 'sync.js?v=58', 'desktop.js?v=58', 'app.js?v=58', 'manifest.webmanifest?v=58',
-  'fonts.css?v=58', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v59';
+const SHELL = ['./', 'index.html', 'styles.css?v=59', 'push-config.js?v=59', 'core.js?v=59', 'notes.js?v=59', 'sync.js?v=59', 'desktop.js?v=59', 'app.js?v=59', 'manifest.webmanifest?v=59',
+  'fonts.css?v=59', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
@@ -33,26 +33,20 @@ const BUTTONS = [{ action: 'done', title: 'تم' }, { action: 'hour', title: 'أ
 self.addEventListener('push', e => {
   let d = {}; try { d = e.data ? e.data.json() : {}; } catch (err) { d = { body: e.data && e.data.text() }; }
   const task = taskOf(d.tag), max = (self.Notification && Notification.maxActions) || 2;
-  // Icon number while the app is closed (5.6.2): the app put it in the tag.
-  const b = /\|b(\d+)$/.exec(d.tag || '');
-  if (b && self.navigator && self.navigator.setAppBadge) {
-    try { +b[1] > 0 ? self.navigator.setAppBadge(+b[1]) : self.navigator.clearAppBadge && self.navigator.clearAppBadge(); } catch (err) {}
-  }
-  // 5.7.4: the same reminder arriving again (server retry) replaces the
-  // first one without a second sound.
+  // 5.7.8: show the notification first and keep the handler light. On the
+  // iPhone a push handler that waits on storage (IndexedDB, added in 5.7.4)
+  // can fail to show anything, which also makes iOS stop delivering pushes.
   e.waitUntil((async () => {
-    let seen = {}, again = false;
-    if (d.tag) {
-      try { seen = (await qget('kv', 'shown')) || {}; } catch (err) {}
-      const t = Date.now(); again = !!seen[d.tag] && t - seen[d.tag] < 30 * 60000;
-      seen[d.tag] = t; for (const k of Object.keys(seen)) if (t - seen[k] > 86400000) delete seen[k];
-      try { await qput('kv', seen, 'shown'); } catch (err) {}
-    }
+    // A repeat of the same reminder (same tag) simply replaces the first one.
     await self.registration.showNotification(d.title || 'EGO FOCUS', {
       body: d.body || 'لديك تذكير', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl',
-      silent: again, renotify: false,
       data: { task, title: d.title, body: d.body }, actions: task ? BUTTONS.slice(0, max) : []
     });
+    // Icon number while the app is closed (5.6.2): the app put it in the tag.
+    const b = /\|b(\d+)$/.exec(d.tag || '');
+    if (b && self.navigator && self.navigator.setAppBadge) {
+      try { +b[1] > 0 ? await self.navigator.setAppBadge(+b[1]) : self.navigator.clearAppBadge && await self.navigator.clearAppBadge(); } catch (err) {}
+    }
   })());
 });
 self.addEventListener('notificationclick', e => {
