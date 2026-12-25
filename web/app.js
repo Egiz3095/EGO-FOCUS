@@ -1707,7 +1707,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.9';
+  const WEB_VERSION = '5.7.10';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2407,6 +2407,9 @@
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => {
       const offer = worker => {
         if (!worker || !navigator.serviceWorker.controller) return;
+        // 5.7.10: right after opening (nothing typed yet) take the update at
+        // once — an old background worker is what shows your notifications.
+        if (performance.now() < 8000 && !ui.page && !ui.sheet) { worker.postMessage({ type: 'SKIP_WAITING' }); return; }
         const el = document.createElement('div'); el.className = 'undo update-bar';
         el.innerHTML = '<span>يتوفر تحديث جديد لـ EGO FOCUS</span><button>تحديث الآن</button>';
         el.querySelector('button').onclick = () => { el.remove(); worker.postMessage({ type: 'SKIP_WAITING' }); };

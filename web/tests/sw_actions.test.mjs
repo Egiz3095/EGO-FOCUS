@@ -67,4 +67,6 @@ ok('a repeat reuses the tag (replaces the first, no pile-up)', shown[shown.lengt
   await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'خطة ب', tag: 'abc-123|0|77' }) } });
   ok('refused → plain notification shown instead', n === 2 && shown[shown.length - 1].opts.body === 'خطة ب' && !shown[shown.length - 1].opts.actions);
   self.registration.showNotification = real; }
+await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'بمفتاح t', t: 'abc-123|0|88|b3' }) } });
+ok('reminder id in «t» works like «tag»', shown[shown.length - 1].opts.tag === 'abc-123|0|88|b3' && shown[shown.length - 1].opts.data.task === 'abc-123' && badges[badges.length - 1] === 3);
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);
