@@ -31,7 +31,7 @@ await new Promise(res => { const r = indexedDB.open('egofocus-queue', 1);
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'حان الآن موعد: جرد', tag: 'abc-123|0|1700' }) } });
 ok('task reminder gets 3 buttons', shown[0].opts.actions.map(a => a.title).join() === 'تم,أجّل ساعة,بكرة' && shown[0].opts.data.task === 'abc-123');
 await fire('push', { data: { json: () => ({ title: 'ملخص', body: 'x', tag: 'summary|morning|1' }) } });
-ok('summary has no buttons', shown[1].opts.actions.length === 0);
+ok('summary has no buttons', !(shown[1].opts.actions || []).length);
 ctx.Notification.maxActions = 2;
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'y', tag: 'abc-123|overdue|daily|5' }) } });
 ok('respects the 2-button limit (Android)', shown[2].opts.actions.length === 2);
@@ -60,4 +60,11 @@ ok('zero clears the number', badges[badges.length - 1] === 0);
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
 await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'مكرر', tag: 'dup-1|0|9' }) } });
 ok('a repeat reuses the tag (replaces the first, no pile-up)', shown[shown.length - 1].opts.tag === 'dup-1|0|9' && shown[shown.length - 2].opts.tag === 'dup-1|0|9');
+// 5.7.9: if the full notification is refused, a plain one is still shown
+{ const real = self.registration.showNotification; let n = 0;
+  self.registration.showNotification = async (t, o) => { n++; if (o.actions) throw new TypeError('actions not supported'); shown.push({ title: t, opts: o }); };
+  ctx.Notification.maxActions = 2;
+  await fire('push', { data: { json: () => ({ title: 'EGO FOCUS', body: 'خطة ب', tag: 'abc-123|0|77' }) } });
+  ok('refused → plain notification shown instead', n === 2 && shown[shown.length - 1].opts.body === 'خطة ب' && !shown[shown.length - 1].opts.actions);
+  self.registration.showNotification = real; }
 console.log(pass + ' passed, ' + fail + ' failed'); process.exit(fail ? 1 : 0);

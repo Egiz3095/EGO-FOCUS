@@ -1,9 +1,9 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v59';
-const SHELL = ['./', 'index.html', 'styles.css?v=59', 'push-config.js?v=59', 'core.js?v=59', 'notes.js?v=59', 'sync.js?v=59', 'desktop.js?v=59', 'app.js?v=59', 'manifest.webmanifest?v=59',
-  'fonts.css?v=59', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+const CACHE = 'egofocus-v60';
+const SHELL = ['./', 'index.html', 'styles.css?v=60', 'push-config.js?v=60', 'core.js?v=60', 'notes.js?v=60', 'sync.js?v=60', 'desktop.js?v=60', 'app.js?v=60', 'manifest.webmanifest?v=60',
+  'fonts.css?v=60', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
   'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
@@ -28,6 +28,7 @@ const qput = (store, val, key) => QDB().then(db => new Promise(res => { const tx
 const qget = (store, key) => QDB().then(db => new Promise(res => { const r = db.transaction(store).objectStore(store).get(key); r.onsuccess = () => res(r.result); r.onerror = () => res(null); }));
 const taskOf = tag => { const s = String(tag || ''), id = s.split('|')[0];
   return s.includes('|') && !/^(summary|review|focus|brief|selftest)$/.test(id) && /^[A-Za-z0-9_-]{4,64}$/.test(id) ? id : null; };
+const IOS = /iPhone|iPad|iPod/.test((self.navigator && self.navigator.userAgent) || '') || (/Macintosh/.test((self.navigator && self.navigator.userAgent) || '') && /Safari/.test((self.navigator && self.navigator.userAgent) || '') && !/Chrome|Edg/.test((self.navigator && self.navigator.userAgent) || ''));
 const BUTTONS = [{ action: 'done', title: 'تم' }, { action: 'hour', title: 'أجّل ساعة' }, { action: 'tomorrow', title: 'بكرة' }];
 
 self.addEventListener('push', e => {
@@ -38,10 +39,14 @@ self.addEventListener('push', e => {
   // can fail to show anything, which also makes iOS stop delivering pushes.
   e.waitUntil((async () => {
     // A repeat of the same reminder (same tag) simply replaces the first one.
-    await self.registration.showNotification(d.title || 'EGO FOCUS', {
-      body: d.body || 'لديك تذكير', tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl',
-      data: { task, title: d.title, body: d.body }, actions: task ? BUTTONS.slice(0, max) : []
-    });
+    // 5.7.9: iPhone shows no buttons, so none are passed there; and if the
+    // full notification is refused for any reason, a plain one is shown —
+    // a push must always end in a visible notification.
+    const title = d.title || 'EGO FOCUS', body = d.body || 'لديك تذكير';
+    const full = { body, tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl', data: { task, title: d.title, body: d.body } };
+    if (task && !IOS) full.actions = BUTTONS.slice(0, max);
+    try { await self.registration.showNotification(title, full); }
+    catch (err) { await self.registration.showNotification(title, { body, data: { task } }); }
     // Icon number while the app is closed (5.6.2): the app put it in the tag.
     const b = /\|b(\d+)$/.exec(d.tag || '');
     if (b && self.navigator && self.navigator.setAppBadge) {
