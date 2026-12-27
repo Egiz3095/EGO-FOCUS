@@ -404,8 +404,8 @@
     try {
       if ('Notification' in window && Notification.permission === 'granted') {
         const reg = await navigator.serviceWorker?.getRegistration();
-        if (reg) reg.showNotification(title, { body, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl' });
-        else new Notification(title, { body, icon: 'icons/icon-192.png' });
+        if (reg) reg.showNotification(title, { body, icon: 'icons/ego-192-v2.png', badge: 'icons/ego-192-v2.png', lang: 'ar', dir: 'rtl' });
+        else new Notification(title, { body, icon: 'icons/ego-192-v2.png' });
       }
     } catch (e) { /* toast already shown */ }
   }
@@ -1078,7 +1078,7 @@
       <div class="group-title">Siri والاختصارات</div><div class="group">
         ${linkRow('add-task', 'إضافة مهمة')}${linkRow('add-note', 'ملاحظة جديدة')}${linkRow('today', 'مهام اليوم')}</div>
       <div class="group-foot">في تطبيق «الاختصارات» على الآيفون: اختصار جديد ← «فتح URL» ← الصق الرابط، وسمّه مثلاً «ضيف مهمة». بعدها قول: «يا Siri، ضيف مهمة» فيفتح التطبيق جاهزاً للكتابة أو الإملاء. تطبيق المتصفح لا يستطيع تسجيل أوامر Siri أصلية، فهذا هو الطريق المدعوم.</div>
-      <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
+      <div class="group-title">حول التطبيق</div><div class="group"><div class="item about"><img src="icons/ego-180-v2.png" alt=""><div><b>EGO FOCUS</b><div class="subtle">إيجو فوكس</div><div class="slogan">ركّز على ما يهمك.</div></div></div>
         <div class="item"><span>الإصدار</span><span class="val">${WEB_VERSION} (ويب)</span></div>
         <div class="item"><span>الإملاء الصوتي</span><span class="val">${dictationModeLabel()}</span></div></div>
       <details class="advanced"><summary>متقدم</summary>
@@ -1330,7 +1330,7 @@
       const side = tabs.filter(t => t[0] !== 'settings');
       side.splice(side.findIndex(t => t[0] === 'tasks') + 1, 0, ['calendar', 'التقويم', 'calendar']);
       side.push(['reports', 'التقارير', 'chart'], ['settings', 'الإعدادات', 'gear']);
-      nav = `<nav class="sidebar" aria-label="الأقسام"><div class="sb-brand"><img src="icons/icon-180.png" alt=""><span>EGO FOCUS</span></div>
+      nav = `<nav class="sidebar" aria-label="الأقسام"><div class="sb-brand"><img src="icons/ego-180-v2.png" alt=""><span>EGO FOCUS</span></div>
         <button class="sb-new" data-act="${ui.tab === 'notes' ? 'noteNew' : 'addTask'}" title="${ui.tab === 'notes' ? 'ملاحظة جديدة' : 'مهمة جديدة'} (N)">${icon('plus')}<span>${ui.tab === 'notes' ? 'ملاحظة جديدة' : 'مهمة جديدة'}</span></button>
         ${side.map((t, i) => `<button class="sb-item ${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}" title="${t[1]} (${i + 1})">${tabIcon(t[2])}<span>${t[1]}</span>${t[0] === 'tasks' && taskBadge ? `<i class="sb-badge">${taskBadge}</i>` : ''}</button>`).join('')}
         <div class="sb-extra">${EXT.sidebarExtra.map(f => f()).join('')}</div>
@@ -1699,7 +1699,7 @@
   function toast(text, ms) {
     document.querySelector('.toast')?.remove();
     const el = document.createElement('div'); el.className = 'toast';
-    el.innerHTML = `<img src="icons/icon-180.png" alt=""><div><b>EGO FOCUS</b><div class="small">${esc(text)}</div></div>`;
+    el.innerHTML = `<img src="icons/ego-180-v2.png" alt=""><div><b>EGO FOCUS</b><div class="small">${esc(text)}</div></div>`;
     document.body.appendChild(el); setTimeout(() => el.remove(), ms || 5000);
   }
 
@@ -1712,7 +1712,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.12';
+  const WEB_VERSION = '5.7.13';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

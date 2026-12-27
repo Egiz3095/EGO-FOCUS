@@ -1,10 +1,10 @@
 /* EGO FOCUS service worker: offline app shell. No data leaves the device.
    Updates wait for the user's tap in the app so a Home Screen install never
    swaps versions mid-use; the app checks hourly and on foreground. */
-const CACHE = 'egofocus-v63';
-const SHELL = ['./', 'index.html', 'styles.css?v=63', 'push-config.js?v=63', 'core.js?v=63', 'notes.js?v=63', 'sync.js?v=63', 'desktop.js?v=63', 'app.js?v=63', 'manifest.webmanifest?v=63',
-  'fonts.css?v=63', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
-  'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/icon.svg'];
+const CACHE = 'egofocus-v64';
+const SHELL = ['./', 'index.html', 'styles.css?v=64', 'push-config.js?v=64', 'core.js?v=64', 'notes.js?v=64', 'sync.js?v=64', 'desktop.js?v=64', 'app.js?v=64', 'manifest.webmanifest?v=64',
+  'fonts.css?v=64', 'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-500-normal.woff2', 'fonts/ibm-plex-sans-arabic-latin-600-normal.woff2', 'fonts/readex-pro-arabic-500-normal.woff2', 'fonts/readex-pro-arabic-600-normal.woff2', 'fonts/readex-pro-arabic-700-normal.woff2', 'fonts/readex-pro-latin-500-normal.woff2', 'fonts/readex-pro-latin-600-normal.woff2', 'fonts/readex-pro-latin-700-normal.woff2',
+  'icons/ego-180-v2.png', 'icons/ego-192-v2.png', 'icons/ego-512-v2.png', 'icons/ego-maskable-512-v2.png', 'icons/ego-v2.svg'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL))); });
 self.addEventListener('message', e => { if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting(); });
 self.addEventListener('activate', e => {
@@ -44,7 +44,7 @@ self.addEventListener('push', e => {
     // full notification is refused for any reason, a plain one is shown —
     // a push must always end in a visible notification.
     const title = d.title || 'EGO FOCUS', body = d.body || 'لديك تذكير';
-    const full = { body, tag: d.tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl', data: { task, title: d.title, body: d.body } };
+    const full = { body, tag: d.tag, icon: 'icons/ego-192-v2.png', badge: 'icons/ego-192-v2.png', lang: 'ar', dir: 'rtl', data: { task, title: d.title, body: d.body } };
     if (task && !IOS) full.actions = BUTTONS.slice(0, max);
     try { await self.registration.showNotification(title, full); }
     catch (err) { await self.registration.showNotification(title, { body, data: { task } }); }
