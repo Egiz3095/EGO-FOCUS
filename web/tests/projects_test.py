@@ -74,7 +74,8 @@ async def main():
             # details: status, PRs, linked task & note
             await pg.click('.pj-card:has-text("لوحة الكسارة") [data-act=pjInfo]'); await pg.wait_for_timeout(600)
             txt = await pg.inner_text(".project-page")
-            ok("details show deploy status and open PRs", "النشر ناجح" in txt and "2" in await pg.locator('.project-page .item:has-text("Pull requests") .val').inner_text())
+            ok("details show deploy status and open PRs", "ناجح" in await pg.locator('.pj-kpi:has-text("آخر نشر")').inner_text() and "2" in await pg.locator('.pj-kpi:has-text("Pull requests") b').inner_text())
+            await pg.screenshot(path=f"{OUT}/details.png", full_page=True)
             await pg.click("[data-act=pjNewTask]"); await pg.wait_for_timeout(300)
             await pg.fill("#editTitle", "مراجعة أرقام الكسارة"); await pg.click("#saveBtn"); await pg.wait_for_timeout(400)
             ok("new task from project page is linked", await pg.evaluate("window.EGO_API.db.tasks.find(t => t.title === 'مراجعة أرقام الكسارة').projectId") == 'gh-Crusher')
