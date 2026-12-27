@@ -1564,3 +1564,41 @@ body.pj-full .project-page.site.full .pj-frame { position: absolute; inset: env(
 .pj-fmenu svg { width: 18px; height: 18px; color: var(--text2); }
 .pj-fmenu small { font-size: 11px; color: var(--text3); padding: 6px 10px 2px; line-height: 1.5; }
 body.pj-full .pj-float.touching ~ *, body.pj-full .project-page.site.full:has(.pj-float.touching) .pj-frame { pointer-events: none; }
+
+/* 5.9.2: a classier floating bubble — glass, project colour, tucks into the edge while idle */
+.pj-float { padding: 0; gap: 0; background: none; box-shadow: none; backdrop-filter: none; -webkit-backdrop-filter: none; opacity: 1; border-radius: 0 !important;
+  transition: transform .35s cubic-bezier(.2,.9,.3,1.2), opacity .3s, top .25s var(--ease); }
+.pj-float.l { left: 10px; } .pj-float.r { right: 10px; }
+.pj-float.tucked.l { transform: translateX(-34px); opacity: .6; }
+.pj-float.tucked.r { transform: translateX(34px); opacity: .6; }
+.pj-fb.grip { width: 52px; height: 52px; border-radius: 50%; padding: 5px; position: relative;
+  background: rgba(255,255,255,.55); backdrop-filter: blur(18px) saturate(1.8); -webkit-backdrop-filter: blur(18px) saturate(1.8);
+  box-shadow: 0 10px 28px -8px rgba(0,0,0,.35), inset 0 0 0 .5px rgba(255,255,255,.7), 0 0 0 .5px rgba(0,0,0,.08); transition: transform .2s var(--ease); }
+.pj-fb.grip:active { transform: scale(.92); background: rgba(255,255,255,.55); }
+.pj-fdot { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; color: #fff; font: 800 14px/1 var(--f-head); letter-spacing: .5px;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--pc) 78%, #fff), var(--pc)); box-shadow: inset 0 1px 0 rgba(255,255,255,.35), 0 3px 8px -2px var(--pc); transition: transform .3s var(--ease); }
+.pj-float.open .pj-fdot { transform: scale(.88); }
+@media (prefers-color-scheme: dark) { .pj-fb.grip { background: rgba(40,40,46,.55); box-shadow: 0 10px 28px -8px rgba(0,0,0,.6), inset 0 0 0 .5px rgba(255,255,255,.15); } }
+/* menu */
+.pj-fmenu { display: flex !important; flex-direction: column; width: 264px; padding: 14px; gap: 12px; border-radius: 24px; top: 50%;
+  background: color-mix(in srgb, var(--card) 82%, transparent); backdrop-filter: blur(24px) saturate(1.8); -webkit-backdrop-filter: blur(24px) saturate(1.8);
+  border: .5px solid color-mix(in srgb, var(--sep) 80%, transparent); box-shadow: 0 24px 60px -18px rgba(0,0,0,.45);
+  opacity: 0; pointer-events: none; transition: opacity .2s, transform .3s cubic-bezier(.2,.9,.3,1.15); }
+.pj-float.l .pj-fmenu { left: calc(100% + 10px); transform: translateY(-50%) scale(.85) translateX(-14px); transform-origin: left center; }
+.pj-float.r .pj-fmenu { right: calc(100% + 10px); transform: translateY(-50%) scale(.85) translateX(14px); transform-origin: right center; }
+.pj-float.open .pj-fmenu { opacity: 1; pointer-events: auto; transform: translateY(-50%) scale(1); }
+.pj-fhead { display: flex; align-items: center; gap: 10px; padding: 0 2px; min-width: 0; }
+.pj-fhead .pj-ico.sm { width: 34px; height: 34px; border-radius: 10px; font-size: 12px; background: var(--pc); }
+.pj-fhead > div { min-width: 0; display: flex; flex-direction: column; }
+.pj-fhead b { font-size: 15px; border: 0; padding: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pj-fhead small { font-size: 11.5px; color: var(--text3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: end; padding: 0; }
+.pj-fgrid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pj-fi, .pj-fi a { display: flex !important; flex-direction: column; align-items: center; gap: 6px; height: auto !important; padding: 0 !important; background: none; color: var(--ink); text-decoration: none; font-size: 11.5px !important; font-weight: 600; }
+.pj-fi i { width: 50px; height: 50px; border-radius: 16px; display: grid; place-items: center; background: var(--card-2); transition: transform .15s var(--ease), background .2s; }
+.pj-fi i svg { width: 21px; height: 21px; color: var(--ink) !important; }
+.pj-fi.main i { background: var(--pc); box-shadow: 0 8px 18px -8px var(--pc); }
+.pj-fi.main i svg { color: #fff !important; }
+.pj-fi:active i, .pj-fi a:active i { transform: scale(.9); }
+.pj-fmenu .pj-fi:active, .pj-fmenu .pj-fi a:active { background: none; }
+.pj-fhint { font-size: 10.5px !important; color: var(--text3); text-align: center; line-height: 1.5; padding: 0 !important; }
+@media (prefers-reduced-motion: reduce) { .pj-float, .pj-fmenu, .pj-fdot { transition: none; } }
