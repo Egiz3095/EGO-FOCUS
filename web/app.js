@@ -1132,7 +1132,7 @@
         `<option value="${k}" ${Recurrence.every(erx) === k ? 'selected' : ''}>${Recurrence.label(er.recurrence, { every: k }).replace(/^كل /, '').replace(/^(يومياً|أسبوعياً|شهرياً)$/, m => ({ 'يومياً': 'يوم', 'أسبوعياً': 'أسبوع', 'شهرياً': 'شهر' })[m])}</option>`).join('')}</select></div>`
       + (er.recurrence === 'weekly' ? `<div class="item chips rec-days">${[0, 1, 2, 3, 4, 5, 6].map(k => { const on = (Recurrence.days(erx) || [effDueOf(d).getDay()]).includes(k);
           return `<button class="chip ${on ? 'on' : ''}" data-act="recDay" data-v="${k}" aria-pressed="${on}">${Recurrence.DAY_NAMES[k]}</button>`; }).join('')}</div>` : '')
-      + (er.recurrence === 'monthly' ? `<div class="item chips"><button class="chip ${er.recLast ? '' : 'on'}" data-act="recLast" data-v="0">يوم ${effDueOf(d).getDate()}</button><button class="chip ${er.recLast ? 'on' : ''}" data-act="recLast" data-v="1">آخر يوم في الشهر</button></div>` : '');
+      + (er.recurrence === 'monthly' ? `<div class="item chips"><label class="chip chip-pick ${er.recLast ? '' : 'on'}">${er.recLast ? 'اختار يوم' : 'يوم ' + effDueOf(d).getDate()} ▾<select data-f="recDay" aria-label="يوم في الشهر">${er.recLast ? '<option value="" selected>اختار يوم…</option>' : ''}${Array.from({ length: 31 }, (_, i) => i + 1).map(n => `<option value="${n}" ${!er.recLast && effDueOf(d).getDate() === n ? 'selected' : ''}>يوم ${n}</option>`).join('')}</select></label><button class="chip ${er.recLast ? 'on' : ''}" data-act="recLast" data-v="1">آخر يوم في الشهر</button></div>` : '');
     const n = now(), tomorrow = D.addDays(D.startOfDay(n), 1);
     const effDue = d.parsed && !d.manualDue ? d.parsed.date : d.due;
     const which = D.sameDay(effDue, n) ? 0 : D.sameDay(effDue, tomorrow) ? 1 : -1;
@@ -1712,7 +1712,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.13';
+  const WEB_VERSION = '5.7.14';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2113,6 +2113,15 @@
       if (f === 'due') { const v = fromLocalInput(el.value); if (v) { d.due = v; d.manualDue = true; } render(); }
       else if (f === 'category') { d.category = el.value; d.manualCat = true; render(); }
       else if (f === 'recEvery') { takeRec(d); d.recEvery = +el.value || 1; render(); }
+      else if (f === 'recDay') {
+        // 5.7.14: pick the day of the month; the task moves to its next such day (same time).
+        const n = +el.value; if (!n) return;
+        takeRec(d); d.recLast = false;
+        const base = effDueOf(d), at = (y, m) => new Date(y, m, Math.min(n, new Date(y, m + 1, 0).getDate()), base.getHours(), base.getMinutes());
+        let next = at(base.getFullYear(), base.getMonth());
+        if (next < now()) next = at(base.getFullYear(), base.getMonth() + 1);
+        d.due = next; d.manualDue = true; render();
+      }
       else if (f === 'remOn') { d.remOn = el.checked; d.manualRemind = true; if (d.remOn && !d.offsets.length) d.offsets = [0]; render(); }
       return;
     }

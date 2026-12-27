@@ -1350,3 +1350,6 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 .name-ask button { height: 36px; padding: 0 14px; border-radius: 10px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
 .name-ask .later { background: transparent; color: var(--text2); padding: 0 6px; }
 .personal-line .nw { white-space: nowrap; }
+/* 5.7.14: day-of-month picker shaped like a chip (invisible select over it) */
+.chip-pick { position: relative; cursor: pointer; }
+.chip-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
