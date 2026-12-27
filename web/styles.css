@@ -1427,3 +1427,10 @@ body.pj-full .project-page.site { display: flex; flex-direction: column; overflo
 body.pj-full .project-page.site .pj-frame { flex: 1; min-height: 0; height: auto; }
 body.pj-full .project-page.site .pj-frame-note { flex: none; }
 body.pj-full { overflow: hidden; }
+
+/* 5.8.4: the phone tab bar is docked flush to the bottom edge (not floating) */
+.tabbar { bottom: 0; inset-inline: 0; max-width: none; margin: 0; border-radius: 0; border: 0; border-top: .5px solid var(--sep);
+  height: calc(var(--tabbar) + env(safe-area-inset-bottom)); padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); box-shadow: 0 -4px 18px rgba(0,0,0,.06); }
+.tabbar button { border-radius: 14px; }
+.main-fab { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 14px); }
+.undo { bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 14px); }
