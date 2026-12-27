@@ -46,7 +46,7 @@
     const cache = rd(CACHE), gh = (cache && cache.user === user() && cache.repos) || [];
     const own = new Map(mine().map(p => [p.id, p]));
     const out = gh.map(r => {
-      const id = 'gh:' + r.name, p = own.get(id) || {};
+      const id = 'gh-' + r.name, p = own.get(id) || {};
       own.delete(id);
       return { id, repo: r.full_name, name: p.name || r.name, desc: r.description || '', color: p.color || '', pinned: !!p.pinned, hidden: !!p.hidden,
         url: p.url || pagesUrl(r), codeUrl: r.html_url, pushed: r.pushed_at, openIssues: r.open_issues_count, private: r.private, fork: r.fork, lang: r.language, manual: false };
@@ -111,6 +111,19 @@
   };
   const colorOf = p => p.color || COLORS[[...p.id].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
   const initials = p => esc(String(p.name).trim().replace(/[-_.]+/g, ' ').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '؟');
+
+  // 5.8.2: ids used a «:» (gh:Name, m:…), which sync can't carry — so
+  // nothing about projects reached your other devices. Rename them once
+  // (tasks, notes and the recent list follow).
+  (function migrateIds() {
+    const fix = id => typeof id === 'string' && /^(gh|m):/.test(id) ? id.replace(/^(gh|m):/, '$1-') : id;
+    let changed = false;
+    for (const p of mine()) { const n = fix(p.id); if (n !== p.id) { p.id = n; p.updatedAt = nowISO(); changed = true; } }
+    for (const t of A.db.tasks) { const n = fix(t.projectId); if (n !== t.projectId) { t.projectId = n; t.updatedAt = nowISO(); changed = true; } }
+    for (const x of A.db.notes || []) { const n = fix(x.projectId); if (n !== x.projectId) { x.projectId = n; x.updatedAt = nowISO(); changed = true; } }
+    const r = rd(RECENT); if (r && r.some(id => fix(id) !== id)) wr(RECENT, r.map(fix));
+    if (changed) A.persist();
+  })();
 
   // ---------- Recently opened (this device) ----------
   const recent = () => (rd(RECENT) || []).filter(id => byId(id));
@@ -259,7 +272,7 @@
         if (!name || !okUrl(url)) { A.toast('اكتب اسم ورابط يبدأ بـ https://'); return; }
         if (code && !okUrl(code)) { A.toast('رابط الكود لازم يبدأ بـ https://'); return; }
         const m = /github\.com\/([^/\s]+\/[^/\s#?]+)/i.exec(code);
-        setMine('m:' + A.uid(), { manual: true, name, url, codeUrl: code, repo: m ? m[1].replace(/\.git$/, '') : '' });
+        setMine('m-' + A.uid(), { manual: true, name, url, codeUrl: code, repo: m ? m[1].replace(/\.git$/, '') : '' });
       }
       A.closeSheet(); A.render(); if (nu) refresh(nu !== (rd(CACHE) || {}).user);
     },
