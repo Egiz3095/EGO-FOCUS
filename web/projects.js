@@ -146,7 +146,7 @@
 
   // ---------- Views (5.9: professional redesign) ----------
   const LANG = { JavaScript: '#E8C547', TypeScript: '#3178C6', HTML: '#E34C26', CSS: '#563D7C', Python: '#3572A5', Swift: '#F05138', Kotlin: '#A97BFF', Java: '#B07219', Dart: '#00B4AB', Go: '#00ADD8', Shell: '#89E051', Vue: '#41B883' };
-  const LAYOUT = 'egofocus.pjLayout', SORT = 'egofocus.pjSort';
+  const LAYOUT = 'egofocus.pjLayout', SORT = 'egofocus.pjSort', FLOAT = 'egofocus.pjFloat';
   const layout = () => rd(LAYOUT) === 'list' ? 'list' : 'grid';
   const sortBy = () => rd(SORT) || 'pushed';
   const stOf = p => (rd(STATUS) || {})[p.repo];
@@ -236,8 +236,19 @@
     const head = `<div class="page-bar"><button class="back" data-act="pjBack">${icon('prev')}<span>رجوع</span></button><h2>${esc(p.name)}</h2>
       <div class="pj-bar-acts">${ui.page.view === 'site' ? `<button class="icon-btn" data-act="pjInfo" data-id="${esc(p.id)}" aria-label="تفاصيل">${pi('more')}</button>` : p.url ? `<button class="icon-btn" data-act="pjOpen" data-id="${esc(p.id)}" aria-label="افتح">${pi('globe')}</button>` : ''}
       ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="افتح في تبويب جديد">${pi('ext')}</a>` : ''}</div></div>`;
-    if (ui.page.view === 'site') return `<section class="page project-page site">${head}<iframe class="pj-frame" src="${esc(p.url)}" title="${esc(p.name)}" referrerpolicy="no-referrer"></iframe>
-      <p class="pj-frame-note">لو الصفحة ما ظهرتش، الموقع بيمنع فتحه جوه تطبيق تاني — <a href="${esc(p.url)}" target="_blank" rel="noopener">افتحه في تبويب جديد</a>.</p></section>`;
+    if (ui.page.view === 'site') {
+      // 5.9.1: the site fills the whole screen; a small floating button (drag it up/down) replaces the top bar.
+      const pos = rd(FLOAT) || { side: 'l', y: 0.5 };
+      return `<section class="page project-page site full">${'<iframe class="pj-frame" src="' + esc(p.url) + '" title="' + esc(p.name) + '" referrerpolicy="no-referrer"></iframe>'}
+      <div class="pj-float ${pos.side === 'r' ? 'r' : 'l'} ${ui.pjMenu ? 'open' : ''}" style="top:${Math.round(Math.min(.9, Math.max(.08, pos.y)) * 100)}%">
+        <button class="pj-fb back" data-act="pjBack" aria-label="رجوع">${icon('prev')}</button>
+        <button class="pj-fb grip" data-act="pjMenu" aria-label="خيارات">${pi('more')}</button>
+        <div class="pj-fmenu"><b>${esc(p.name)}</b>
+          <button data-act="pjReload">${pi('refresh')} إعادة تحميل</button>
+          <button data-act="pjInfo" data-id="${esc(p.id)}">${pi('proj')} تفاصيل المشروع</button>
+          <span class="pj-frame-note"><a href="${esc(p.url)}" target="_blank" rel="noopener">${pi('ext')} افتح في تبويب جديد</a></span>
+          <small>لو الصفحة ما ظهرتش، الموقع بيمنع فتحه جوه تطبيق تاني — افتحه في تبويب جديد.</small></div></div></section>`;
+    }
     const s = stOf(p);
     const tasks = A.db.tasks.filter(t => t.projectId === p.id).sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due)));
     const notes = (A.db.notes || []).filter(n => n.projectId === p.id);
@@ -306,8 +317,10 @@
   const okUrl = u => /^https?:\/\/\S+$/i.test(String(u || '').trim());
   Object.assign(EXT.acts, {
     pjOpen: el => openProject(el.dataset.id),
-    pjInfo: el => openDetails(el.dataset.id),
-    pjBack: () => { ui.page = null; A.render(); },
+    pjInfo: el => { ui.pjMenu = false; openDetails(el.dataset.id); },
+    pjBack: () => { ui.page = null; ui.pjMenu = false; A.render(); },
+    pjMenu: () => { if (dragged) { dragged = false; return; } ui.pjMenu = !ui.pjMenu; const f = document.querySelector('.pj-float'); if (f) f.classList.toggle('open', ui.pjMenu); },
+    pjReload: () => { const f = document.querySelector('iframe.pj-frame'); if (f) f.src = f.src; ui.pjMenu = false; const fl = document.querySelector('.pj-float'); if (fl) fl.classList.remove('open'); },
     pjTouch: el => touch(el.dataset.id),
     pjRefresh: () => { refresh(true); list().filter(p => p.pinned).forEach(p => status(p, true)); },
     pjShowHidden: () => { ui.pjHidden = !ui.pjHidden; A.render(); },
@@ -348,6 +361,30 @@
     if (e.target.id !== 'pjSearch') return;
     ui.pjQ = e.target.value; const pos = e.target.selectionStart; A.render();
     const i = document.getElementById('pjSearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
+  });
+  // Drag the floating button along either edge; it snaps to the nearer side.
+  let drag = null, dragged = false;
+  document.addEventListener('pointerdown', e => {
+    const g = e.target.closest && e.target.closest('.pj-float .grip'); if (!g) return;
+    const f = g.parentElement, r = f.getBoundingClientRect();
+    drag = { f, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
+    try { g.setPointerCapture(e.pointerId); } catch (err) {}
+    f.classList.add('touching');
+  });
+  document.addEventListener('pointermove', e => {
+    if (!drag) return;
+    if (!drag.moved && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 8) return;
+    drag.moved = true; e.preventDefault();
+    drag.f.classList.remove('open'); drag.f.classList.add('dragging');
+    drag.f.style.top = Math.min(innerHeight - 60, Math.max(20, e.clientY - drag.dy)) + 'px';
+    drag.f.classList.toggle('r', e.clientX > innerWidth / 2); drag.f.classList.toggle('l', e.clientX <= innerWidth / 2);
+  }, { passive: false });
+  document.addEventListener('pointerup', e => {
+    if (!drag) return;
+    const d = drag; drag = null; d.f.classList.remove('dragging', 'touching');
+    if (!d.moved) return;
+    dragged = true; setTimeout(() => { dragged = false; }, 400); ui.pjMenu = false;
+    wr(FLOAT, { side: e.clientX > innerWidth / 2 ? 'r' : 'l', y: parseFloat(d.f.style.top) / innerHeight });
   });
   document.addEventListener('change', e => {
     if (!e.target.matches || !e.target.matches('select[data-pj=sort]')) return;
