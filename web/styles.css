@@ -1353,3 +1353,69 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 /* 5.7.14: day-of-month picker shaped like a chip (invisible select over it) */
 .chip-pick { position: relative; cursor: pointer; }
 .chip-pick select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; font-size: 16px; }
+
+/* ===== 5.8 مشاريعي ===== */
+.projects-view .page-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.projects-view .head-acts { display: flex; gap: 8px; }
+.projects-view .icon-btn { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--card-2); }
+.projects-view .icon-btn svg { width: 19px; height: 19px; }
+.pj-search { display: flex; align-items: center; gap: 8px; padding: 0 12px; height: 44px; border-radius: 13px; background: var(--card); box-shadow: inset 0 0 0 1px var(--line, rgba(127,127,127,.15)); margin-bottom: 6px; }
+.pj-search svg { width: 17px; height: 17px; color: var(--text3); }
+.pj-search input { flex: 1; border: 0; background: transparent; font: inherit; color: var(--ink); outline: none; min-width: 0; }
+.pj-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.pj-card { display: flex; flex-direction: column; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
+.pj-card.is-hidden { opacity: .55; }
+.pj-main { display: flex; gap: 12px; align-items: flex-start; padding: 14px 14px 10px; text-align: start; width: 100%; }
+.pj-ico { flex: none; width: 42px; height: 42px; border-radius: 12px; display: grid; place-items: center; background: var(--pc); color: #fff; font: 700 15px/1 var(--f-head); letter-spacing: .5px; }
+.pj-ico.big { width: 56px; height: 56px; font-size: 19px; border-radius: 15px; }
+.pj-ico.sm { width: 22px; height: 22px; border-radius: 7px; font-size: 10px; }
+.pj-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pj-txt b { font-size: 15.5px; display: flex; align-items: center; gap: 5px; overflow-wrap: anywhere; }
+.pj-txt b svg { width: 14px; height: 14px; color: #C9A227; fill: currentColor; flex: none; }
+.pj-acts .pj-more svg, .pj-acts .pj-code svg { width: 18px; height: 18px; }
+.pj-txt small { color: var(--text3); font-size: 12.5px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; unicode-bidi: plaintext; }
+.pj-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; font-size: 11.5px; color: var(--text3); }
+.pj-meta > span { background: var(--card-2); border-radius: 99px; padding: 1px 8px; }
+.pj-st.ok { background: color-mix(in srgb, #1E7B45 14%, transparent) !important; color: #1E7B45; }
+.pj-st.bad { background: color-mix(in srgb, #D1343A 14%, transparent) !important; color: #D1343A; }
+.pj-st.run { background: color-mix(in srgb, #B8860B 16%, transparent) !important; color: #9A6E00; }
+.pj-st { border-radius: 99px; padding: 1px 8px; font-size: 11.5px; font-weight: 600; }
+.pj-acts { display: flex; gap: 6px; padding: 0 12px 12px; }
+.pj-acts > * { height: 36px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: var(--card-2); color: var(--ink); font-size: 13.5px; font-weight: 600; padding: 0 12px; text-decoration: none; }
+.pj-acts .pj-open { flex: 1; background: var(--pc); color: #fff; }
+.pj-acts svg { width: 16px; height: 16px; }
+.pj-note { font-size: 12.5px; margin: 10px 2px; }
+.pj-note.warn { color: var(--coral); }
+.pj-toggle { margin: 12px 2px; }
+.pj-user { display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 16px; background: var(--card); }
+.pj-user input { height: 44px; border-radius: 12px; border: 0; padding: 0 12px; background: var(--card-2); font: inherit; color: var(--ink); direction: ltr; }
+.pj-user button { height: 44px; border-radius: 12px; background: var(--primary); color: var(--on-primary); font-weight: 700; }
+/* project page */
+.project-page .pj-bar-acts { display: flex; gap: 6px; margin-inline-start: auto; }
+.project-page .icon-btn { width: 38px; height: 38px; border-radius: 11px; display: grid; place-items: center; background: var(--card-2); color: var(--ink); }
+.project-page .icon-btn svg { width: 18px; height: 18px; }
+.project-page.site { display: flex; flex-direction: column; }
+.pj-frame { flex: 1; width: 100%; min-height: calc(100dvh - 120px); border: 0; background: #fff; }
+.pj-frame-note { font-size: 12px; color: var(--text3); text-align: center; margin: 6px 12px 10px; }
+.pj-hero { display: flex; gap: 14px; align-items: center; margin: 8px 0 14px; }
+.pj-hero b { font-size: 20px; font-family: var(--f-head); }
+.pj-hero p { margin: 2px 0 0; color: var(--text2); font-size: 13.5px; unicode-bidi: plaintext; }
+.pj-btns { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; }
+.pj-btns > * { height: 44px; border-radius: 12px; padding: 0 16px; display: inline-flex; align-items: center; gap: 8px; font-weight: 700; text-decoration: none; }
+.pj-btns svg { width: 18px; height: 18px; }
+.btn-soft { background: var(--card-2); color: var(--ink); }
+.pj-task small { margin-inline-start: auto; color: var(--text3); font-size: 12px; }
+.pj-task.done span { text-decoration: line-through; color: var(--text3); }
+.pj-note-row { display: flex; align-items: center; justify-content: space-between; }
+.pj-edit-btn { margin-top: 14px; }
+.pj-colors { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 2px 16px; }
+.pj-color { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--card); }
+.pj-color.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
+.btn-primary.wide { width: 100%; height: 46px; border-radius: 13px; }
+/* home: recently opened */
+.pj-recent { margin: 14px 0 4px; }
+.pj-recent-row { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; padding-bottom: 2px; }
+.pj-chip { flex: none; display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px 0 8px; border-radius: 12px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; font-weight: 600; color: var(--ink); }
+.pj-chip.all { color: var(--text2); }
+.pj-chip.all svg { width: 15px; height: 15px; }
+.btn-primary { background: var(--primary); color: var(--on-primary); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }

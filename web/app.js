@@ -66,7 +66,7 @@
   const fromLocalInput = s => { const d = new Date(s); return isNaN(d) ? null : d; };
 
   // ---------- Store ----------
-  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], taskTrash: [], settings: { morningPlan: true, lastPlan: '', textSize: 'm', tipsSeen: [], appearance: 'system', colorTheme: 'pure', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
+  const defaults = { tasks: [], events: [], fired: [], focusSessions: [], templates: [], taskTrash: [], projects: [], settings: { ghUser: 'Egiz3095', morningPlan: true, lastPlan: '', textSize: 'm', tipsSeen: [], appearance: 'system', colorTheme: 'pure', remindersEnabled: true, overdueReminders: true, autoAddAfterDictation: true, autoAddDelay: 8, defaultReminder: 0, briefEnabled: false, briefTime: '08:00', lastBrief: '', summaryEnabled: true, morningTime: '08:00', eveningTime: '21:00', weeklyReview: true, reviewDay: 5, reviewTime: '16:00', lastReview: '', lastReviewNotice: '', lastMorningSummary: '', lastEveningSummary: '',
     deviceId: '', pushEnabled: false, pushShowTitles: true, top3: null, briefDismissed: '', lastBackupAt: '', backupRemindDismissedAt: '' } };
   let db;
   function load() {
@@ -111,7 +111,7 @@
       const t = { id: uid(), title, ...rx, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
         priority: draft.priority || 'normal', category: draft.category || 'work', recurrence: draft.recurrence || 'none',
         anchorDay: draft.recurrence === 'monthly' ? d.getDate() : 0, offsets: [...new Set(draft.offsets || [])].sort((a, b) => a - b),
-        completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null,
+        completed: false, completedAt: null, createdAt: ts, updatedAt: ts, noteId: draft.noteId || null, projectId: draft.projectId || null,
         subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId || null, files: (draft.files || []).slice() };
       db.tasks.push(t); persist(); return t;
     },
@@ -121,7 +121,8 @@
       const d = Recurrence.align(cleanMinute(draft.due), draft.recurrence, Recurrence.of(rx)); const changed = d.getTime() !== due(t).getTime() || draft.recurrence !== t.recurrence;
       Object.assign(t, { title, ...rx, details: (draft.details || '').trim(), notes: (draft.notes || '').trim(), due: d.toISOString(),
         priority: draft.priority, category: draft.category, recurrence: draft.recurrence, offsets: [...new Set(draft.offsets)].sort((a, b) => a - b), updatedAt: now().toISOString(),
-        subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId ?? t.photoId ?? null, files: (draft.files || t.files || []).slice() });
+        subtasks: window.EGOCore.Ideas.sanitizeSubtasks(draft.subtasks), photoId: draft.photoId ?? t.photoId ?? null, files: (draft.files || t.files || []).slice(),
+        projectId: draft.projectId !== undefined ? (draft.projectId || null) : (t.projectId || null) });
       if (draft.recurrence !== 'monthly') t.anchorDay = 0; else if (changed || !t.anchorDay) t.anchorDay = d.getDate();
       persist();
     },
@@ -669,7 +670,7 @@
   const SPLIT_TABS = ['tasks', 'notes'];
 
   // ---------- Extension hooks (used by notes.js) ----------
-  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, settingsExtra: null, sidebarExtra: [], onFile: [], tasksTop: null, calendarDesk: null, reportsExtra: null, onVisible: [], onHidden: [], onSave: [], onPhoto: [], miniSheets: [] };
+  const EXT = { views: {}, sheets: {}, acts: {}, tabs: [], homeExtra: [], paletteExtra: [], swipe: {}, page: null, calendarExtra: null, editorExtra: null, settingsExtra: null, sidebarExtra: [], onFile: [], tasksTop: null, calendarDesk: null, reportsExtra: null, onVisible: [], onHidden: [], onSave: [], onPhoto: [], miniSheets: [] };
 
   // ---------- UI state ----------
   const ui = { tab: 'home', sheet: null, editId: null, editDraft: null, calMonth: D.startOfMonth(new Date()), calSel: D.startOfDay(new Date()),
@@ -846,6 +847,7 @@
     if (!ui.homeSearchOpen) html += nextUpHtml(n);
     if (!ui.homeSearchOpen && db.tasks.some(t => !t.completed)) html += tipHtml(layout() === 'phone' ? 'lp' : 'ctx');
     html += reviewBanner(n);
+    if (!ui.homeSearchOpen) html += EXT.homeExtra.map(f => f()).join('');
     html += top3Html(n);
     if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
@@ -910,7 +912,7 @@
     const st = S.stats('day'), wk = S.stats('week');
     const end = D.addDays(D.startOfDay(n), 1);
     const upcoming = S.pending().filter(t => due(t) >= end).slice(0, 6);
-    let main = nextUpHtml(n) + (db.tasks.some(t => !t.completed) ? tipHtml('ctx') : '') + reviewBanner(n) + top3Html(n);
+    let main = nextUpHtml(n) + (db.tasks.some(t => !t.completed) ? tipHtml('ctx') : '') + reviewBanner(n) + EXT.homeExtra.map(f => f()).join('') + top3Html(n);
     if (over.length) main += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
       <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
     main += secHead('خط يومك', openToday) + (dayEntries.length ? timelineHtml(n) : empty('sun', 'يومك صفحة بيضاء', 'اضغط N أو «مهمة جديدة» واكتبها أو املِها بصوتك.'));
@@ -1171,6 +1173,7 @@
         <button class="item btn" data-act="fileAdd">${icon('clip')} إرفاق ملف (PDF، صورة، أي ملف)</button></div>`}
       <div class="group-title">الأولوية والتصنيف</div><div class="group">
         <div class="item"><div class="seg" style="flex:1">${PRIORITIES.map(p => `<button class="${d.priority === p[0] ? 'on' : ''}" data-act="prio" data-v="${p[0]}">${p[1]}</button>`).join('')}</div></div>
+        ${(db.projects || []).some(x => !x.hidden) ? `<div class="item"><span>المشروع</span><select data-f="project"><option value="">بدون</option>${db.projects.filter(x => !x.hidden || x.id === d.projectId).sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || String(a.name).localeCompare(String(b.name), 'ar')).map(x => `<option value="${esc(x.id)}" ${d.projectId === x.id ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></div>` : ''}
         <div class="item"><span>التصنيف</span><select data-f="category">${CATEGORIES.map(c => `<option value="${c[0]}" ${d.category === c[0] ? 'selected' : ''}>${c[1]}</option>`).join('')}</select></div></div>
       <div class="group-title">التكرار</div><div class="group"><div class="item chips">${RECURRENCES.map(r => `<button class="chip ${er.recurrence === r[0] ? 'on' : ''}" data-act="taskRec" data-v="${r[0]}">${r[1]}</button>`).join('')}</div>${recControls}</div>
       ${recNote ? `<div class="group-foot">${recNote}</div>` : ''}
@@ -1544,7 +1547,7 @@
     stopDictation();
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
-      recurrence: t.recurrence, recEvery: t.recEvery || 1, recDays: t.recDays || null, recLast: !!t.recLast, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, parsedMulti: null, parsedSubtasks: null,
+      recurrence: t.recurrence, recEvery: t.recEvery || 1, recDays: t.recDays || null, recLast: !!t.recLast, projectId: t.projectId || null, offsets: [...t.offsets], remOn: t.offsets.length > 0, parsed: null, parsedMulti: null, parsedSubtasks: null,
       subtasks: window.EGOCore.Ideas.sanitizeSubtasks(t.subtasks), files: (t.files || []).slice(), addedFiles: [], photoId: t.photoId || null, pendingPhoto: null, removePhoto: false, dupDismissedFor: null,
       manualDue: false, manualRec: false, manualRemind: false, manualPrio: false, manualCat: false, noteId: t.noteId || null };
     ui.taskDetailsOpen = false;
@@ -1552,7 +1555,7 @@
     ui.editSnap = draftSnap();
     render();
   }
-  const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.recEvery, d.recDays, d.recLast, d.offsets, d.remOn, d.subtasks, d.photoId, !!d.pendingPhoto, d.removePhoto, (d.files || []).map(f => f.id)]) : ''; };
+  const draftSnap = () => { const d = ui.editDraft; return d ? JSON.stringify([d.title, d.details, d.notes, d.due.getTime(), d.priority, d.category, d.recurrence, d.recEvery, d.recDays, d.recLast, d.offsets, d.remOn, d.subtasks, d.photoId, !!d.pendingPhoto, d.removePhoto, (d.files || []).map(f => f.id), d.projectId]) : ''; };
   // Close whatever full page is open; false if the user kept a dirty draft.
   function closeAnyPage() {
     if (!ui.page) return true;
@@ -1667,7 +1670,7 @@
       offsets: r && r.reminderOff && !d.manualRemind ? []
         : (d.remOn || (r && r.reminderExplicit && !d.manualRemind))
           ? (r && !d.manualRemind && r.reminderExplicit && r.reminderOffsets.length ? r.reminderOffsets : d.offsets) : [],
-      noteId: d.noteId || null,
+      noteId: d.noteId || null, projectId: d.projectId || null,
       subtasks: d.parsedSubtasks ? d.parsedSubtasks.map(x => ({ id: uid(), title: x, done: false })) : d.subtasks,
       photoId: d.removePhoto ? null : d.photoId, files: d.files || [] };
     const t = ui.editId && S.get(ui.editId);
@@ -1712,7 +1715,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.7.14';
+  const WEB_VERSION = '5.8';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2112,6 +2115,7 @@
       const f = el.dataset.f, d = ui.editDraft;
       if (f === 'due') { const v = fromLocalInput(el.value); if (v) { d.due = v; d.manualDue = true; } render(); }
       else if (f === 'category') { d.category = el.value; d.manualCat = true; render(); }
+      else if (f === 'project') { d.projectId = el.value || null; }
       else if (f === 'recEvery') { takeRec(d); d.recEvery = +el.value || 1; render(); }
       else if (f === 'recDay') {
         // 5.7.14: pick the day of the month; the task moves to its next such day (same time).
@@ -2365,7 +2369,7 @@
   load();
   EXT.onSave.push(() => Cal.schedule());
   setTimeout(() => Files.gc(), 4000);
-  window.EGO_API = { Cal, Files, openFile, get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, pushSync: () => Push.sync(), applyTheme, openTaskPage, openEditor, closeTaskPage, closeAnyPage, isDesk, layout, parseQuick, parsedParts, PRIORITIES, RECURRENCES, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
+  window.EGO_API = { Format, Cal, Files, openFile, get db() { return db; }, save, persist, render, ui, icon, esc, F, D, S, toast, undoBar, openSheet, closeSheet, pushSync: () => Push.sync(), applyTheme, openTaskPage, openEditor, closeTaskPage, closeAnyPage, isDesk, layout, parseQuick, parsedParts, PRIORITIES, RECURRENCES, addButton, ART, EXT, now, uid, CATEGORIES, label, isStandalone, empty, secHead, taskRow, notify, dictate, stopDictation, micBtn, Photos, viewPhoto, shareText };
   (window.EGO_PLUGINS || []).forEach(fn => fn(window.EGO_API));
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', render);
   render();

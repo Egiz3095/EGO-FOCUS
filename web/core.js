@@ -1364,8 +1364,8 @@
   // "kind:id" (settings per key as "s:<name>"). Device-local state (fired
   // reminders, push subscription, backup dates) never syncs.
   const Sync = {
-    KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['tt', 'taskTrash'], ['fs', 'focusSessions']],
-    SETTINGS: ['appearance', 'userName', 'morningPlan', 'lastPlan', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
+    KINDS: [['t', 'tasks'], ['e', 'events'], ['n', 'notes'], ['nt', 'noteTrash'], ['f', 'noteFolders'], ['tp', 'templates'], ['tt', 'taskTrash'], ['pj', 'projects'], ['fs', 'focusSessions']],
+    SETTINGS: ['appearance', 'userName', 'ghUser', 'morningPlan', 'lastPlan', 'colorTheme', 'remindersEnabled', 'overdueReminders', 'autoAddAfterDictation', 'defaultReminder',
       'summaryEnabled', 'morningTime', 'eveningTime', 'pushShowTitles', 'top3', 'notesPin', 'onboarded', 'autoAddDelay', 'weeklyReview', 'reviewDay', 'reviewTime', 'lastReview', 'icsToken', 'icsEnabled'],
     ID: /^[A-Za-z0-9_.-]{1,80}$/,
     records(db) {

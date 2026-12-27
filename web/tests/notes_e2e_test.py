@@ -37,7 +37,7 @@ async def main():
 
         await pg.click("[data-act=tab][data-v=notes]"); await pg.wait_for_timeout(300)
         ok("notes tab with empty state", await pg.locator(".notes-view .empty").count() == 1)
-        ok("four tabs (home, tasks, notes, settings)", await pg.locator(".tabbar button").count() == 4)
+        ok("five tabs (home, tasks, notes, projects, settings)", await pg.locator(".tabbar button").count() == 5)
         await pg.screenshot(path=f"{OUT}/n0-empty.png")
 
         # 1) New note with title + body
