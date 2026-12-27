@@ -1407,7 +1407,7 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 .pj-task small { margin-inline-start: auto; color: var(--text3); font-size: 12px; }
 .pj-task.done span { text-decoration: line-through; color: var(--text3); }
 .pj-note-row { display: flex; align-items: center; justify-content: space-between; }
-.pj-edit-btn { margin-top: 14px; }
+.pj-edit-group { margin-top: 16px; }
 .pj-colors { display: flex; flex-wrap: wrap; gap: 10px; margin: 6px 2px 16px; }
 .pj-color { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--card); }
 .pj-color.on { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--c); }
@@ -1419,3 +1419,11 @@ body:not(.lay-desk):not(.lay-tab) .add-page-btn { display: none; }
 .pj-chip.all { color: var(--text2); }
 .pj-chip.all svg { width: 15px; height: 15px; }
 .btn-primary { background: var(--primary); color: var(--on-primary); font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+/* 5.8.1: a project opens as a full page on every screen */
+body.pj-full .project-page { position: fixed; inset: 0; z-index: 45; width: auto; max-width: none; height: auto; margin: 0; border-radius: 0; box-shadow: none; border: 0; background: var(--bg); display: block; overflow-y: auto; }
+body.pj-full .project-page .page-body { overflow: visible; height: auto; width: 100%; max-width: 760px; margin: 0 auto; padding-bottom: 40px; }
+body.pj-full .project-page .page-bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding-top: max(10px, env(safe-area-inset-top)); }
+body.pj-full .project-page.site { display: flex; flex-direction: column; overflow: hidden; }
+body.pj-full .project-page.site .pj-frame { flex: 1; min-height: 0; height: auto; }
+body.pj-full .project-page.site .pj-frame-note { flex: none; }
+body.pj-full { overflow: hidden; }

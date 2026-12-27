@@ -194,7 +194,7 @@
       <div class="group-title">الملاحظات</div>
       <div class="group">${notes.map(n => `<div class="item pj-note-row"><button class="text-btn" data-act="pjNoteOpen" data-id="${n.id}">${esc((n.title || '').trim() || 'ملاحظة بدون عنوان')}</button><button class="text-btn sub-del" data-act="pjNoteUnlink" data-id="${n.id}" data-p="${esc(p.id)}" aria-label="فك الربط">${icon('x')}</button></div>`).join('')}
         <button class="item btn" data-act="pjNoteLink" data-id="${esc(p.id)}">${pi('link')} اربط ملاحظة</button></div>
-      <button class="item btn pj-edit-btn" data-act="pjEdit" data-id="${esc(p.id)}">${pi('more')} الاسم واللون والتثبيت</button>
+      <div class="group pj-edit-group"><button class="item btn" data-act="pjEdit" data-id="${esc(p.id)}">${pi('more')} الاسم واللون والتثبيت</button></div>
     </div></section>`;
   }
   const prevPage = EXT.page;
