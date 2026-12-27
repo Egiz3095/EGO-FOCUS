@@ -43,6 +43,7 @@ async def main():
                 bb = await pg.locator(".project-page").bounding_box()
                 ok("desk: project opens full page (not the side panel)", bb and bb["width"] >= 1360 and bb["x"] <= 1 and await pg.evaluate("!document.body.classList.contains('panel-open')"))
                 await pg.screenshot(path=f"{OUT}/desk-site.png")
+                await pg.click(".pj-float .grip"); await pg.wait_for_timeout(250)
                 await pg.click("[data-act=pjBack]"); await pg.wait_for_timeout(200)
                 await pg.click('.pj-card:has-text("Crusher") [data-act=pjInfo]'); await pg.wait_for_timeout(400)
                 bb = await pg.locator(".project-page").bounding_box()
@@ -70,6 +71,7 @@ async def main():
             ok("opens inside the app", await pg.locator("iframe.pj-frame").count() == 1)
             ok("frame points at the project's site + new-tab fallback shown", await pg.evaluate("document.querySelector('iframe.pj-frame').src") == "https://egiz3095.github.io/Crusher/" and await pg.locator('.pj-frame-note a[target=_blank]').count() == 1)
             await pg.screenshot(path=f"{OUT}/2-inside.png")
+            await pg.click(".pj-float .grip"); await pg.wait_for_timeout(250)
             await pg.click("[data-act=pjBack]"); await pg.wait_for_timeout(200)
             # details: status, PRs, linked task & note
             await pg.click('.pj-card:has-text("لوحة الكسارة") [data-act=pjInfo]'); await pg.wait_for_timeout(600)

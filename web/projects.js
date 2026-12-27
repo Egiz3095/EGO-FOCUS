@@ -240,14 +240,17 @@
       // 5.9.1: the site fills the whole screen; a small floating button (drag it up/down) replaces the top bar.
       const pos = rd(FLOAT) || { side: 'l', y: 0.5 };
       return `<section class="page project-page site full">${'<iframe class="pj-frame" src="' + esc(p.url) + '" title="' + esc(p.name) + '" referrerpolicy="no-referrer"></iframe>'}
-      <div class="pj-float ${pos.side === 'r' ? 'r' : 'l'} ${ui.pjMenu ? 'open' : ''}" style="top:${Math.round(Math.min(.9, Math.max(.08, pos.y)) * 100)}%">
-        <button class="pj-fb back" data-act="pjBack" aria-label="رجوع">${icon('prev')}</button>
-        <button class="pj-fb grip" data-act="pjMenu" aria-label="خيارات">${pi('more')}</button>
-        <div class="pj-fmenu"><b>${esc(p.name)}</b>
-          <button data-act="pjReload">${pi('refresh')} إعادة تحميل</button>
-          <button data-act="pjInfo" data-id="${esc(p.id)}">${pi('proj')} تفاصيل المشروع</button>
-          <span class="pj-frame-note"><a href="${esc(p.url)}" target="_blank" rel="noopener">${pi('ext')} افتح في تبويب جديد</a></span>
-          <small>لو الصفحة ما ظهرتش، الموقع بيمنع فتحه جوه تطبيق تاني — افتحه في تبويب جديد.</small></div></div></section>`;
+      <div class="pj-float ${pos.side === 'r' ? 'r' : 'l'} ${ui.pjMenu ? 'open' : ''}" style="top:${Math.round(Math.min(.9, Math.max(.08, pos.y)) * 100)}%; --pc:${colorOf(p)}">
+        <button class="pj-fb grip" data-act="pjMenu" aria-label="خيارات المشروع"><span class="pj-fdot">${initials(p)}</span></button>
+        <div class="pj-fmenu" role="menu">
+          <div class="pj-fhead"><span class="pj-ico sm">${initials(p)}</span><div><b>${esc(p.name)}</b><small dir="ltr">${esc(String(p.url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</small></div></div>
+          <div class="pj-fgrid">
+            <button class="pj-fi main" data-act="pjBack"><i>${icon('prev')}</i><span>رجوع</span></button>
+            <button class="pj-fi" data-act="pjReload"><i>${pi('refresh')}</i><span>تحديث</span></button>
+            <button class="pj-fi" data-act="pjInfo" data-id="${esc(p.id)}"><i>${pi('proj')}</i><span>التفاصيل</span></button>
+            <span class="pj-frame-note pj-fi"><a href="${esc(p.url)}" target="_blank" rel="noopener"><i>${pi('ext')}</i><span>تبويب جديد</span></a></span>
+          </div>
+          <small class="pj-fhint">اسحب الدايرة لأي مكان على الحافة · لو الموقع ما ظهرش افتحه في تبويب جديد</small></div></div></section>`;
     }
     const s = stOf(p);
     const tasks = A.db.tasks.filter(t => t.projectId === p.id).sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due)));
@@ -319,7 +322,7 @@
     pjOpen: el => openProject(el.dataset.id),
     pjInfo: el => { ui.pjMenu = false; openDetails(el.dataset.id); },
     pjBack: () => { ui.page = null; ui.pjMenu = false; A.render(); },
-    pjMenu: () => { if (dragged) { dragged = false; return; } ui.pjMenu = !ui.pjMenu; const f = document.querySelector('.pj-float'); if (f) f.classList.toggle('open', ui.pjMenu); },
+    pjMenu: () => { if (dragged) { dragged = false; return; } ui.pjMenu = !ui.pjMenu; const f = document.querySelector('.pj-float'); if (f) { f.classList.toggle('open', ui.pjMenu); f.classList.remove('tucked'); } if (!ui.pjMenu) tuckSoon(); },
     pjReload: () => { const f = document.querySelector('iframe.pj-frame'); if (f) f.src = f.src; ui.pjMenu = false; const fl = document.querySelector('.pj-float'); if (fl) fl.classList.remove('open'); },
     pjTouch: el => touch(el.dataset.id),
     pjRefresh: () => { refresh(true); list().filter(p => p.pinned).forEach(p => status(p, true)); },
@@ -362,6 +365,11 @@
     ui.pjQ = e.target.value; const pos = e.target.selectionStart; A.render();
     const i = document.getElementById('pjSearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
   });
+  // The bubble tucks half into the edge after a few idle seconds, so it hides less of the site.
+  let tuckT = 0;
+  const tuckSoon = () => { clearTimeout(tuckT); const f = document.querySelector('.pj-float'); if (!f) return; f.classList.remove('tucked'); tuckT = setTimeout(() => { const g = document.querySelector('.pj-float'); if (g && !g.classList.contains('open')) g.classList.add('tucked'); }, 2600); };
+  new MutationObserver(() => { if (document.querySelector('.pj-float:not([data-t])')) { document.querySelector('.pj-float').dataset.t = 1; tuckSoon(); } }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.pj-float')) tuckSoon(); else if (ui.pjMenu && document.querySelector('.pj-float.open')) { ui.pjMenu = false; document.querySelector('.pj-float').classList.remove('open'); tuckSoon(); } }, true);
   // Drag the floating button along either edge; it snaps to the nearer side.
   let drag = null, dragged = false;
   document.addEventListener('pointerdown', e => {
@@ -383,7 +391,7 @@
     if (!drag) return;
     const d = drag; drag = null; d.f.classList.remove('dragging', 'touching');
     if (!d.moved) return;
-    dragged = true; setTimeout(() => { dragged = false; }, 400); ui.pjMenu = false;
+    dragged = true; setTimeout(() => { dragged = false; }, 400); ui.pjMenu = false; tuckSoon();
     wr(FLOAT, { side: e.clientX > innerWidth / 2 ? 'r' : 'l', y: parseFloat(d.f.style.top) / innerHeight });
   });
   document.addEventListener('change', e => {
