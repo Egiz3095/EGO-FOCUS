@@ -98,6 +98,16 @@ ok('no duplicate on next cron', pushes.length === 0);
   const w4 = []; await worker.scheduled({}, env, { waitUntil: p => w4.push(p) }); await Promise.all(w4);
   env.DB = real;
 }
+// 5.8.3: a changed icon number alone doesn't rewrite far-away reminders
+{
+  sql.prepare("DELETE FROM reminders WHERE device_id = ?").run(dev);
+  const t0 = Date.now(), far = t0 + 2 * 86400000, near = t0 + 3600000;
+  await call('/sync', 'POST', { deviceId: dev, reminders: [{ id: 'k|0|1|b3', at: far, title: 'EGO FOCUS', body: 'x' }, { id: 'n|0|1|b3', at: near, title: 'EGO FOCUS', body: 'y' }] });
+  const r2 = await (await call('/sync', 'POST', { deviceId: dev, reminders: [{ id: 'k|0|1|b4', at: far, title: 'EGO FOCUS', body: 'x' }, { id: 'n|0|1|b4', at: near, title: 'EGO FOCUS', body: 'y' }] })).json();
+  const rids = sql.prepare("SELECT rid FROM reminders WHERE device_id = ? ORDER BY rid").all(dev).map(x => x.rid).join();
+  ok('badge-only change: far reminder kept, near one updated (2 writes, not 4)', r2.written === 2 && rids === 'k|0|1|b3,n|0|1|b4');
+  sql.prepare("DELETE FROM reminders WHERE device_id = ?").run(dev);
+}
 // snooze from a notification button (5.6)
 {
   const t0 = Date.now();

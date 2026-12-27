@@ -77,11 +77,15 @@
 
   // ---------- One sync cycle: pull + merge, then push ----------
   let running = false, again = false, applying = false, timer = null;
-  function schedule(ms) { if (!st) return; clearTimeout(timer); timer = setTimeout(run, ms); }
+  // 5.8.3: at most one sync every 15 s while you keep editing (typing a long
+  // note used to send it every ~2 s, several database writes each time).
+  // Leaving the app or switching away still sends right away.
+  const MIN_GAP = 15000; let lastRun = 0;
+  function schedule(ms) { if (!st) return; clearTimeout(timer); timer = setTimeout(run, Math.max(ms, lastRun + MIN_GAP - Date.now())); }
   async function run() {
     if (!st || !url()) return;
     if (running) { again = true; return; }
-    running = true; again = false; setStatus('syncing');
+    running = true; again = false; lastRun = Date.now(); setStatus('syncing');
     try {
       if (!key) key = (await keysFor(st.code)).key;
       clearTimeout(scanTimer); scan();

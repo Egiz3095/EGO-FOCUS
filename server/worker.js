@@ -194,6 +194,20 @@ async function handle(req, env, ctx) {
     }
     const have = (await env.DB.prepare('SELECT rid, fire_at, title, body FROM reminders WHERE device_id = ?').bind(data.deviceId).all()).results || [];
     const stmts = []; let kept = 0;
+    // 5.8.3: the icon number rides at the end of the id («…|b6»). A changed
+    // number alone is only rewritten for reminders due in the next 3 hours,
+    // so adding or finishing a task doesn't rewrite every stored reminder —
+    // whatever app version the phone runs.
+    const base = rid => rid.replace(/\|b\d+$/, '');
+    const byBase = new Map();
+    for (const [rid, w] of want) byBase.set(base(rid), rid);
+    for (const h of have) {
+      const wr = byBase.get(base(h.rid));
+      if (wr && wr !== h.rid && !want.has(h.rid)) {
+        const w = want.get(wr);
+        if (w && w.at === h.fire_at && w.title === h.title && w.body === h.body && h.fire_at > now + 3 * 3600000) { want.delete(wr); want.set(h.rid, w); }
+      }
+    }
     for (const h of have) {
       const w = want.get(h.rid);
       if (!w) { if (/^selftest\||\|snooze\|/.test(h.rid)) { kept++; continue; } stmts.push(env.DB.prepare('DELETE FROM reminders WHERE device_id = ? AND rid = ?').bind(data.deviceId, h.rid)); }
