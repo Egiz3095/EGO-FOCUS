@@ -274,6 +274,8 @@
       { ic: 'list', label: 'اختصارات لوحة المفاتيح', hint: '?', run: () => A.openSheet('shortcuts') }
     ];
     if (window.__egoSync && window.__egoSync.state()) list.push({ ic: 'repeat', label: 'مزامنة الآن', run: () => window.__egoSync.run() });
+    (EXT.paletteExtra || []).forEach(f => { try { list.push(...f()); } catch (e) {} });
+    list.splice(8, 0, go('projects', 'المشاريع', 'grid'));
     return list;
   }
   let pal = null;

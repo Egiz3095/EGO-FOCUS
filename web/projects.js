@@ -1,0 +1,303 @@
+/* EGO FOCUS — مشاريعي (5.8)
+   All your GitHub projects in the app: pulled from the public GitHub API
+   (no sign-in), pinned / renamed / coloured / hidden as you like (synced),
+   opened inside the app, linked to tasks and notes, with the last deploy's
+   status and open pull requests. Private repositories can be added by link. */
+(window.EGO_PLUGINS = window.EGO_PLUGINS || []).push(function (A) {
+  'use strict';
+  const { ui, esc, icon, EXT } = A;
+  const C = window.EGOCore;
+  const API = 'https://api.github.com';
+  const COLORS = ['#2F7D5B', '#2B5CB8', '#C4561E', '#8E44AD', '#D1343A', '#1E7B85', '#B8860B', '#555555'];
+  const PI = {
+    proj: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    ext: '<path d="M14 4h6v6"/><path d="M20 4l-9 9"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/>',
+    code: '<path d="M8 7l-5 5 5 5"/><path d="M16 7l5 5-5 5"/>',
+    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18a14 14 0 0 1 0-18"/>',
+    more: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
+    pin: '<path d="M12 3l2.6 5.4 5.9.8-4.3 4.1 1 5.9L12 16.4 6.8 19.2l1-5.9L3.5 9.2l5.9-.8z"/>',
+    link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
+    refresh: '<path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/>'
+  };
+  const pi = n => '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">' + PI[n] + '</svg>';
+  const prevIcon = EXT.icon;
+  EXT.icon = n => PI[n] ? pi(n) : (prevIcon ? prevIcon(n) : '');
+
+  // ---------- Data ----------
+  // db.projects (synced): your settings per project — { id, repo, name, color,
+  // pinned, hidden, url, codeUrl, manual, desc, updatedAt }. GitHub's list is
+  // cached on this device only.
+  const CACHE = 'egofocus.gh.v1', RECENT = 'egofocus.projRecent', STATUS = 'egofocus.ghStatus.v1';
+  const rd = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+  const wr = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
+  const user = () => String(A.db.settings.ghUser || '').trim();
+  const mine = () => (A.db.projects = Array.isArray(A.db.projects) ? A.db.projects : []);
+  const nowISO = () => A.now().toISOString();
+  let loading = false, lastError = '';
+
+  function pagesUrl(r) {
+    if (r.homepage && /^https?:\/\//.test(r.homepage)) return r.homepage;
+    if (!r.has_pages) return '';
+    const o = r.owner.login.toLowerCase();
+    return r.name.toLowerCase() === o + '.github.io' ? `https://${o}.github.io/` : `https://${o}.github.io/${r.name}/`;
+  }
+  // Merge GitHub's list with your own settings into what the screen shows.
+  function list() {
+    const cache = rd(CACHE), gh = (cache && cache.user === user() && cache.repos) || [];
+    const own = new Map(mine().map(p => [p.id, p]));
+    const out = gh.map(r => {
+      const id = 'gh:' + r.name, p = own.get(id) || {};
+      own.delete(id);
+      return { id, repo: r.full_name, name: p.name || r.name, desc: r.description || '', color: p.color || '', pinned: !!p.pinned, hidden: !!p.hidden,
+        url: p.url || pagesUrl(r), codeUrl: r.html_url, pushed: r.pushed_at, openIssues: r.open_issues_count, private: r.private, fork: r.fork, lang: r.language, manual: false };
+    });
+    for (const p of own.values()) if (p.manual) out.push({ id: p.id, repo: p.repo || '', name: p.name, desc: p.desc || '', color: p.color || '', pinned: !!p.pinned, hidden: !!p.hidden,
+      url: p.url || '', codeUrl: p.codeUrl || '', pushed: p.updatedAt, manual: true });
+    return out;
+  }
+  const byId = id => list().find(p => p.id === id);
+  function setMine(id, patch) {
+    const arr = mine(); let p = arr.find(x => x.id === id);
+    if (!p) { p = { id }; arr.push(p); }
+    Object.assign(p, patch, { updatedAt: nowISO() });
+    A.persist();
+  }
+  async function gh(path) {
+    const r = await fetch(API + path, { headers: { Accept: 'application/vnd.github+json' } });
+    if (r.status === 403 || r.status === 429) { const e = new Error('limit'); e.limit = true; throw e; }
+    if (!r.ok) { const e = new Error('HTTP ' + r.status); e.status = r.status; throw e; }
+    return r.json();
+  }
+  async function refresh(force) {
+    const u = user(); if (!u || loading) return;
+    const cache = rd(CACHE);
+    if (!force && cache && cache.user === u && Date.now() - cache.at < 3600000) return;
+    loading = true; lastError = ''; if (ui.tab === 'projects') A.render();
+    try {
+      let repos = [];
+      for (let page = 1; page <= 3; page++) {
+        const part = await gh(`/users/${encodeURIComponent(u)}/repos?per_page=100&sort=pushed&page=${page}`);
+        repos = repos.concat(part); if (part.length < 100) break;
+      }
+      wr(CACHE, { user: u, at: Date.now(), repos: repos.map(r => ({ name: r.name, full_name: r.full_name, description: r.description, homepage: r.homepage, has_pages: r.has_pages,
+        owner: { login: r.owner.login }, html_url: r.html_url, pushed_at: r.pushed_at, open_issues_count: r.open_issues_count, private: r.private, fork: r.fork, language: r.language })) });
+    } catch (e) {
+      lastError = e.limit ? 'GitHub وصل لحد الطلبات لساعة — بيظهر آخر نسخة محفوظة.' : e.status === 404 ? 'مفيش حساب GitHub بالاسم ده.' : 'مش قادر أوصل لـ GitHub دلوقتي.';
+    }
+    loading = false; A.render();
+  }
+  // Last deploy (latest Actions run) + open pull requests, cached 30 minutes.
+  async function status(p, force) {
+    if (!p.repo) return null;
+    const all = rd(STATUS) || {}, s = all[p.repo];
+    if (!force && s && Date.now() - s.at < 1800000) return s;
+    try {
+      const [runs, pulls] = await Promise.all([gh(`/repos/${p.repo}/actions/runs?per_page=1`), gh(`/repos/${p.repo}/pulls?state=open&per_page=50`)]);
+      const r = (runs.workflow_runs || [])[0];
+      const out = { at: Date.now(), run: r ? { name: r.name, status: r.status, conclusion: r.conclusion, when: r.updated_at, url: r.html_url } : null, prs: Array.isArray(pulls) ? pulls.length : null };
+      all[p.repo] = out; wr(STATUS, all); return out;
+    } catch (e) { return s || null; }
+  }
+  function statusChip(s) {
+    if (!s || !s.run) return '';
+    const r = s.run, run = r.status !== 'completed', ok = r.conclusion === 'success';
+    const cls = run ? 'run' : ok ? 'ok' : 'bad', txt = run ? 'بيتنشر…' : ok ? 'النشر ناجح' : 'النشر فشل';
+    return `<span class="pj-st ${cls}" title="${esc(r.name || '')} · ${esc(C.Format.arabicDateTime(new Date(r.when)))}">${txt}</span>`;
+  }
+  const ago = iso => {
+    if (!iso) return '';
+    const m = Math.round((Date.now() - new Date(iso)) / 60000);
+    return m < 60 ? 'من ' + Math.max(1, m) + ' دقيقة' : m < 1440 ? 'من ' + Math.round(m / 60) + ' ساعة' : m < 43200 ? 'من ' + Math.round(m / 1440) + ' يوم' : C.Format.arabicDateTime(new Date(iso));
+  };
+  const colorOf = p => p.color || COLORS[[...p.id].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+  const initials = p => esc(String(p.name).trim().replace(/[-_.]+/g, ' ').split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '؟');
+
+  // ---------- Recently opened (this device) ----------
+  const recent = () => (rd(RECENT) || []).filter(id => byId(id));
+  const touch = id => wr(RECENT, [id, ...(rd(RECENT) || []).filter(x => x !== id)].slice(0, 8));
+
+  // ---------- Opening ----------
+  function openProject(id, inside) {
+    const p = byId(id); if (!p) return;
+    touch(id);
+    if (!p.url) { if (p.codeUrl) window.open(p.codeUrl, '_blank', 'noopener'); return; }
+    if (inside === false) { window.open(p.url, '_blank', 'noopener'); return; }
+    if (!A.closeAnyPage()) return;
+    ui.page = { type: 'project', id, view: 'site' }; A.render();
+  }
+  function openDetails(id) {
+    if (!A.closeAnyPage()) return;
+    touch(id); ui.page = { type: 'project', id, view: 'info' }; A.render();
+    const p = byId(id); if (p) status(p).then(() => { if (ui.page && ui.page.id === id) A.render(); });
+  }
+
+  // ---------- Views ----------
+  function card(p) {
+    const s = (rd(STATUS) || {})[p.repo];
+    return `<div class="pj-card ${p.hidden ? 'is-hidden' : ''}" style="--pc:${colorOf(p)}">
+      <button class="pj-main" data-act="pjInfo" data-id="${esc(p.id)}"><span class="pj-ico">${initials(p)}</span>
+        <span class="pj-txt"><b>${p.pinned ? pi('pin') : ''}${esc(p.name)}</b><small>${esc(p.desc || (p.manual ? 'رابط مضاف يدوي' : p.repo))}</small>
+        <span class="pj-meta">${p.pushed ? `<span>${esc(ago(p.pushed))}</span>` : ''}${statusChip(s)}${p.private ? '<span>خاص</span>' : ''}</span></span></button>
+      <div class="pj-acts">${p.url ? `<button class="pj-open" data-act="pjOpen" data-id="${esc(p.id)}">${pi('globe')} افتح</button>` : ''}
+        ${p.codeUrl ? `<a class="pj-code" href="${esc(p.codeUrl)}" target="_blank" rel="noopener" data-act="pjTouch" data-id="${esc(p.id)}" aria-label="الكود">${pi('code')}</a>` : ''}
+        <button class="pj-more" data-act="pjEdit" data-id="${esc(p.id)}" aria-label="تعديل">${pi('more')}</button></div></div>`;
+  }
+  function view() {
+    const q = C.normalizeLetters(ui.pjQ || '').toLowerCase();
+    const all = list();
+    const match = p => !q || C.normalizeLetters([p.name, p.desc, p.repo].join(' ')).toLowerCase().includes(q);
+    const shown = all.filter(p => match(p) && (ui.pjHidden || !p.hidden));
+    const pinned = shown.filter(p => p.pinned), rest = shown.filter(p => !p.pinned);
+    const cache = rd(CACHE);
+    let html = `<main class="view projects-view"><div class="page-head"><div><h1>مشاريعي</h1><p class="subtle">${all.length ? all.filter(p => !p.hidden).length + ' مشروع' : ''}${user() ? ' · github.com/' + esc(user()) : ''}</p></div>
+      <div class="head-acts"><button class="icon-btn" data-act="pjRefresh" aria-label="تحديث">${pi('refresh')}</button><button class="icon-btn" data-act="pjAdd" aria-label="إضافة رابط">${icon('plus')}</button></div></div>`;
+    if (!user()) return html + `<form class="pj-user" data-form="ghuser"><p>اكتب اسم حسابك على GitHub عشان أجيب مشاريعك:</p><input id="ghUserIn" placeholder="مثلاً Egiz3095" autocomplete="username"><button type="submit">جيب المشاريع</button></form></main>`;
+    html += `<div class="pj-search">${icon('search')}<input id="pjSearch" placeholder="ابحث في المشاريع" value="${esc(ui.pjQ || '')}" autocomplete="off"></div>`;
+    if (loading && !all.length) html += `<p class="subtle pj-note">بجيب مشاريعك من GitHub…</p>`;
+    if (lastError) html += `<p class="pj-note warn">${esc(lastError)}</p>`;
+    if (!all.length && !loading) html += A.empty('list', 'مفيش مشاريع لسه', 'اضغط ⟳ عشان أجيبها من GitHub، أو + عشان تضيف رابط.');
+    if (pinned.length) html += `<div class="sec-title">المثبّتة</div><div class="pj-grid">${pinned.map(card).join('')}</div>`;
+    if (rest.length) html += `<div class="sec-title">${pinned.length ? 'باقي المشاريع' : 'كل المشاريع'}</div><div class="pj-grid">${rest.map(card).join('')}</div>`;
+    const hid = all.filter(p => p.hidden).length;
+    if (hid) html += `<button class="text-btn pj-toggle" data-act="pjShowHidden">${ui.pjHidden ? 'اخفي المخفية' : 'اعرض المخفية (' + hid + ')'}</button>`;
+    if (cache) html += `<p class="subtle pj-note">آخر تحديث من GitHub ${esc(ago(new Date(cache.at).toISOString()))}. المستودعات الخاصة مش بتظهر هنا — ضيفها برابط من +.</p>`;
+    // Deploy status of pinned projects, fetched in the background (cached 30 min).
+    const stale = pinned.slice(0, 8).filter(p => p.repo && !((rd(STATUS) || {})[p.repo] && Date.now() - (rd(STATUS) || {})[p.repo].at < 1800000));
+    if (stale.length && !view.busy) { view.busy = true; Promise.all(stale.map(p => status(p))).then(() => { view.busy = false; if (ui.tab === 'projects' && !ui.sheet) A.render(); }); }
+    return html + '</main>';
+  }
+  EXT.views.projects = () => { if (!rd(CACHE) && user() && !loading && !lastError) setTimeout(() => refresh(false), 0); return view(); };
+  EXT.tabs.push({ id: 'projects', title: 'المشاريع', icon: 'proj', at: 3 });
+
+  function page() {
+    const p = byId(ui.page.id); if (!p) { ui.page = null; return ''; }
+    const head = `<div class="page-bar"><button class="back" data-act="pjBack">${icon('prev')}<span>رجوع</span></button><h2>${esc(p.name)}</h2>
+      <div class="pj-bar-acts">${ui.page.view === 'site' ? `<button class="icon-btn" data-act="pjInfo" data-id="${esc(p.id)}" aria-label="تفاصيل">${pi('more')}</button>` : p.url ? `<button class="icon-btn" data-act="pjOpen" data-id="${esc(p.id)}" aria-label="افتح">${pi('globe')}</button>` : ''}
+      ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="افتح في تبويب جديد">${pi('ext')}</a>` : ''}</div></div>`;
+    if (ui.page.view === 'site') return `<section class="page project-page site">${head}<iframe class="pj-frame" src="${esc(p.url)}" title="${esc(p.name)}" referrerpolicy="no-referrer"></iframe>
+      <p class="pj-frame-note">لو الصفحة ما ظهرتش، الموقع بيمنع فتحه جوه تطبيق تاني — <a href="${esc(p.url)}" target="_blank" rel="noopener">افتحه في تبويب جديد</a>.</p></section>`;
+    const s = (rd(STATUS) || {})[p.repo];
+    const tasks = A.db.tasks.filter(t => t.projectId === p.id).sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due)));
+    const notes = (A.db.notes || []).filter(n => n.projectId === p.id);
+    return `<section class="page project-page">${head}<div class="page-body">
+      <div class="pj-hero" style="--pc:${colorOf(p)}"><span class="pj-ico big">${initials(p)}</span><div><b>${esc(p.name)}</b><p>${esc(p.desc || '')}</p></div></div>
+      <div class="pj-btns">${p.url ? `<button class="btn-primary" data-act="pjOpen" data-id="${esc(p.id)}">${pi('globe')} افتح الموقع</button>` : ''}
+        ${p.codeUrl ? `<a class="btn-soft" href="${esc(p.codeUrl)}" target="_blank" rel="noopener">${pi('code')} الكود على GitHub</a>` : ''}</div>
+      ${p.repo ? `<div class="group-title">الحالة</div><div class="group">
+        <div class="item"><span>آخر نشر</span><span class="val">${s && s.run ? statusChip(s) + ' <small>' + esc(ago(s.run.when)) + '</small>' : s ? 'مفيش نشر تلقائي' : 'بيتحمّل…'}</span></div>
+        <div class="item"><span>Pull requests مفتوحة</span><span class="val">${s && s.prs != null ? (s.prs ? `<a href="https://github.com/${esc(p.repo)}/pulls" target="_blank" rel="noopener">${s.prs}</a>` : '0') : '—'}</span></div>
+        <div class="item"><span>آخر تعديل في الكود</span><span class="val">${esc(ago(p.pushed))}</span></div>
+        <button class="item btn" data-act="pjStatus" data-id="${esc(p.id)}">${pi('refresh')} حدّث الحالة</button></div>` : ''}
+      <div class="group-title">المهام <small>(${tasks.filter(t => !t.completed).length} مفتوحة)</small></div>
+      <div class="group">${tasks.length ? tasks.slice(0, 30).map(t => `<button class="item btn pj-task ${t.completed ? 'done' : ''}" data-act="edit" data-id="${t.id}">${t.completed ? icon('check') : icon('list')} <span>${esc(t.title)}</span><small>${esc(C.Format.arabicDateTime(new Date(t.due)))}</small></button>`).join('') : '<div class="item subtle">مفيش مهام مربوطة — اختار المشروع من «تفاصيل اختيارية» في أي مهمة، أو ضيف واحدة من هنا.</div>'}
+        <button class="item btn" data-act="pjNewTask" data-id="${esc(p.id)}">${icon('plus')} مهمة جديدة للمشروع</button></div>
+      <div class="group-title">الملاحظات</div>
+      <div class="group">${notes.map(n => `<div class="item pj-note-row"><button class="text-btn" data-act="pjNoteOpen" data-id="${n.id}">${esc((n.title || '').trim() || 'ملاحظة بدون عنوان')}</button><button class="text-btn sub-del" data-act="pjNoteUnlink" data-id="${n.id}" data-p="${esc(p.id)}" aria-label="فك الربط">${icon('x')}</button></div>`).join('')}
+        <button class="item btn" data-act="pjNoteLink" data-id="${esc(p.id)}">${pi('link')} اربط ملاحظة</button></div>
+      <button class="item btn pj-edit-btn" data-act="pjEdit" data-id="${esc(p.id)}">${pi('more')} الاسم واللون والتثبيت</button>
+    </div></section>`;
+  }
+  const prevPage = EXT.page;
+  EXT.page = () => (ui.page && ui.page.type === 'project') ? page() : (prevPage ? prevPage() : '');
+  const prevBack = EXT.acts.noteBack;
+  EXT.acts.noteBack = (el, e) => { if (ui.page && ui.page.type === 'project') { ui.page = null; A.render(); return; } if (prevBack) prevBack(el, e); };
+
+  // ---------- Sheets ----------
+  EXT.sheets.pjEdit = function () {
+    const p = byId(ui.pjEdit); if (!p) return '';
+    return `<div class="sheet-bar"><button data-act="close">إغلاق</button><h3>المشروع</h3>${p.manual ? `<button class="danger-text" data-act="pjDelete" data-id="${esc(p.id)}">حذف</button>` : '<span style="min-width:56px"></span>'}</div>
+      <div class="sheet-body"><div class="group"><div class="item"><span>الاسم</span><input id="pjName" value="${esc(p.name)}" maxlength="60"></div>
+        ${p.manual ? `<div class="item"><span>الرابط</span><input id="pjUrl" value="${esc(p.url)}" inputmode="url" dir="ltr"></div>` : ''}
+        <div class="item"><span>مثبّت فوق</span><label class="switch"><input type="checkbox" id="pjPin" ${p.pinned ? 'checked' : ''}><span></span></label></div>
+        <div class="item"><span>مخفي</span><label class="switch"><input type="checkbox" id="pjHide" ${p.hidden ? 'checked' : ''}><span></span></label></div></div>
+      <div class="group-title">اللون</div><div class="pj-colors">${COLORS.map(c => `<button class="pj-color ${colorOf(p) === c ? 'on' : ''}" data-act="pjColor" data-v="${c}" style="--c:${c}" aria-label="${c}"></button>`).join('')}</div>
+      <button class="btn-primary wide" data-act="pjSave" data-id="${esc(p.id)}">حفظ</button></div>`;
+  };
+  EXT.sheets.pjAdd = function () {
+    return `<div class="sheet-bar"><button data-act="close">إلغاء</button><h3>إضافة مشروع برابط</h3><span style="min-width:56px"></span></div>
+      <div class="sheet-body"><p class="subtle">للمستودعات الخاصة أو أي موقع تاني. اللينك بيتحفظ ويتزامن بين أجهزتك.</p>
+      <div class="group"><div class="item"><span>الاسم</span><input id="pjNewName" maxlength="60" placeholder="مثلاً CRITIQ"></div>
+      <div class="item"><span>رابط الموقع</span><input id="pjNewUrl" inputmode="url" dir="ltr" placeholder="https://…"></div>
+      <div class="item"><span>رابط الكود (اختياري)</span><input id="pjNewCode" inputmode="url" dir="ltr" placeholder="https://github.com/…"></div></div>
+      <div class="group-title">حساب GitHub</div><div class="group"><div class="item"><input id="pjUserIn" value="${esc(user())}" dir="ltr" placeholder="اسم المستخدم"></div></div>
+      <button class="btn-primary wide" data-act="pjAddSave">حفظ</button></div>`;
+  };
+  EXT.sheets.pjNoteLink = function () {
+    const p = byId(ui.pjEdit); if (!p) return '';
+    const notes = (A.db.notes || []).filter(n => n.projectId !== p.id).sort((a, b) => new Date(b.updatedAt) - new Date(a.updatedAt)).slice(0, 60);
+    return `<div class="sheet-bar"><button data-act="close">إلغاء</button><h3>اربط ملاحظة بـ ${esc(p.name)}</h3><span style="min-width:56px"></span></div>
+      <div class="sheet-body"><div class="group">${notes.length ? notes.map(n => `<button class="item btn" data-act="pjNoteLinkPick" data-id="${n.id}">${esc((n.title || '').trim() || (n.locked ? 'ملاحظة مقفلة' : 'ملاحظة بدون عنوان'))}</button>`).join('') : '<div class="item subtle">مفيش ملاحظات.</div>'}</div></div>`;
+  };
+  EXT.miniSheets.push('pjEdit', 'pjAdd', 'pjNoteLink');
+
+  // ---------- Actions ----------
+  const okUrl = u => /^https?:\/\/\S+$/i.test(String(u || '').trim());
+  Object.assign(EXT.acts, {
+    pjOpen: el => openProject(el.dataset.id),
+    pjInfo: el => openDetails(el.dataset.id),
+    pjBack: () => { ui.page = null; A.render(); },
+    pjTouch: el => touch(el.dataset.id),
+    pjRefresh: () => { refresh(true); list().filter(p => p.pinned).forEach(p => status(p, true)); },
+    pjShowHidden: () => { ui.pjHidden = !ui.pjHidden; A.render(); },
+    pjEdit: el => { ui.pjEdit = el.dataset.id; ui.pjColor = null; A.openSheet('pjEdit'); },
+    pjColor: el => { ui.pjColor = el.dataset.v; document.querySelectorAll('.pj-color').forEach(b => b.classList.toggle('on', b === el)); },
+    pjSave: el => {
+      const id = el.dataset.id, p = byId(id); if (!p) return;
+      const patch = { name: (document.getElementById('pjName').value || '').trim() || p.name, pinned: document.getElementById('pjPin').checked, hidden: document.getElementById('pjHide').checked };
+      if (ui.pjColor) patch.color = ui.pjColor;
+      const u = document.getElementById('pjUrl'); if (u) { if (!okUrl(u.value)) { A.toast('الرابط لازم يبدأ بـ https://'); return; } patch.url = u.value.trim(); }
+      if (p.manual) patch.manual = true;
+      setMine(id, patch); A.closeSheet(); A.render();
+    },
+    pjDelete: el => { if (!confirm('حذف المشروع من القايمة؟')) return; A.db.projects = mine().filter(x => x.id !== el.dataset.id); A.persist(); A.closeSheet(); if (ui.page && ui.page.id === el.dataset.id) ui.page = null; A.render(); },
+    pjAdd: () => A.openSheet('pjAdd'),
+    pjAddSave: () => {
+      const name = (document.getElementById('pjNewName').value || '').trim(), url = (document.getElementById('pjNewUrl').value || '').trim(), code = (document.getElementById('pjNewCode').value || '').trim();
+      const nu = (document.getElementById('pjUserIn').value || '').trim();
+      if (nu !== user()) { A.db.settings.ghUser = nu; A.save(); localStorage.removeItem(CACHE); }
+      if (name || url) {
+        if (!name || !okUrl(url)) { A.toast('اكتب اسم ورابط يبدأ بـ https://'); return; }
+        if (code && !okUrl(code)) { A.toast('رابط الكود لازم يبدأ بـ https://'); return; }
+        const m = /github\.com\/([^/\s]+\/[^/\s#?]+)/i.exec(code);
+        setMine('m:' + A.uid(), { manual: true, name, url, codeUrl: code, repo: m ? m[1].replace(/\.git$/, '') : '' });
+      }
+      A.closeSheet(); A.render(); if (nu) refresh(nu !== (rd(CACHE) || {}).user);
+    },
+    pjStatus: el => { const p = byId(el.dataset.id); if (p) status(p, true).then(() => A.render()); },
+    pjNewTask: el => { const id = el.dataset.id; ui.page = null; A.openTaskPage(); if (A.ui.editDraft) A.ui.editDraft.projectId = id; A.render(); },
+    pjNoteLink: el => { ui.pjEdit = el.dataset.id; A.openSheet('pjNoteLink'); },
+    pjNoteLinkPick: el => { const n = (A.db.notes || []).find(x => x.id === el.dataset.id); if (n) { n.projectId = ui.pjEdit; n.updatedAt = nowISO(); A.persist(); } A.closeSheet(); A.render(); },
+    pjNoteUnlink: el => { const n = (A.db.notes || []).find(x => x.id === el.dataset.id); if (n) { n.projectId = null; n.updatedAt = nowISO(); A.persist(); A.render(); } },
+    pjNoteOpen: el => { ui.page = null; ui.tab = 'notes'; A.render(); if (EXT.acts.noteOpen) EXT.acts.noteOpen(el); }
+  });
+  document.addEventListener('input', e => {
+    if (e.target.id !== 'pjSearch') return;
+    ui.pjQ = e.target.value; const pos = e.target.selectionStart; A.render();
+    const i = document.getElementById('pjSearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (err) {} }
+  });
+  document.addEventListener('submit', e => {
+    if (e.target.dataset.form !== 'ghuser') return;
+    e.preventDefault(); const v = (document.getElementById('ghUserIn').value || '').trim(); if (!v) return;
+    A.db.settings.ghUser = v; A.save(); refresh(true);
+  });
+
+  // ---------- Home: recently opened ----------
+  EXT.homeExtra = EXT.homeExtra || [];
+  EXT.homeExtra.push(() => {
+    const r = recent().slice(0, 3).map(byId).filter(Boolean);
+    if (!r.length) return '';
+    return `<div class="pj-recent"><div class="sec-title">آخر مشاريع فتحتها</div><div class="pj-recent-row">${r.map(p => `<button class="pj-chip" style="--pc:${colorOf(p)}" data-act="${p.url ? 'pjOpen' : 'pjInfo'}" data-id="${esc(p.id)}"><span class="pj-ico sm">${initials(p)}</span>${esc(p.name)}</button>`).join('')}
+      <button class="pj-chip all" data-act="tab" data-v="projects">${pi('proj')} الكل</button></div></div>`;
+  });
+
+  // ---------- Ctrl+K ----------
+  EXT.paletteExtra = EXT.paletteExtra || [];
+  EXT.paletteExtra.push(() => list().filter(p => !p.hidden).map(p => ({ ic: 'grid', label: 'افتح: ' + p.name, sub: p.desc || p.repo, run: () => openProject(p.id) })));
+
+  // Load once when the app opens and when the tab is shown.
+  // Only once you've used the projects screen (a cached list exists) — a
+  // fresh install makes no GitHub calls until you open «المشاريع».
+  setTimeout(() => { if (rd(CACHE)) refresh(false); }, 1500);
+  EXT.onVisible.push(() => { if (ui.tab === 'projects') refresh(false); });
+  window.__egoProjects = { list, refresh, status, openProject };
+});
