@@ -136,7 +136,8 @@
     if (!p.url) { if (p.codeUrl) window.open(p.codeUrl, '_blank', 'noopener'); return; }
     if (inside === false) { window.open(p.url, '_blank', 'noopener'); return; }
     if (!A.closeAnyPage()) return;
-    ui.page = { type: 'project', id, view: 'site' }; A.render();
+    ui.page = { type: 'project', id, view: 'site' }; ui.pjBarPeek = true; A.render();
+    setTimeout(() => { ui.pjBarPeek = false; const b = document.querySelector('.pj-dbar.pj-peek'); if (b) b.classList.remove('pj-peek'); }, 2200);
   }
   function openDetails(id) {
     if (!A.closeAnyPage()) return;
@@ -231,27 +232,93 @@
   EXT.views.projects = () => { if (!rd(CACHE) && user() && !loading && !lastError) setTimeout(() => refresh(false), 0); return view(); };
   EXT.tabs.push({ id: 'projects', title: 'المشاريع', icon: 'proj', at: 3 });
 
-  function page() {
-    const p = byId(ui.page.id); if (!p) { ui.page = null; return ''; }
-    const head = `<div class="page-bar"><button class="back" data-act="pjBack">${icon('prev')}<span>رجوع</span></button><h2>${esc(p.name)}</h2>
-      <div class="pj-bar-acts">${ui.page.view === 'site' ? `<button class="icon-btn" data-act="pjInfo" data-id="${esc(p.id)}" aria-label="تفاصيل">${pi('more')}</button>` : p.url ? `<button class="icon-btn" data-act="pjOpen" data-id="${esc(p.id)}" aria-label="افتح">${pi('globe')}</button>` : ''}
-      ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="افتح في تبويب جديد">${pi('ext')}</a>` : ''}</div></div>`;
-    if (ui.page.view === 'site') {
-      // 5.9.1: the site fills the whole screen; a small floating button (drag it up/down) replaces the top bar.
-      const pos = rd(FLOAT) || { side: 'l', y: 0.5 };
-      return `<section class="page project-page site full">${'<iframe class="pj-frame" src="' + esc(p.url) + '" title="' + esc(p.name) + '" referrerpolicy="no-referrer"></iframe>'}
+  // ---------- Full-screen viewer (5.9.3) ----------
+  // The sites live in their own layer (#pjHost) outside the app's markup, so
+  // the app redrawing (a sync, a timer…) no longer reloads the site you're in.
+  // The last few stay alive: going back and reopening is instant.
+  const EDGE = 'egofocus.pjEdge';
+  const edgeOn = () => rd(EDGE) !== false;
+  const KEEP = 3;
+  let alive = []; // ids, most recent first
+  function hostEl() {
+    let h = document.getElementById('pjHost');
+    if (!h) { h = document.createElement('div'); h.id = 'pjHost'; h.setAttribute('aria-hidden', 'false'); document.body.appendChild(h); }
+    return h;
+  }
+  function syncHost() {
+    const h = hostEl();
+    const on = !!(ui.page && ui.page.type === 'project' && ui.page.view === 'site');
+    const ids = on ? [ui.page.id].concat(ui.page.split && byId(ui.page.split) ? [ui.page.split] : []) : [];
+    for (const id of ids) alive = [id, ...alive.filter(x => x !== id)];
+    alive = alive.filter(id => byId(id) && byId(id).url);
+    const keep = new Set([...ids, ...alive.filter(id => !ids.includes(id)).slice(0, Math.max(0, KEEP - ids.length))]);
+    alive = alive.filter(id => keep.has(id));
+    for (const f of [...h.querySelectorAll('iframe.pj-frame')]) if (!keep.has(f.dataset.id)) f.remove();
+    for (const id of keep) {
+      const p = byId(id);
+      let f = h.querySelector(`iframe.pj-frame[data-id="${CSS.escape(id)}"]`);
+      if (f && f.dataset.url !== p.url) { f.remove(); f = null; }
+      if (!f) {
+        f = document.createElement('iframe'); f.className = 'pj-frame'; f.dataset.id = id; f.dataset.url = p.url;
+        f.title = p.name; f.referrerPolicy = 'no-referrer'; f.src = p.url;
+        f.addEventListener('load', () => { f.classList.add('loaded'); const hh = document.getElementById('pjHost'); if (hh && ![...hh.querySelectorAll('iframe.pj-frame.on')].some(x => !x.classList.contains('loaded'))) hh.classList.remove('loading'); });
+        h.appendChild(f);
+      }
+      f.classList.toggle('on', ids.includes(id));
+      f.style.order = ids.indexOf(id);
+    }
+    h.classList.toggle('on', on);
+    h.classList.toggle('split', ids.length === 2);
+    h.style.setProperty('--pc', on ? colorOf(byId(ids[0])) : '');
+    h.classList.toggle('loading', on && ids.some(id => { const f = h.querySelector(`iframe.pj-frame[data-id="${CSS.escape(id)}"]`); return f && !f.classList.contains('loaded'); }));
+  }
+  const prevAfter = EXT.afterRender;
+  EXT.afterRender = () => { if (prevAfter) prevAfter(); syncHost(); };
+
+  function sdot(p) {
+    const s = stOf(p); if (!s || !s.run) return '';
+    const run = s.run.status !== 'completed', bad = !run && s.run.conclusion !== 'success';
+    return run ? '<i class="pj-sdot run" title="بيتنشر دلوقتي"></i>' : bad ? '<i class="pj-sdot bad" title="آخر نشر فشل"></i>' : '<i class="pj-sdot ok" title="آخر نشر ناجح"></i>';
+  }
+  function siteView(p) {
+    // Refresh the deploy status in the background (cached 30 min) — the dot updates on its own.
+    if (p.repo && !(stOf(p) && Date.now() - stOf(p).at < 1800000) && !siteView.busy) { siteView.busy = true; status(p).then(() => { siteView.busy = false; if (ui.page && ui.page.view === 'site') A.render(); }); }
+    const pos = rd(FLOAT) || { side: 'l', y: 0.5 };
+    const sp = ui.page.split && byId(ui.page.split);
+    const s = stOf(p), stTxt = s && s.run ? (s.run.status !== 'completed' ? 'بيتنشر دلوقتي…' : s.run.conclusion === 'success' ? 'آخر نشر ناجح · ' + ago(s.run.when) : 'آخر نشر فشل · ' + ago(s.run.when)) : '';
+    const others = list().filter(x => x.url && !x.hidden && x.id !== p.id);
+    // Desktop: a slim bar that slides down when the mouse reaches the top.
+    const dbar = `<div class="pj-hot"></div><div class="pj-dbar ${ui.pjBarPeek ? 'pj-peek' : ''}" style="--pc:${colorOf(p)}">
+        <button class="pj-db" data-act="pjBack" title="رجوع (Esc)">${icon('prev')}<span>رجوع</span></button>
+        <div class="pj-dname"><span class="pj-ico sm">${initials(p)}${sdot(p)}</span><b>${esc(p.name)}</b>${stTxt ? `<small>${esc(stTxt)}</small>` : ''}${sp ? `<em>|</em><span class="pj-ico sm" style="--pc:${colorOf(sp)};background:${colorOf(sp)}">${initials(sp)}${sdot(sp)}</span><b>${esc(sp.name)}</b>` : ''}</div>
+        <button class="pj-db ic" data-act="pjReload" title="تحديث">${pi('refresh')}</button>
+        <button class="pj-db ic" data-act="pjInfo" data-id="${esc(p.id)}" title="التفاصيل">${pi('proj')}</button>
+        <a class="pj-db ic" href="${esc(p.url)}" target="_blank" rel="noopener" title="افتح في تبويب جديد">${pi('ext')}</a>
+        ${sp ? `<button class="pj-db" data-act="pjSplitOff" title="اقفل التقسيم">${icon('x')}<span>مشروع واحد</span></button>`
+          : others.length ? `<label class="pj-db pj-splitpick" title="افتح مشروع تاني جنبه">${pi('proj')}<span>جنب بعض</span><select data-pj="split"><option value="">اختار مشروع…</option>${others.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label>` : ''}
+      </div>`;
+    const edge = edgeOn() ? `<div class="pj-edge" aria-hidden="true"><span class="pj-edge-ind">${icon('prev')}</span></div>` : '';
+    return `<section class="page project-page site full" style="--pc:${colorOf(p)}">${dbar}${edge}
       <div class="pj-float ${pos.side === 'r' ? 'r' : 'l'} ${ui.pjMenu ? 'open' : ''}" style="top:${Math.round(Math.min(.9, Math.max(.08, pos.y)) * 100)}%; --pc:${colorOf(p)}">
-        <button class="pj-fb grip" data-act="pjMenu" aria-label="خيارات المشروع"><span class="pj-fdot">${initials(p)}</span></button>
+        <button class="pj-fb grip" data-act="pjMenu" aria-label="خيارات المشروع"><span class="pj-fdot">${initials(p)}</span>${sdot(p)}</button>
         <div class="pj-fmenu" role="menu">
-          <div class="pj-fhead"><span class="pj-ico sm">${initials(p)}</span><div><b>${esc(p.name)}</b><small dir="ltr">${esc(String(p.url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</small></div></div>
+          <div class="pj-fhead"><span class="pj-ico sm">${initials(p)}</span><div><b>${esc(p.name)}</b><small>${stTxt ? esc(stTxt) : `<span dir="ltr">${esc(String(p.url).replace(/^https?:\/\//, '').replace(/\/$/, ''))}</span>`}</small></div></div>
           <div class="pj-fgrid">
             <button class="pj-fi main" data-act="pjBack"><i>${icon('prev')}</i><span>رجوع</span></button>
             <button class="pj-fi" data-act="pjReload"><i>${pi('refresh')}</i><span>تحديث</span></button>
             <button class="pj-fi" data-act="pjInfo" data-id="${esc(p.id)}"><i>${pi('proj')}</i><span>التفاصيل</span></button>
             <span class="pj-frame-note pj-fi"><a href="${esc(p.url)}" target="_blank" rel="noopener"><i>${pi('ext')}</i><span>تبويب جديد</span></a></span>
           </div>
+          <button class="pj-fopt" data-act="pjEdgeToggle"><span>السحب من حافة الشاشة للرجوع</span><i class="pj-tg ${edgeOn() ? 'on' : ''}"></i></button>
           <small class="pj-fhint">اسحب الدايرة لأي مكان على الحافة · لو الموقع ما ظهرش افتحه في تبويب جديد</small></div></div></section>`;
-    }
+  }
+
+  function page() {
+    const p = byId(ui.page.id); if (!p) { ui.page = null; return ''; }
+    const head = `<div class="page-bar"><button class="back" data-act="pjBack">${icon('prev')}<span>رجوع</span></button><h2>${esc(p.name)}</h2>
+      <div class="pj-bar-acts">${ui.page.view === 'site' ? `<button class="icon-btn" data-act="pjInfo" data-id="${esc(p.id)}" aria-label="تفاصيل">${pi('more')}</button>` : p.url ? `<button class="icon-btn" data-act="pjOpen" data-id="${esc(p.id)}" aria-label="افتح">${pi('globe')}</button>` : ''}
+      ${p.url ? `<a class="icon-btn" href="${esc(p.url)}" target="_blank" rel="noopener" aria-label="افتح في تبويب جديد">${pi('ext')}</a>` : ''}</div></div>`;
+    if (ui.page.view === 'site') return siteView(p);
     const s = stOf(p);
     const tasks = A.db.tasks.filter(t => t.projectId === p.id).sort((a, b) => (a.completed - b.completed) || (new Date(a.due) - new Date(b.due)));
     const notes = (A.db.notes || []).filter(n => n.projectId === p.id);
@@ -322,8 +389,10 @@
     pjOpen: el => openProject(el.dataset.id),
     pjInfo: el => { ui.pjMenu = false; openDetails(el.dataset.id); },
     pjBack: () => { ui.page = null; ui.pjMenu = false; A.render(); },
+    pjSplitOff: () => { if (ui.page) { ui.page.split = null; A.render(); } },
+    pjEdgeToggle: () => { wr(EDGE, !edgeOn()); A.render(); },
     pjMenu: () => { if (dragged) { dragged = false; return; } ui.pjMenu = !ui.pjMenu; const f = document.querySelector('.pj-float'); if (f) { f.classList.toggle('open', ui.pjMenu); f.classList.remove('tucked'); } if (!ui.pjMenu) tuckSoon(); },
-    pjReload: () => { const f = document.querySelector('iframe.pj-frame'); if (f) f.src = f.src; ui.pjMenu = false; const fl = document.querySelector('.pj-float'); if (fl) fl.classList.remove('open'); },
+    pjReload: () => { document.querySelectorAll('#pjHost iframe.pj-frame.on').forEach(f => { f.classList.remove('loaded'); f.src = f.dataset.url; }); const h = document.getElementById('pjHost'); if (h) h.classList.add('loading'); ui.pjMenu = false; const fl = document.querySelector('.pj-float'); if (fl) fl.classList.remove('open'); },
     pjTouch: el => touch(el.dataset.id),
     pjRefresh: () => { refresh(true); list().filter(p => p.pinned).forEach(p => status(p, true)); },
     pjShowHidden: () => { ui.pjHidden = !ui.pjHidden; A.render(); },
@@ -370,6 +439,35 @@
   const tuckSoon = () => { clearTimeout(tuckT); const f = document.querySelector('.pj-float'); if (!f) return; f.classList.remove('tucked'); tuckT = setTimeout(() => { const g = document.querySelector('.pj-float'); if (g && !g.classList.contains('open')) g.classList.add('tucked'); }, 2600); };
   new MutationObserver(() => { if (document.querySelector('.pj-float:not([data-t])')) { document.querySelector('.pj-float').dataset.t = 1; tuckSoon(); } }).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('pointerdown', e => { if (e.target.closest && e.target.closest('.pj-float')) tuckSoon(); else if (ui.pjMenu && document.querySelector('.pj-float.open')) { ui.pjMenu = false; document.querySelector('.pj-float').classList.remove('open'); tuckSoon(); } }, true);
+  // Swipe in from the screen edge to go back (phone/tablet). The strip sits on
+  // the side a back-swipe comes from: the right in Arabic.
+  let sw = null;
+  document.addEventListener('pointerdown', e => {
+    const st = e.target.closest && e.target.closest('.pj-edge'); if (!st) return;
+    e.preventDefault(); document.body.classList.add('pj-dragging'); sw = { x: e.clientX, st, ind: st.querySelector('.pj-edge-ind'), dx: 0 };
+    try { st.setPointerCapture(e.pointerId); } catch (err) {}
+  });
+  document.addEventListener('pointermove', e => {
+    if (!sw) return;
+    e.preventDefault();
+    const rtl = document.documentElement.dir !== 'ltr';
+    sw.dx = Math.max(0, rtl ? sw.x - e.clientX : e.clientX - sw.x);
+    const k = Math.min(1, sw.dx / 110);
+    sw.st.classList.add('drag'); sw.st.style.setProperty('--k', k);
+    sw.st.classList.toggle('ready', k >= 1);
+    const h = document.getElementById('pjHost'); if (h) h.style.transform = `translateX(${(rtl ? -1 : 1) * Math.min(60, sw.dx * .35)}px)`;
+  }, { passive: false });
+  const swEnd = () => {
+    if (!sw) return;
+    const go = sw.dx >= 110; sw.st.classList.remove('drag', 'ready'); sw = null; document.body.classList.remove('pj-dragging');
+    const h = document.getElementById('pjHost'); if (h) h.style.transform = '';
+    if (go) EXT.acts.pjBack();
+  };
+  document.addEventListener('pointerup', swEnd); document.addEventListener('pointercancel', swEnd);
+  // Desktop: show the bar for a moment when a site opens; Esc goes back.
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && ui.page && ui.page.type === 'project' && ui.page.view === 'site' && !ui.sheet) { e.preventDefault(); EXT.acts.pjBack(); }
+  });
   // Drag the floating button along either edge; it snaps to the nearer side.
   let drag = null, dragged = false;
   document.addEventListener('pointerdown', e => {
@@ -377,7 +475,7 @@
     const f = g.parentElement, r = f.getBoundingClientRect();
     drag = { f, dy: e.clientY - r.top, sx: e.clientX, sy: e.clientY, moved: false };
     try { g.setPointerCapture(e.pointerId); } catch (err) {}
-    f.classList.add('touching');
+    f.classList.add('touching'); document.body.classList.add('pj-dragging');
   });
   document.addEventListener('pointermove', e => {
     if (!drag) return;
@@ -389,12 +487,14 @@
   }, { passive: false });
   document.addEventListener('pointerup', e => {
     if (!drag) return;
-    const d = drag; drag = null; d.f.classList.remove('dragging', 'touching');
+    const d = drag; drag = null; d.f.classList.remove('dragging', 'touching'); document.body.classList.remove('pj-dragging');
     if (!d.moved) return;
     dragged = true; setTimeout(() => { dragged = false; }, 400); ui.pjMenu = false; tuckSoon();
     wr(FLOAT, { side: e.clientX > innerWidth / 2 ? 'r' : 'l', y: parseFloat(d.f.style.top) / innerHeight });
   });
+  document.addEventListener('pointercancel', () => { if (drag) { drag.f.classList.remove('dragging', 'touching'); drag = null; } document.body.classList.remove('pj-dragging'); });
   document.addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('select[data-pj=split]')) { if (e.target.value && ui.page) { ui.page.split = e.target.value; touch(e.target.value); A.render(); } return; }
     if (!e.target.matches || !e.target.matches('select[data-pj=sort]')) return;
     wr(SORT, e.target.value); A.render();
   });
