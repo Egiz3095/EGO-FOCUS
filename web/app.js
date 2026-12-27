@@ -1325,7 +1325,9 @@
     const cl = document.body.classList;
     document.body.dataset.tab = ui.tab;
     cl.toggle('lay-desk', L === 'desk'); cl.toggle('lay-tab', L === 'tab'); cl.toggle('split', split);
-    cl.toggle('panel-open', L === 'desk' && !!ui.page && !split);
+    const pjFull = !!ui.page && ui.page.type === 'project'; // 5.8.1: projects open as a full page, not the side panel
+    cl.toggle('panel-open', L === 'desk' && !!ui.page && !split && !pjFull);
+    cl.toggle('pj-full', pjFull);
     let nav;
     if (L === 'phone') nav = `<nav class="tabbar">${tabs.map(t => `<button class="${ui.tab === t[0] ? 'on' : ''}" data-act="tab" data-v="${t[0]}">${tabIcon(t[2])}<span>${t[1]}</span>${t[0] === 'tasks' && taskBadge ? `<i class="tab-badge">${taskBadge}</i>` : ''}</button>`).join('')}</nav>`;
     else {
@@ -1715,7 +1717,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.8';
+  const WEB_VERSION = '5.8.1';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore

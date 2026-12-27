@@ -37,7 +37,20 @@ async def main():
             await pg.click("[data-act=tab][data-v=projects]"); await pg.wait_for_timeout(500)
             ok(f"{name}: projects tab lists GitHub repos", await pg.locator(".pj-card").count() == 3)
             ok(f"{name}: Pages link worked out", await pg.locator('.pj-card:has-text("Crusher") .pj-open').count() == 1 and await pg.locator('.pj-card:has-text("scratch") .pj-open').count() == 0)
-            if name == "desk": await pg.screenshot(path=f"{OUT}/{name}-list.png"); continue
+            if name == "desk":
+                await pg.screenshot(path=f"{OUT}/{name}-list.png")
+                await pg.click('.pj-card:has-text("Crusher") [data-act=pjOpen]'); await pg.wait_for_timeout(500)
+                bb = await pg.locator(".project-page").bounding_box()
+                ok("desk: project opens full page (not the side panel)", bb and bb["width"] >= 1360 and bb["x"] <= 1 and await pg.evaluate("!document.body.classList.contains('panel-open')"))
+                await pg.screenshot(path=f"{OUT}/desk-site.png")
+                await pg.click("[data-act=pjBack]"); await pg.wait_for_timeout(200)
+                await pg.click('.pj-card:has-text("Crusher") [data-act=pjInfo]'); await pg.wait_for_timeout(400)
+                bb = await pg.locator(".project-page").bounding_box()
+                ok("desk: details full page too", bb and bb["width"] >= 1360)
+                await pg.screenshot(path=f"{OUT}/desk-info.png")
+                await pg.click("[data-act=pjBack]"); await pg.wait_for_timeout(200)
+                ok("desk: back returns to the list", await pg.locator(".project-page").count() == 0 and await pg.locator(".pj-card").count() == 3)
+                continue
             # pin + rename + colour
             await pg.click('.pj-card:has-text("Crusher") [data-act=pjEdit]'); await pg.wait_for_timeout(200)
             await pg.fill("#pjName", "لوحة الكسارة"); await pg.evaluate("document.getElementById('pjPin').checked = true"); await pg.click(".pj-color >> nth=2"); await pg.click("[data-act=pjSave]"); await pg.wait_for_timeout(400)
@@ -70,6 +83,7 @@ async def main():
             ok("task page shows the project picker", await pg.locator("select[data-f=project]").input_value() == 'gh:Crusher')
             await pg.click("[data-act=taskBack]"); await pg.wait_for_timeout(200)
             await pg.click("[data-act=tab][data-v=projects]"); await pg.click('.pj-card:has-text("لوحة الكسارة") [data-act=pjInfo]'); await pg.wait_for_timeout(400)
+            await pg.evaluate("document.querySelector('[data-act=pjNoteLink]').scrollIntoView({block: 'center'})")
             await pg.click("[data-act=pjNoteLink]"); await pg.click("[data-act=pjNoteLinkPick]"); await pg.wait_for_timeout(300)
             ok("note linked and listed", await pg.evaluate("window.EGO_API.db.notes.find(n => n.id === 'n1').projectId") == 'gh:Crusher' and await pg.locator('.project-page .pj-note-row:has-text("ملاحظات الكسارة")').count() == 1)
             ok("task listed on project page", await pg.locator('.project-page .pj-task:has-text("مراجعة أرقام الكسارة")').count() == 1)
