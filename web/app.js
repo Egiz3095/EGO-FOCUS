@@ -1773,7 +1773,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.10.0';
+  const WEB_VERSION = '5.11.0';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2484,6 +2484,23 @@
   const startTask = new URLSearchParams(location.search).get('task');
   if (startTask && S.get(startTask)) openEditor(S.get(startTask));
   else setTimeout(maybePlan, 600);
+  // 5.11: opening screen (first open of the day) — greeting + today's summary,
+  // then it slides up. A tap skips it.
+  (function openingScreen() {
+    const sp = document.getElementById('splash'); if (!sp) return;
+    if (document.documentElement.classList.contains('no-splash')) { sp.remove(); return; }
+    try {
+      const n = now(), today = S.todayOpen().length, late = S.overdue().length;
+      const cnt = k => k === 1 ? 'مهمة واحدة' : k === 2 ? 'مهمتين' : k <= 10 ? k + ' مهام' : k + ' مهمة';
+      document.getElementById('spHello').textContent = window.EGOCore.Greeting.title(n, db.settings.userName);
+      document.getElementById('spSum').innerHTML = today || late
+        ? (today ? 'عندك ' + cnt(today) + ' النهارده' : 'مفيش مهام جديدة النهارده') + (late ? ' · <i>' + (late === 1 ? 'واحدة متأخرة' : late + ' متأخرة') + '</i>' : '')
+        : 'يومك فاضي — ضيف أهم حاجة عايز تخلّصها';
+    } catch (e) { /* the greeting is a nicety; never block opening */ }
+    const leave = () => { if (sp.classList.contains('out')) return; sp.classList.add('out'); setTimeout(() => sp.remove(), 550); };
+    sp.addEventListener('click', leave);
+    setTimeout(leave, Math.max(0, 2100 - performance.now()));
+  })();
   const startTab = new URLSearchParams(location.search).get('tab');
   if (startTab) { ui.tab = ['home', 'tasks', 'calendar', 'notes', 'settings', 'reports'].includes(startTab) ? startTab : 'tasks'; render(); } // old ?tab=focus/reports links land on tasks
   const startAction = window.EGOCore.DeepLink.parse(location.search);

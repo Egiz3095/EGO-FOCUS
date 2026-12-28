@@ -634,16 +634,26 @@ svg.i { stroke-width: 1.8; }
 .done .title { transition: color .25s var(--ease); }
 .add-page-btn { transition: transform .15s var(--ease), filter .15s, box-shadow .2s; }
 .tabbar button { transition: background .25s var(--ease), color .25s var(--ease); }
-/* Boot splash: EGO mark on the app background, fades away by itself */
-#splash { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center;
-  background: var(--bg); pointer-events: none; animation: splashOut .5s var(--ease) .75s forwards; }
-#splash .mark { width: 92px; height: 92px; animation: splashIn .55s var(--spring); }
-#splash .name { margin-top: 14px; font-family: var(--f-head); font-weight: 700; font-size: 19px;
-  letter-spacing: 2.5px; text-align: center; color: var(--ink); }
-#splash .sub { margin-top: 3px; text-align: center; color: var(--text2); font-size: 13px; }
-@keyframes splashIn { from { transform: scale(.86); opacity: 0; } }
-@keyframes splashOut { to { opacity: 0; visibility: hidden; } }
-@media (prefers-reduced-motion: reduce) { #splash { display: none; } }
+/* 5.11 opening screen: E·G·O appear one by one, then a greeting and today's summary; first open of the day only */
+#splash { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; background: #0A0A0A; color: #fff; cursor: pointer;
+  transition: transform .5s cubic-bezier(.7,0,.2,1), opacity .5s; animation: spFail 0s linear 4s forwards; }
+html.no-splash #splash { display: none; }
+#splash.out { transform: translateY(-100%); opacity: .6; pointer-events: none; }
+#splash .sp-in { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 28px; }
+#splash .sp-word { display: flex; font: 800 76px/1 var(--f-head), system-ui, sans-serif; letter-spacing: -7px; padding-right: 7px; }
+#splash .sp-word span { display: inline-block; opacity: 0; transform: translateY(18px) scale(.7); animation: spLetter .5s cubic-bezier(.2,1.4,.4,1) forwards; }
+#splash .sp-e { color: #5EC2A2; animation-delay: .05s !important; }
+#splash .sp-g { color: #FFFFFF; animation-delay: .2s !important; position: relative; z-index: 1; }
+#splash .sp-o { color: #F2C35E; animation-delay: .35s !important; }
+#splash .sp-name { margin-top: 12px; font: 700 15px var(--f-head), system-ui, sans-serif; letter-spacing: 9px; padding-left: 9px; color: rgba(255,255,255,.55); opacity: 0; animation: spFade .5s ease .55s forwards; }
+#splash .sp-hello { margin-top: 44px; display: flex; flex-direction: column; gap: 8px; min-height: 52px; opacity: 0; transform: translateY(8px); animation: spUp .55s cubic-bezier(.2,.8,.2,1) .75s forwards; }
+#splash .sp-hello b { font-size: 21px; font-weight: 700; color: #fff; }
+#splash .sp-hello span { font-size: 14.5px; color: rgba(255,255,255,.62); }
+#splash .sp-hello span i { font-style: normal; color: #FF8A8A; }
+@keyframes spLetter { to { opacity: 1; transform: none; } }
+@keyframes spFade { to { opacity: 1; } }
+@keyframes spUp { to { opacity: 1; transform: none; } }
+@keyframes spFail { to { visibility: hidden; } }
 
 /* ================= Calm professional (3.2) =================
    Same screens/content/functions — colours & formatting only.
