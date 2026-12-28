@@ -408,7 +408,11 @@
       if (p.manual) patch.manual = true;
       setMine(id, patch); A.closeSheet(); A.render();
     },
-    pjDelete: el => { if (!confirm('حذف المشروع من القايمة؟')) return; A.db.projects = mine().filter(x => x.id !== el.dataset.id); A.persist(); A.closeSheet(); if (ui.page && ui.page.id === el.dataset.id) ui.page = null; A.render(); },
+    pjDelete: el => {
+      const id = el.dataset.id, rec = mine().find(x => x.id === id); if (!rec) return;
+      A.db.projects = mine().filter(x => x.id !== id); A.persist(); A.closeSheet(); if (ui.page && ui.page.id === id) ui.page = null; A.render();
+      A.undoBar('المشروع اتشال من القايمة', () => { if (!mine().some(x => x.id === id)) { A.db.projects = [...mine(), rec]; A.persist(); A.render(); } });
+    },
     pjAdd: () => A.openSheet('pjAdd'),
     pjAddSave: () => {
       const name = (document.getElementById('pjNewName').value || '').trim(), url = (document.getElementById('pjNewUrl').value || '').trim(), code = (document.getElementById('pjNewCode').value || '').trim();

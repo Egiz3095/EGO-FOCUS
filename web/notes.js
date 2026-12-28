@@ -199,8 +199,20 @@
     }
     const groups = [['مثبتة', list.filter(n => n.pinned)]];
     for (const g of ['اليوم', 'هذا الأسبوع', 'هذا الشهر', 'أقدم']) groups.push([g, list.filter(n => !n.pinned && groupOf(n) === g)]);
-    return groups.filter(g => g[1].length).map(g => `<div class="nsec"><span>${g[0] === 'مثبتة' ? ni('pin') + ' ' : ''}${g[0]}</span><span class="count">${g[1].length}</span></div>${g[1].map(n => noteRow(n, q.trim())).join('')}`).join('');
+    // 5.10: draw the first batch only; «عرض المزيد» draws the next.
+    let left = ui.notesLimit || 60;
+    const total = list.length;
+    let out = '';
+    for (const g of groups.filter(g => g[1].length)) {
+      if (left <= 0) break;
+      const part = g[1].slice(0, left); left -= part.length;
+      out += `<div class="nsec"><span>${g[0] === 'مثبتة' ? ni('pin') + ' ' : ''}${g[0]}</span><span class="count">${g[1].length}</span></div>${part.map(n => noteRow(n, q.trim())).join('')}`;
+    }
+    const drawn = (ui.notesLimit || 60) - Math.max(0, left);
+    if (total > drawn) out += `<button class="link-btn more-tasks" data-act="moreNotes">عرض ${Math.min(80, total - drawn)} كمان · باقي ${total - drawn}</button>`;
+    return out;
   }
+  EXT.acts.moreNotes = () => { ui.notesLimit = (ui.notesLimit || 60) + 80; A.render(); };
   EXT.views.notes = function () {
     const d = db(), { folder } = ui.notes;
     const counts = id => d.notes.filter(n => id === 'all' || n.folderId === id).length;
@@ -569,10 +581,12 @@
       db().noteTrash = db().noteTrash.filter(x => x !== n); delete n.deletedAt; db().notes.push(n); A.persist(); A.toast('استُعيدت الملاحظة.');
     },
     trashForever: el => {
-      if (!confirm('حذف هذه الملاحظة نهائياً؟ لا يمكن التراجع.')) return;
-      db().noteTrash = db().noteTrash.filter(x => x.id !== el.dataset.id); A.persist();
+      const n = db().noteTrash.find(x => x.id === el.dataset.id); if (!n) return;
+      db().noteTrash = db().noteTrash.filter(x => x !== n); A.persist();
+      A.undoBar('الملاحظة اتحذفت نهائياً', () => { db().noteTrash.unshift(n); A.persist(); });
     },
-    trashEmpty: () => { if (!confirm('حذف كل المحذوفات نهائياً؟')) return; db().noteTrash = []; A.persist(); },
+    trashEmpty: () => { const gone = db().noteTrash.slice(); if (!gone.length) return; db().noteTrash = []; A.persist();
+      A.undoBar('اتفرّغت المحذوفات (' + gone.length + ')', () => { db().noteTrash = [...gone, ...db().noteTrash]; A.persist(); }); },
     noteLockToggle: async () => {
       const n = getNote(ui.page?.id); if (!n) return; flushSave();
       if (!sessionKey) { ui.pinFor = { action: n.locked ? 'unlockNote' : 'lockNote', id: n.id }; ui.pinStep = 1; ui.pinErr = ''; A.openSheet('pin'); return; }

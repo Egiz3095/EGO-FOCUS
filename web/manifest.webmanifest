@@ -90,6 +90,30 @@
           "type": "image/png"
         }
       ]
+    },
+    {
+      "name": "مشاريعي",
+      "short_name": "المشاريع",
+      "url": "./?action=projects",
+      "icons": [
+        {
+          "src": "icons/ego-192-v2.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "بحث في المهام والملاحظات",
+      "short_name": "بحث",
+      "url": "./?action=search",
+      "icons": [
+        {
+          "src": "icons/ego-192-v2.png",
+          "sizes": "192x192",
+          "type": "image/png"
+        }
+      ]
     }
   ]
 }

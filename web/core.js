@@ -1120,7 +1120,7 @@
   // one of these URLs is the supported path. ?action=add-task opens the
   // quick sheet focused, add-note opens a fresh note, today opens Home.
   const DeepLink = {
-    ACTIONS: ['add-task', 'voice-task', 'add-note', 'today'],
+    ACTIONS: ['add-task', 'voice-task', 'add-note', 'today', 'projects', 'search'],
     parse(search) {
       try {
         const q = new URLSearchParams(search || '');
