@@ -87,7 +87,7 @@
   document.addEventListener('input', e => { if (e.target.id === 'inlineAdd') { ui.inlineDraft = e.target.value; inlineHint(e.target.value); } });
   document.addEventListener('keydown', e => {
     if (e.target.id !== 'inlineAdd' || e.isComposing) return;
-    if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value; ui.inlineDraft = ''; addFromText(v); document.getElementById('inlineAdd')?.focus(); }
+    if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value; ui.inlineDraft = ''; e.target.value = ''; addFromText(v); document.getElementById('inlineAdd')?.focus(); }
     if (e.key === 'Escape') { e.target.value = ''; ui.inlineDraft = ''; inlineHint(''); e.target.blur(); e.stopPropagation(); }
   });
 
@@ -306,6 +306,7 @@
     const el = document.createElement('div'); el.className = 'palette-back';
     el.innerHTML = `<div class="palette" role="dialog" aria-label="شريط الأوامر"><div class="pal-input">${icon('search')}<input id="palInput" autocomplete="off" placeholder="ابحث عن مهمة أو ملاحظة، أو اكتب أمر… أو اكتب مهمة جديدة وموعدها"><kbd class="kbd">Esc</kbd></div><div class="pal-list" id="palList" role="listbox"></div></div>`;
     el.addEventListener('mousedown', e => { if (e.target === el) closePalette(); });
+    el.addEventListener('touchstart', e => { if (e.target === el) closePalette(); }, { passive: true });
     document.body.appendChild(el);
     paintPalette(); document.getElementById('palInput').focus();
   }
@@ -356,5 +357,30 @@
   EXT.afterRender = () => { addResizeHandle(); if (ui.picked.length) paintPicked(); if (document.getElementById('inlineAdd') && ui.inlineDraft) inlineHint(ui.inlineDraft); };
 
   // Test hook (automated browser tests only).
+  // 5.10: on the phone, pull down at the top of Home / Tasks / Notes to search.
+  (function pullToSearch() {
+    let y0 = null, dy = 0, ind = null;
+    const can = () => A.layout() === 'phone' && !ui.page && !ui.sheet && !pal && ['home', 'tasks', 'notes'].includes(ui.tab) && window.scrollY <= 0;
+    document.addEventListener('touchstart', e => {
+      if (!can() || e.touches.length !== 1 || e.target.closest('input, textarea, [contenteditable], .tabbar, .fab, .sheet')) { y0 = null; return; }
+      y0 = e.touches[0].clientY; dy = 0;
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+      if (y0 == null) return;
+      dy = e.touches[0].clientY - y0;
+      if (dy < 8 || window.scrollY > 0) { if (ind) ind.style.opacity = 0; return; }
+      if (!ind) { ind = document.createElement('div'); ind.className = 'pull-search'; ind.innerHTML = `${icon('search')}<span>اسحب للبحث</span>`; document.body.appendChild(ind); }
+      const k = Math.min(1, dy / 90);
+      ind.style.opacity = k; ind.style.transform = `translate(-50%, ${Math.min(70, dy * .55)}px) scale(${.85 + k * .15})`;
+      ind.classList.toggle('ready', k >= 1); ind.querySelector('span').textContent = k >= 1 ? 'سيب للبحث' : 'اسحب للبحث';
+    }, { passive: true });
+    const end = () => {
+      if (y0 == null) return;
+      const go = dy >= 90 && window.scrollY <= 0; y0 = null;
+      if (ind) { const el = ind; ind = null; el.style.transition = 'opacity .2s, transform .2s'; el.style.opacity = 0; setTimeout(() => el.remove(), 220); }
+      if (go) openPalette();
+    };
+    document.addEventListener('touchend', end, { passive: true }); document.addEventListener('touchcancel', end, { passive: true });
+  })();
   window.__egoDesk = { openPalette, addFromText, moveTo, setPicked, pref: () => pref };
 });

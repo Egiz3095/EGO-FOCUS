@@ -64,7 +64,7 @@ async def main():
         ok('row shows paperclip count', '2' in await A.inner_text('.task:has-text("دفع فاتورة") .meta'))
         # cancelled new task: its attachment is not kept
         await A.click('[data-act=addTask]'); await A.fill('#editTitle', 'مسودة'); await A.click('[data-act=taskDetails]'); await A.set_input_files('#taskFiles', [PDF]); await A.wait_for_timeout(500)
-        await A.click('[data-act=taskBack]'); await A.wait_for_timeout(400)
+        await A.click('[data-act=taskBack]'); await A.wait_for_timeout(7000)  # 5.10: removed after the Undo window
         ok('cancelled draft leaves no stored file', len(await A.evaluate("window.EGO_API.Files.keys()")) == 2)
 
         # ---------- Sync carries attachments (chunked) ----------

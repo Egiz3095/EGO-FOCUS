@@ -42,7 +42,7 @@ async def main():
         # Device A: some data, then turn sync on.
         await A.evaluate(JS_ADD, ['اجتماع الفريق'])
         await A.evaluate("""() => { const A = window.EGO_API; A.db.notes.push({ id: 'note-a1', title: 'ملاحظة من الآيفون', html: '<p>سطر سري جداً</p>', folderId: 'work', color: '', pinned: false, locked: false, enc: null, date: null, versions: [], lastVersionAt: 0, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }); A.persist(); }""")
-        await A.click('[data-act=tab][data-v=settings]')
+        await A.click('[data-act=tab][data-v=settings]'); await A.wait_for_timeout(300)
         ok('sync section visible in settings', await A.is_visible('[data-act=syncCreate]'))
         await A.click('[data-act=syncCreate]'); await A.wait_for_selector('#syncCode', timeout=8000)
         code = (await A.inner_text('#syncCode')).strip()

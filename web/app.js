@@ -50,7 +50,9 @@
 
   // ---------- Formatting ----------
   const LOC = 'ar-u-nu-latn-ca-gregory';
-  const fmt = (opts) => new Intl.DateTimeFormat(LOC, opts);
+  // 5.10: building an Intl formatter is costly — make each one once.
+  const FMT = new Map();
+  const fmt = (opts) => { const k = JSON.stringify(opts); let f = FMT.get(k); if (!f) { f = new Intl.DateTimeFormat(LOC, opts); FMT.set(k, f); } return f; };
   const F = {
     time: d => fmt({ hour: 'numeric', minute: '2-digit' }).format(d),
     dayMonth: d => fmt({ weekday: 'long', day: 'numeric', month: 'long' }).format(d),
@@ -93,7 +95,9 @@
     EXT.onSave.forEach(f => { try { f(); } catch (e) { /* sync must never break saving */ } });
   }
   const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2));
-  const due = t => new Date(t.due);
+  // 5.10: parse each due string once (sorting compares it hundreds of times).
+  const DUE = new Map();
+  const due = t => { const v = t.due; if (v instanceof Date) return new Date(v.getTime()); let ms = DUE.get(v); if (ms === undefined) { ms = new Date(v).getTime(); if (DUE.size > 5000) DUE.clear(); DUE.set(v, ms); } return new Date(ms); };
   const now = () => new Date();
   const cleanMinute = d => { const x = new Date(d); x.setSeconds(0, 0); return x; };
 
@@ -339,6 +343,16 @@
   const thumbCache = new Map();
 
   // Fill every <img data-photo="id"> after render (thumbnails in pages).
+  // 5.10: partial redraw — only what changed is touched (see morph.js).
+  // The first paint and a switch of section/page use a plain replace.
+  let lastShape = '';
+  function paint(html) {
+    const shape = [layout(), ui.tab, ui.page ? ui.page.type + ':' + (ui.page.id || '') : '', ui.sheet || ''].join('/');
+    const el = $app();
+    if (window.EGOMorph && el.firstChild && shape === lastShape) window.EGOMorph(el, html);
+    else el.innerHTML = html;
+    lastShape = shape;
+  }
   function hydratePhotos() {
     document.querySelectorAll('img[data-photo]').forEach(async img => {
       const u = await Photos.url(img.dataset.photo);
@@ -849,8 +863,8 @@
     html += reviewBanner(n);
     if (!ui.homeSearchOpen) html += EXT.homeExtra.map(f => f()).join('');
     html += top3Html(n);
-    if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
-      <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
+    if (over.length) html += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها بضغطة واحدة</span></div>
+      <div class="ob-btns"><button class="add-btn" data-act="rescheduleOverdue">لليوم</button><button class="add-btn soft" data-act="rescheduleOverdue" data-v="1">لبكرة</button></div></div>`;
     html += secHead('خط يومك', openToday)
       + (dayEntries.length ? timelineHtml(n)
         : empty('sun', 'يومك صفحة بيضاء', 'اضغط زر + تحت واكتبها أو املِها بصوتك.'));
@@ -913,8 +927,8 @@
     const end = D.addDays(D.startOfDay(n), 1);
     const upcoming = S.pending().filter(t => due(t) >= end).slice(0, 6);
     let main = nextUpHtml(n) + (db.tasks.some(t => !t.completed) ? tipHtml('ctx') : '') + reviewBanner(n) + EXT.homeExtra.map(f => f()).join('') + top3Html(n);
-    if (over.length) main += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها لليوم بضغطة واحدة</span></div>
-      <button class="add-btn" data-act="rescheduleOverdue">رحّلها لليوم</button></div>`;
+    if (over.length) main += `<div class="overdue-banner">${icon('alert')}<div><b>${over.length} ${over.length === 1 ? 'مهمة متأخرة' : 'مهام متأخرة'}</b><span>رحّلها كلها بضغطة واحدة</span></div>
+      <div class="ob-btns"><button class="add-btn" data-act="rescheduleOverdue">لليوم</button><button class="add-btn soft" data-act="rescheduleOverdue" data-v="1">لبكرة</button></div></div>`;
     main += secHead('خط يومك', openToday) + (dayEntries.length ? timelineHtml(n) : empty('sun', 'يومك صفحة بيضاء', 'اضغط N أو «مهمة جديدة» واكتبها أو املِها بصوتك.'));
     let side = `<div class="card dash-stats">${ring(st.rate, 84, 9, 'var(--primary)', 'var(--primary-soft)')}
       <div><b>إنجاز اليوم</b><div class="subtle small">${st.completed} من ${st.total} · الأسبوع ${F.pct(wk.rate)}</div>${streak() > 1 ? `<div class="subtle small">${streak()} أيام متتالية من الإنجاز</div>` : ''}</div></div>`;
@@ -934,7 +948,10 @@
     let shown = 0;
     for (const [key, title, cls] of groups) {
       const items = g[key]; if (!items.length) continue; shown += items.length;
-      html += secHead(title, items.length, cls) + items.map(t => taskRow(t)).join('');
+      // 5.10: long groups draw the first batch; «عرض المزيد» draws the next.
+      const lim = (ui.taskLimit && ui.taskLimit[key]) || 40;
+      html += secHead(title, items.length, cls) + items.slice(0, lim).map(t => taskRow(t)).join('');
+      if (items.length > lim) html += `<button class="link-btn more-tasks" data-act="moreTasks" data-v="${key}">عرض ${Math.min(60, items.length - lim)} كمان · باقي ${items.length - lim}</button>`;
     }
     if (!shown) html += empty('list', 'لا مهام', layout() === 'phone' ? 'اضغط زر + تحت واكتبها أو املِها بصوتك.' : 'اضغط «مهمة جديدة» واكتبها أو املِها بصوتك.');
     if ((db.templates || []).length) {
@@ -1163,6 +1180,7 @@
       ${ui.page.voice && !t && !d.title ? `<button type="button" class="voice-start" data-act="voiceStart">${icon('mic')}<b>اضغط واتكلم</b><small>قول المهمة بموعدها، أو أمر زي «أجّل … لبكرة»</small></button>` : ''}
       <div id="taskHint">${hintHtml(d, effDue)}</div><div id="autoAddChip"></div></div>
       <div class="task-due-row" id="taskDueRow">${[[0, 'اليوم'], [1, 'غداً']].map(o => `<button class="chip ${which === o[0] ? 'on' : ''}" data-act="quickDate" data-d="${o[0]}">${o[1]}</button>`).join('')}
+        ${smartDates(effDue)}
         <label class="chip task-due-chip ${which === -1 ? 'on' : ''}" id="taskDueChip">${icon('calendar')}<span id="taskDueLabel">${which === -1 ? Format.arabicDateTime(effDue) : 'موعد… · ' + F.time(effDue)}</span><input type="datetime-local" id="taskDueInput" data-f="due" value="${toLocalInput(effDue)}" aria-label="التاريخ والوقت"></label></div>
       ${t && EXT.editorExtra ? EXT.editorExtra(t) : ''}
       <input type="file" id="taskFiles" multiple hidden>
@@ -1357,14 +1375,14 @@
       const prevScroll = document.querySelector('.sheet-body')?.scrollTop || 0;
       const mini = EXT.miniSheets.includes(ui.sheet) || ['shortcuts', 'acts', 'postpone'].includes(ui.sheet);
       html += `<div class="sheet-back" data-act="close"></div><div class="sheet ${mini ? 'mini' : ''}" role="dialog">${sheets[ui.sheet]()}</div>`;
-      $app().innerHTML = html;
-      const sb = document.querySelector('.sheet-body'); if (sb) sb.scrollTop = prevScroll;
+      paint(html);
+      const sb = document.querySelector('.sheet-body'); if (sb && Math.abs(sb.scrollTop - prevScroll) > 1) sb.scrollTop = prevScroll;
       document.body.style.overflow = 'hidden';
     } else {
-      $app().innerHTML = html; document.body.style.overflow = ui.page && L !== 'desk' ? 'hidden' : '';
-      window.scrollTo(0, scrollY);
+      paint(html); document.body.style.overflow = ui.page && L !== 'desk' ? 'hidden' : '';
+      if (Math.abs(window.scrollY - scrollY) > 1) window.scrollTo(0, scrollY);
     }
-    const pb = document.querySelector('.page-body'); if (pb) pb.scrollTop = pageScroll;
+    const pb = document.querySelector('.page-body'); if (pb && Math.abs(pb.scrollTop - pageScroll) > 1) pb.scrollTop = pageScroll;
     placePage();
     autosizeTitle(document.getElementById('editTitle'));
     if (ui.page && ui.page.focusId) { const fid = ui.page.focusId; ui.page.focusId = null; document.getElementById(fid)?.focus({ preventScroll: true }); }
@@ -1507,11 +1525,24 @@
   function takeRec(d) { if (!d.manualRec) { Object.assign(d, effRec(d)); d.manualRec = true; } }
   // Reflect a newly understood (or manually chosen) date in the due row
   // in place, so the title field keeps focus while typing/dictating.
+  // 5.10: one-tap times next to «اليوم / غداً».
+  const SMART = {
+    tonight: n => (n.getHours() * 60 + n.getMinutes() < 20 * 60 + 30) ? D.atTime(D.startOfDay(n), 21, 0) : null,
+    tmrAm: n => D.atTime(D.addDays(D.startOfDay(n), 1), 9, 0),
+    nextWeek: n => D.atTime(D.addDays(D.startOfDay(n), ((7 - n.getDay()) % 7) || 7), 9, 0),
+  };
+  const SMART_LBL = { tonight: 'الليلة 9', tmrAm: 'بكرة الصبح', nextWeek: 'الأسبوع الجاي' };
+  function smartDates(eff) {
+    const n = now();
+    return Object.keys(SMART).map(k => { const d = SMART[k](n); if (!d) return ''; const on = Math.abs(d - eff) < 60000;
+      return `<button class="chip smart-date ${on ? 'on' : ''}" data-act="smartDate" data-v="${k}">${SMART_LBL[k]}</button>`; }).join('');
+  }
   function updateDueRow() {
     const d = ui.editDraft; if (!d) return;
     const eff = effDueOf(d), n = now(), tomorrow = D.addDays(D.startOfDay(n), 1);
     const which = D.sameDay(eff, n) ? 0 : D.sameDay(eff, tomorrow) ? 1 : -1;
     document.querySelectorAll('#taskDueRow [data-act="quickDate"]').forEach(b => b.classList.toggle('on', +b.dataset.d === which));
+    document.querySelectorAll('#taskDueRow [data-act="smartDate"]').forEach(b => { const x = SMART[b.dataset.v](n); b.classList.toggle('on', !!x && Math.abs(x - eff) < 60000); });
     const chip = document.getElementById('taskDueChip'); if (chip) chip.classList.toggle('on', which === -1);
     const lab = document.getElementById('taskDueLabel'); if (lab) lab.textContent = which === -1 ? Format.arabicDateTime(eff) : 'موعد… · ' + F.time(eff);
     const inp = document.getElementById('taskDueInput'); if (inp) inp.value = toLocalInput(eff);
@@ -1522,8 +1553,24 @@
   // Open the task full page. preset: {title, noteId, focus} (note convert);
   // day: calendar day the new task belongs to.
   const draftDirty = () => ui.page && ui.page.type === 'task' && draftSnap() !== ui.editSnap;
+  // 5.10: leaving an edited task no longer asks «تجاهل التغييرات؟». It closes,
+  // and «تراجع» brings the page back exactly as it was. Newly attached files
+  // are only removed once the chance to undo has passed.
+  function discardDraft() {
+    if (!draftDirty()) return true;
+    const keep = { page: Object.assign({}, ui.page, { focusId: null }), editId: ui.editId, editDraft: ui.editDraft, editSnap: ui.editSnap, files: (ui.editDraft.addedFiles || []).slice() };
+    ui.editDraft.addedFiles = [];
+    let restored = false;
+    setTimeout(() => undoBar('اتلغت التعديلات', () => {
+      restored = true; stopDictation();
+      ui.sheet = null; ui.page = keep.page; ui.editId = keep.editId; ui.editDraft = keep.editDraft; ui.editDraft.addedFiles = keep.files; ui.editSnap = keep.editSnap;
+      render();
+    }), 0);
+    setTimeout(() => { if (!restored) keep.files.forEach(id => Files.del(id, true).catch(() => {})); }, 6500);
+    return true;
+  }
   function openTaskPage(day, preset) {
-    if (draftDirty() && !confirm('تجاهل التغييرات؟')) return;
+    discardDraft();
     stopDictation();
     ui.sheet = null; ui.editId = null;
     let d = D.suggestedDue(now()); if (day) d = D.atTime(day, d.getHours(), d.getMinutes());
@@ -1545,7 +1592,7 @@
   function openEditor(t, dayDefault) {
     if (!t) { openTaskPage(dayDefault); return; }
     if (ui.editId === t.id && ui.page) return;
-    if (draftDirty() && !confirm('تجاهل التغييرات؟')) return;
+    discardDraft();
     stopDictation();
     ui.sheet = null; ui.editId = t.id;
     ui.editDraft = { title: t.title, details: t.details, notes: t.notes, due: due(t), priority: t.priority, category: t.category,
@@ -1561,7 +1608,7 @@
   // Close whatever full page is open; false if the user kept a dirty draft.
   function closeAnyPage() {
     if (!ui.page) return true;
-    if (ui.page.type === 'task') { if (draftDirty() && !confirm('تجاهل التغييرات؟')) return false; closeTaskPage(); return true; }
+    if (ui.page.type === 'task') { discardDraft(); closeTaskPage(); return true; }
     if (EXT.acts.noteBack) EXT.acts.noteBack();
     return !ui.page;
   }
@@ -1574,7 +1621,7 @@
     if (back && EXT.reopenNote) EXT.reopenNote(back);
   }
   function taskBack() {
-    if (draftSnap() !== ui.editSnap && !confirm('تجاهل التغييرات؟')) return;
+    discardDraft();
     closeTaskPage(); render();
   }
 
@@ -1694,6 +1741,15 @@
   }
 
   let undoTimer = null;
+  // 5.10: permanent delete from the trash, with «تراجع» instead of a dialog.
+  // Photos and files are only removed after the undo window.
+  function killTrash(items, msg) {
+    const set = new Set(items);
+    db.taskTrash = (db.taskTrash || []).filter(y => !set.has(y)); persist();
+    let back = false;
+    undoBar(msg, () => { back = true; db.taskTrash = [...items, ...(db.taskTrash || [])]; persist(); });
+    setTimeout(() => { if (back) return; Files.gc(); items.forEach(x => x.task.photoId && Photos.del(x.task.photoId).catch(() => {})); }, 6000);
+  }
   function undoBar(text, onUndo) {
     document.querySelector('.undo')?.remove(); clearTimeout(undoTimer);
     const el = document.createElement('div'); el.className = 'undo';
@@ -1717,7 +1773,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.9.3';
+  const WEB_VERSION = '5.10.0';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -1881,7 +1937,18 @@
     const el = e.target.closest('[data-act]'); if (!el) return;
     const act = el.dataset.act, id = el.dataset.id;
     switch (act) {
-      case 'tab': if (!closeAnyPage()) break; stopDictation(); ui.tab = el.dataset.v; window.scrollTo(0, 0); render(); break;
+      case 'tab': {
+        if (!closeAnyPage()) break; stopDictation();
+        const from = ui.tab, to = el.dataset.v;
+        const go = () => { ui.tab = to; ui.taskLimit = null; ui.notesLimit = null; window.scrollTo(0, 0); render(); };
+        // 5.10: a soft slide between sections (where the browser supports it).
+        if (from !== to && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches && !document.hidden) {
+          const order = [...document.querySelectorAll('[data-act=tab]')].map(b => b.dataset.v);
+          document.documentElement.dataset.vt = order.indexOf(to) > order.indexOf(from) ? 'fwd' : 'back';
+          document.startViewTransition(go).finished.finally(() => { delete document.documentElement.dataset.vt; });
+        } else go();
+        break;
+      }
       case 'shortcuts': openSheet('shortcuts'); break;
       case 'reviewOpen': ui.rvSplit = null; openSheet('review'); break;
       case 'reviewLater': db.settings.lastReview = window.EGOCore.Review.weekKey(now()); save(); render(); toast('تقدر تفتح المراجعة في أي وقت من الإعدادات.'); break;
@@ -1890,13 +1957,17 @@
       case 'rowPostpone': { const t = S.get(id); if (t) S.postpone(t); } break;
       case 'rowDelete': { const t = S.get(id); if (t) { if (ui.editId === t.id) closeTaskPage(); S.remove(t); } } break;
       case 'goTasks': stopDictation(); ui.tab = 'tasks'; window.scrollTo(0, 0); render(); break;
+      case 'moreTasks': ui.taskLimit = ui.taskLimit || {}; ui.taskLimit[el.dataset.v] = ((ui.taskLimit[el.dataset.v]) || 40) + 60; render(); break;
       case 'goCalendar': stopDictation(); ui.tab = 'calendar'; window.scrollTo(0, 0); render(); break;
       case 'rescheduleOverdue': {
-        const plan = window.EGOCore.Home.rescheduleOverdue(db.tasks, now());
+        let plan = window.EGOCore.Home.rescheduleOverdue(db.tasks, now());
         if (!plan.length) break;
+        const toTmr = el.dataset.v === '1';
+        // 5.10: «لبكرة» keeps each task's own time, on tomorrow.
+        if (toTmr) plan = plan.map(x => { const o = new Date(x.from); return Object.assign({}, x, { to: D.atTime(D.addDays(D.startOfDay(now()), 1), o.getHours(), o.getMinutes()).toISOString() }); });
         plan.forEach(x => { const t = S.get(x.id); if (t) { t.due = x.to; t.postponeCount = (t.postponeCount || 0) + 1; t.updatedAt = now().toISOString(); } });
         persist();
-        undoBar('رُحّلت ' + plan.length + ' مهمة متأخرة لليوم', () => { plan.forEach(x => { const t = S.get(x.id); if (t) { t.due = x.from; t.postponeCount = Math.max(0, (t.postponeCount || 1) - 1); } }); persist(); });
+        undoBar('رُحّلت ' + plan.length + ' مهمة متأخرة ' + (toTmr ? 'لبكرة' : 'لليوم'), () => { plan.forEach(x => { const t = S.get(x.id); if (t) { t.due = x.from; t.postponeCount = Math.max(0, (t.postponeCount || 1) - 1); } }); persist(); });
       } break;
       case 'top3': {
         const r = window.EGOCore.Home.toggleTop3(db.settings.top3, id, now());
@@ -1961,6 +2032,7 @@
       case 'import': document.getElementById('importFile')?.click(); break;
       case 'prio': ui.editDraft.priority = el.dataset.v; ui.editDraft.manualPrio = true; render(); scheduleAutoAdd(); break;
       case 'quickDate': { const cur = effDueOf(ui.editDraft), day = D.addDays(D.startOfDay(now()), +el.dataset.d); ui.editDraft.due = D.atTime(day, cur.getHours(), cur.getMinutes()); ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); } break;
+      case 'smartDate': { const x = SMART[el.dataset.v] && SMART[el.dataset.v](now()); if (!x || !ui.editDraft) break; ui.editDraft.due = x; ui.editDraft.manualDue = true; render(); scheduleAutoAdd(); break; }
       case 'saveTask': saveCurrentTask(false); break;
       case 'voiceStart': { if (ui.page) ui.page.voice = false; el.remove(); dictate('editTitle', document.querySelector('.task-title-mic .mic-mini')); } break;
       case 'nameLater': db.settings.nameAsked = true; save(); render(); break;
@@ -1974,12 +2046,9 @@
         if (!db.tasks.some(y => y.id === t.id)) db.tasks.push(t);
         db.events.push(...(x.events || []).filter(e => !db.events.some(f => f.id === e.id))); persist(); toast('رجعت «' + t.title + '»'); break; }
       case 'taskTrashKill': { const x = (db.taskTrash || []).find(y => y.id === el.dataset.id); if (!x) break;
-        if (!confirm('حذف «' + x.task.title + '» نهائياً؟')) break;
-        db.taskTrash = db.taskTrash.filter(y => y !== x); persist(); setTimeout(() => Files.gc(), 500);
-        if (x.task.photoId) Photos.del(x.task.photoId).catch(() => {}); break; }
-      case 'taskTrashEmpty': { if (!confirm('تفريغ المحذوفات نهائياً؟')) break;
-        const gone = db.taskTrash || []; db.taskTrash = []; persist(); setTimeout(() => Files.gc(), 500);
-        gone.forEach(x => x.task.photoId && Photos.del(x.task.photoId).catch(() => {})); break; }
+        killTrash([x], '«' + x.task.title + '» اتحذفت نهائياً'); break; }
+      case 'taskTrashEmpty': { const gone = (db.taskTrash || []).slice(); if (!gone.length) break;
+        killTrash(gone, 'اتفرّغت المحذوفات (' + gone.length + ')'); break; }
       case 'planOne': { const t = S.get(el.dataset.id), v = el.dataset.v; if (!t) break;
         if (v === 'done') S.toggleUndo(t); else if (v === 'delete') S.remove(t); else S.postponeTo(t, planDate(t, v), v === 'today' ? 'النهارده' : 'بكرة');
         if (!window.EGOCore.DayPlan.leftovers(db.tasks, now()).length) { ui.sheet = null; render(); } break; }
@@ -2422,6 +2491,8 @@
   else if (startAction === 'add-task') { ui.tab = 'tasks'; render(); openTaskPage(); }
   else if (startAction === 'voice-task' || (!startAction && !startTab && db.settings.startScreen === 'voice' && db.settings.onboarded)) openVoiceTask();
   else if (startAction === 'add-note') { ui.tab = 'notes'; render(); if (EXT.acts.noteNew) EXT.acts.noteNew(); }
+  else if (startAction === 'projects') { if (EXT.views.projects) ui.tab = 'projects'; render(); }
+  else if (startAction === 'search') { render(); setTimeout(() => window.__egoDesk && window.__egoDesk.openPalette(), 50); }
   if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     let refreshing = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => { if (!refreshing) { refreshing = true; location.reload(); } });
