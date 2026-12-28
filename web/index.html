@@ -22,28 +22,32 @@ try {
   document.documentElement.dataset.theme = _dark ? 'dark' : 'light';
   document.documentElement.dataset.palette = _pal;
   document.querySelectorAll('meta[name=theme-color]').forEach(function (m) { m.setAttribute('content', _meta[_pal][_dark ? 1 : 0]); });
-} catch (e) {}
+  /* 5.11: the opening screen shows on the first open of the day only. */
+  var _d = new Date(), _day = _d.getFullYear() + '-' + (_d.getMonth() + 1) + '-' + _d.getDate();
+  if ((navigator.webdriver && !/[?&]splash=1/.test(location.search)) || !_s.onboarded || localStorage.getItem('egofocus.splashDay') === _day || /[?&]action=/.test(location.search) || matchMedia('(prefers-reduced-motion: reduce)').matches) document.documentElement.classList.add('no-splash');
+  else localStorage.setItem('egofocus.splashDay', _day);
+} catch (e) { document.documentElement.classList.add('no-splash'); }
 </script>
-<link rel="manifest" href="manifest.webmanifest?v=75">
+<link rel="manifest" href="manifest.webmanifest?v=76">
 <link rel="apple-touch-icon" sizes="180x180" href="icons/ego-180-v2.png">
 <link rel="icon" type="image/svg+xml" href="icons/ego-v2.svg">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/ego-192-v2.png">
 <link rel="preload" href="fonts/readex-pro-arabic-600-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="fonts.css?v=75">
-<link rel="stylesheet" href="styles.css?v=75">
+<link rel="stylesheet" href="fonts.css?v=76">
+<link rel="stylesheet" href="styles.css?v=76">
 </head>
 <body>
-<div id="splash" aria-hidden="true"><div><img class="mark" src="icons/ego-v2.svg" alt=""><div class="name">EGO FOCUS</div><div class="sub">ركّز على ما يهمك</div></div></div>
+<div id="splash" aria-hidden="true"><div class="sp-in"><div class="sp-word" dir="ltr"><span class="sp-e">E</span><span class="sp-g">G</span><span class="sp-o">O</span></div><div class="sp-name" dir="ltr">FOCUS</div><div class="sp-hello"><b id="spHello"></b><span id="spSum"></span></div></div></div>
 <div id="app"></div>
 <noscript>يحتاج EGO FOCUS إلى تفعيل JavaScript.</noscript>
-<script src="push-config.js?v=75"></script>
-<script src="core.js?v=75"></script>
-<script src="notes.js?v=75"></script>
-<script src="sync.js?v=75"></script>
-<script src="desktop.js?v=75"></script>
-<script src="projects.js?v=75"></script>
-<script src="morph.js?v=75"></script>
-<script src="app.js?v=75"></script>
+<script src="push-config.js?v=76"></script>
+<script src="core.js?v=76"></script>
+<script src="notes.js?v=76"></script>
+<script src="sync.js?v=76"></script>
+<script src="desktop.js?v=76"></script>
+<script src="projects.js?v=76"></script>
+<script src="morph.js?v=76"></script>
+<script src="app.js?v=76"></script>
 </body>
 </html>
