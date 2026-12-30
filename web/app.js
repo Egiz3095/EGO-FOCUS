@@ -467,7 +467,9 @@
     available: () => !!(Push.url() && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window),
     deviceId() { if (!db.settings.deviceId) { db.settings.deviceId = uid(); save(); } return db.settings.deviceId; },
     async post(path, body) {
-      const r = await fetch(Push.url() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ deviceId: Push.deviceId() }, body)) });
+      const payload = JSON.stringify(Object.assign({ deviceId: Push.deviceId() }, body));
+      // 5.11.2: when the app is being closed, keepalive lets the request finish.
+      const r = await fetch(Push.url() + path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: document.hidden && payload.length < 60000 });
       if (!r.ok) throw new Error('HTTP ' + r.status); return r.json();
     },
     async enable() {
@@ -566,21 +568,31 @@
     // reminders are kept 10 days ahead (refreshed whenever the app opens),
     // and the list is only sent when it actually changed.
     DAYS: 10,
-    _timer: null,
+    _timer: null, _run: null,
     sync(immediate) {
       if (!db.settings.pushEnabled || !Push.available()) return Promise.resolve();
       clearTimeout(Push._timer);
-      return new Promise(res => { Push._timer = setTimeout(async () => {
+      return new Promise(res => { Push._run = async () => {
+        Push._timer = null; Push._run = null;
         try {
-          const list = Push.reminders(), h = window.EGOCore.Sync.hash(JSON.stringify(list));
+          // 5.11.2: devices that share data (same sync code) now share ONE
+          // reminders list on the server. Before building it, wait for this
+          // device to have pulled the latest changes, so it never puts back
+          // reminders another device already finished or postponed.
+          const SY = window.__egoSync, space = SY && SY.space && SY.space();
+          if (space) { const t0 = Date.now(); while (!SY.pulledAt() && Date.now() - t0 < 10000) await new Promise(r => setTimeout(r, 150)); }
+          const list = Push.reminders(), h = window.EGOCore.Sync.hash(JSON.stringify(list) + '|' + (space || ''));
           let last = {}; try { last = JSON.parse(localStorage.getItem('egofocus.pushSent') || '{}'); } catch (e) {}
           if (!immediate && last.h === h && last.dev === Push.deviceId() && Date.now() - (last.at || 0) < 12 * 3600000) return;
-          await Push.post('/sync', { reminders: list });
+          await Push.post('/sync', space ? { reminders: list, space } : { reminders: list });
           try { localStorage.setItem('egofocus.pushSent', JSON.stringify({ h, at: Date.now(), dev: Push.deviceId() })); } catch (e) {}
         } catch (e) { /* offline or server busy: next change or open retries */ }
         finally { res(); }
-      }, immediate ? 0 : 4000); });
+      }; Push._timer = setTimeout(() => Push._run && Push._run(), immediate ? 0 : 4000); });
     },
+    // 5.11.2: a change made just before closing the app used to wait 4 s and
+    // never leave the phone (the app is paused when hidden). Send it now.
+    flush() { if (Push._run) { clearTimeout(Push._timer); Push._run(); } },
     async testDelayed() {
       try { await Push.post('/test-delayed', {}); toast('اقفل التطبيق دلوقتي — التنبيه هيوصل بعد 20 ثانية.', 8000); }
       catch (e) { toast('ما قدرتش أبعت التجربة' + (e && e.message ? ': ' + e.message : '') + '.', 9000); }
@@ -1773,7 +1785,7 @@
   // re-render mid-session cannot strand dictation in a detached node.
   // Where SpeechRecognition is absent, mic buttons focus the field and
   // point at the iOS keyboard microphone. Never a dead button.
-  const WEB_VERSION = '5.11.0';
+  const WEB_VERSION = '5.11.2';
   const speechSupported = () => !!(window.SpeechRecognition || window.webkitSpeechRecognition);
   // iOS direct Web Speech dictation is one-shot (writes first time, dead
   // after stop — verified on device). On iOS/iPadOS mic buttons therefore
@@ -2447,7 +2459,7 @@
   checkReminders();
   setInterval(checkReminders, 20000);
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) { stopDictation(); EXT.onHidden.forEach(f => f()); return; }
+    if (document.hidden) { stopDictation(); EXT.onHidden.forEach(f => f()); Push.flush(); return; }
     EXT.onVisible.forEach(f => f()); render(); checkReminders(); Push.sync();
   });
   Push.sync(); updateBadge(); Cal.schedule(3000);

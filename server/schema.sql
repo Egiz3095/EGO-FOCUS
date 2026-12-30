@@ -21,3 +21,7 @@ CREATE TABLE IF NOT EXISTS ics_feeds (id TEXT PRIMARY KEY, body TEXT NOT NULL, u
 -- 5.7.7: what the scheduler last did (one row per device / one row overall), to tell a silent failure.
 CREATE TABLE IF NOT EXISTS push_log (device_id TEXT PRIMARY KEY, at INTEGER NOT NULL, status INTEGER NOT NULL, rid TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cron_log (id INTEGER PRIMARY KEY, at INTEGER NOT NULL, due INTEGER NOT NULL, err TEXT NOT NULL DEFAULT '');
+-- 5.11.2: devices that share one sync space share one reminders list (stored under owner «s:<space>»),
+-- so finishing or postponing a task on one device cancels its reminders on all of them.
+CREATE TABLE IF NOT EXISTS device_space (device_id TEXT PRIMARY KEY, space TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS device_space_space ON device_space (space);

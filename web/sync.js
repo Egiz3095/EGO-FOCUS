@@ -82,6 +82,7 @@
   // Leaving the app or switching away still sends right away.
   const MIN_GAP = 15000; let lastRun = 0;
   function schedule(ms) { if (!st) return; clearTimeout(timer); timer = setTimeout(run, Math.max(ms, lastRun + MIN_GAP - Date.now())); }
+  let pulledAt = 0; // 5.11.2: the reminders list waits for this, so a device never sends a list built from stale data
   async function run() {
     if (!st || !url()) return;
     if (running) { again = true; return; }
@@ -92,6 +93,7 @@
       conflicts = 0;
       let changed = applyDeferred();
       changed = (await pull()) || changed;
+      pulledAt = Date.now();
       if (changed) commit();
       if (conflicts) A.toast('اتعدّلت نفس الملاحظة على جهازين: آخر تعديل اتحفظ، والنسخة التانية محفوظة في «سجل التعديلات».');
       softError = null;
@@ -483,5 +485,5 @@
   // Test hook (automated browser tests only).
   // Waits for a sync already in progress, then runs a full cycle.
   async function runNow() { while (running) await new Promise(r => setTimeout(r, 40)); await run(); while (running) await new Promise(r => setTimeout(r, 40)); }
-  window.__egoSync = { run: runNow, state: () => st, status: () => status, scan };
+  window.__egoSync = { run: runNow, state: () => st, status: () => status, scan, busy: () => running, space: () => (st ? st.space : null), pulledAt: () => pulledAt };
 });
