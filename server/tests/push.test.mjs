@@ -121,6 +121,49 @@ ok('no duplicate on next cron', pushes.length === 0);
   await call('/snooze', 'POST', { deviceId: dev, task: 'task1', at: 0 });
   ok('done: all of that task gone', !sql.prepare("SELECT rid FROM reminders WHERE rid LIKE 'task1|%'").all().length);
 }
+// 5.11.2: phone + PC on the same sync space share ONE reminders list
+{
+  globalThis.fetch = async (url, init) => { pushes.push({ url, init }); return new Response(null, { status: 201 }); };
+  sql.exec('DELETE FROM reminders; DELETE FROM devices; DELETE FROM device_space;');
+  const space = 'ab'.repeat(32), phone = crypto.randomUUID(), pc = crypto.randomUUID(), solo = crypto.randomUUID();
+  for (const [d, ep] of [[phone, 'https://web.push.apple.com/p'], [pc, 'https://wns2-par02p.notify.windows.com/w'], [solo, 'https://fcm.googleapis.com/s']])
+    await call('/subscribe', 'POST', { deviceId: d, subscription: { endpoint: ep, keys: { p256dh, auth } } });
+  const t0 = Date.now();
+  // the PC had its own old list before this version
+  sql.prepare("INSERT INTO reminders (device_id, rid, fire_at, title, body) VALUES (?, 'old|0', ?, 'EGO FOCUS', 'قديم')").run(pc, t0 + 7200000);
+  const morning = [{ id: 'm1|overdue|hourly|' + (t0 + 3600000), at: t0 + 3600000, title: 'EGO FOCUS', body: 'لسه ما اتعملتش: مهمة الصبح' },
+                   { id: 'summary|evening|' + (t0 + 5 * 3600000), at: t0 + 5 * 3600000, title: 'ملخص يومك', body: 'أنجزت 0 اليوم، ولسه 9 مهام' }];
+  let r = await (await call('/sync', 'POST', { deviceId: pc, space, reminders: morning })).json();
+  ok('shared: PC list stored under the space', r.shared === true && sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ?").get('s:' + space).c === 2);
+  ok('shared: PC old personal list removed', sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ?").get(pc).c === 0);
+  // the phone postpones the task and finishes others → its list replaces the shared one
+  const later = [{ id: 'summary|evening|' + (t0 + 5 * 3600000), at: t0 + 5 * 3600000, title: 'ملخص يومك', body: 'أنجزت 6 اليوم وخلصت كل حاجة. أحسنت!' }];
+  r = await (await call('/sync', 'POST', { deviceId: phone, space, reminders: later })).json();
+  const rows = sql.prepare("SELECT rid, body FROM reminders WHERE device_id = ?").all('s:' + space);
+  ok('shared: postponing on the phone cancels the overdue chain for the PC too', !rows.some(x => x.rid.startsWith('m1|')));
+  ok('shared: evening summary updated for both', rows.length === 1 && rows[0].body.includes('أنجزت 6'));
+  // when due, it goes to BOTH devices, once each, and is then deleted
+  pushes.length = 0;
+  sql.prepare('UPDATE reminders SET fire_at = ? WHERE device_id = ?').run(Date.now() - 1000, 's:' + space);
+  const w = []; await worker.scheduled({}, env, { waitUntil: p => w.push(p) }); await Promise.all(w);
+  const hosts = pushes.map(p => new URL(p.url).hostname).sort();
+  ok('shared: sent to phone and PC (2 pushes)', pushes.length === 2 && hosts.some(h => /apple/.test(h)) && hosts.some(h => /windows/.test(h)));
+  ok('shared: deleted after sending', sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ?").get('s:' + space).c === 0);
+  // a device without sync keeps its own list, untouched by the space
+  await call('/sync', 'POST', { deviceId: solo, reminders: [{ id: 's1|0', at: t0 + 3600000, title: 'EGO FOCUS', body: 'خاص' }] });
+  ok('shared: device without sync keeps its own list', sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ?").get(solo).c === 1);
+  // a notification button (snooze) from the PC acts on the shared list, without sending the space
+  await call('/sync', 'POST', { deviceId: phone, space, reminders: [{ id: 'kk11|0|' + (t0 + 3600000), at: t0 + 3600000, title: 'EGO FOCUS', body: 'ك' }, { id: 'kk11|15|' + (t0 + 3600000), at: t0 + 2700000, title: 'EGO FOCUS', body: 'ك' }] });
+  await call('/snooze', 'POST', { deviceId: pc, task: 'kk11' });
+  ok('shared: «تم» on the PC clears that task for the phone too', sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ? AND rid LIKE 'kk11|%'").get('s:' + space).c === 0);
+  // test endpoint reports the shared count
+  await call('/sync', 'POST', { deviceId: phone, space, reminders: [{ id: 'z|0', at: t0 + 3600000, title: 'EGO FOCUS', body: 'z' }] });
+  const tr = await (await call('/test', 'POST', { deviceId: pc })).json();
+  ok('shared: /test counts the shared list', tr.shared === true && tr.reminders === 1);
+  // unsubscribing a device removes its link, not the shared list
+  await call('/unsubscribe', 'POST', { deviceId: pc });
+  ok('shared: unsubscribe drops the link only', !sql.prepare('SELECT 1 FROM device_space WHERE device_id = ?').get(pc) && sql.prepare("SELECT count(*) c FROM reminders WHERE device_id = ?").get('s:' + space).c === 1);
+}
 // 410 Gone removes device
 globalThis.fetch = async () => new Response(null, { status: 410 });
 sql.prepare('UPDATE reminders SET fire_at = ?').run(Date.now() - 1000);
