@@ -1,0 +1,3 @@
+2026-12-30 18:27:47.010 appintentsmetadataprocessor[29930:82203] warning: Metadata extraction skipped. No AppIntents.framework dependency found.
+2026-12-30 18:29:15.464 appintentsnltrainingprocessor[33536:90559] error: Unable to parse extract.actionsdata
+** ARCHIVE SUCCEEDED **

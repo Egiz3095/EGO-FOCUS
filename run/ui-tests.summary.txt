@@ -1,0 +1,24 @@
+Test Suite 'All tests' started at 2026-12-30 18:20:37.997.
+Test Suite 'EGOFocusUITests.xctest' started at 2026-12-30 18:20:37.999.
+Test Suite 'EGOFocusUITests' started at 2026-12-30 18:20:37.999.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testAmbiguousCommandRequiresConfirmation]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testAmbiguousCommandRequiresConfirmation]' passed (19.784 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testAssistantPreviewBeforeSaving]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testAssistantPreviewBeforeSaving]' passed (18.247 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testDarkAppearanceSetting]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testDarkAppearanceSetting]' passed (9.619 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testNotificationsAreScheduled]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testNotificationsAreScheduled]' passed (29.448 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testQuickAddFromHome]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testQuickAddFromHome]' passed (10.663 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTabsNavigate]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTabsNavigate]' passed (23.532 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTaskLifecycleAndPersistence]' started.
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTaskLifecycleAndPersistence]' passed (54.017 seconds).
+Test Suite 'EGOFocusUITests' passed at 2026-12-30 18:23:23.312.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.313) seconds
+Test Suite 'EGOFocusUITests.xctest' passed at 2026-12-30 18:23:23.313.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.315) seconds
+Test Suite 'All tests' passed at 2026-12-30 18:23:23.314.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.317) seconds
+** TEST EXECUTE SUCCEEDED **

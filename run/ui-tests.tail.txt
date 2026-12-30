@@ -1,0 +1,200 @@
+    t =    17.36s     Wait for com.egofocus.tasks to idle
+    t =    17.74s Waiting 5.0s for "الإعدادات" NavigationBar to exist
+    t =    18.75s     Checking `Expect predicate `existsNoRetry == 1` for object "الإعدادات" NavigationBar`
+    t =    18.76s         Checking existence of `"الإعدادات" NavigationBar`
+    t =    18.92s Checking existence of `"EGO FOCUS" StaticText`
+    t =    19.01s Swipe up Target Application 'com.egofocus.tasks'
+    t =    19.01s     Wait for com.egofocus.tasks to idle
+    t =    19.02s     Find the Target Application 'com.egofocus.tasks'
+    t =    19.07s     Check for interrupting elements affecting "EGO FOCUS" Application
+    t =    19.17s     Synthesize event
+    t =    19.61s     Wait for com.egofocus.tasks to idle
+    t =    21.52s Checking existence of `"EGO FOCUS" StaticText`
+    t =    21.67s Checking existence of `"EGO FOCUS" StaticText`
+    t =    21.76s Checking existence of `"EGO FOCUS" StaticText`
+    t =    21.88s Checking existence of `"EGO FOCUS" StaticText`
+    t =    21.96s Checking existence of `"EGO FOCUS" StaticText`
+    t =    22.07s Waiting 5.0s for "EGO FOCUS" StaticText to exist
+    t =    23.09s     Checking `Expect predicate `existsNoRetry == 1` for object "EGO FOCUS" StaticText`
+    t =    23.09s         Checking existence of `"EGO FOCUS" StaticText`
+    t =    23.27s Added attachment named '13-settings'
+    t =    23.28s Tear Down
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTabsNavigate]' passed (23.532 seconds).
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTaskLifecycleAndPersistence]' started.
+    t =     0.00s Start Test at 2026-12-30 18:22:29.294
+    t =     0.06s Set Up
+    t =     0.06s Open com.egofocus.tasks
+    t =     0.06s     Launch com.egofocus.tasks
+    t =     0.06s         Terminate com.egofocus.tasks:15414
+    t =     3.22s         Setting up automation session
+    t =     3.62s         Wait for com.egofocus.tasks to idle
+    t =     5.53s Waiting 10.0s for "الرئيسية" Button to exist
+    t =     6.54s     Checking `Expect predicate `existsNoRetry == 1` for object "الرئيسية" Button`
+    t =     6.54s         Checking existence of `"الرئيسية" Button`
+    t =     6.75s Tap "addTaskButton" Button
+    t =     6.75s     Wait for com.egofocus.tasks to idle
+    t =     6.75s     Find the "addTaskButton" Button
+    t =     6.87s     Check for interrupting elements affecting "addTaskButton" Button
+    t =     6.93s     Synthesize event
+    t =     7.25s     Wait for com.egofocus.tasks to idle
+    t =     8.11s Waiting 5.0s for "editor.title" TextField to exist
+    t =     9.16s     Checking `Expect predicate `existsNoRetry == 1` for object "editor.title" TextField`
+    t =     9.16s         Checking existence of `"editor.title" TextField`
+    t =     9.57s Tap "editor.title" TextField
+    t =     9.57s     Wait for com.egofocus.tasks to idle
+    t =     9.58s     Find the "editor.title" TextField
+    t =     9.71s     Check for interrupting elements affecting "editor.title" TextField
+    t =     9.87s     Synthesize event
+    t =    10.17s     Wait for com.egofocus.tasks to idle
+    t =    13.05s Type 'UI Lifecycle Task' into "editor.title" TextField
+    t =    13.05s     Wait for com.egofocus.tasks to idle
+    t =    13.09s     Find the "editor.title" TextField
+    t =    14.31s     Check for interrupting elements affecting "editor.title" TextField
+    t =    14.54s     Synthesize event
+    t =    15.06s     Wait for com.egofocus.tasks to idle
+    t =    15.09s Tap "editor.save" Button
+    t =    15.09s     Wait for com.egofocus.tasks to idle
+    t =    15.17s     Find the "editor.save" Button
+    t =    15.86s     Check for interrupting elements affecting "editor.save" Button
+    t =    16.13s     Synthesize event
+    t =    16.58s     Wait for com.egofocus.tasks to idle
+    t =    17.28s Waiting 5.0s for StaticText (First Match) to exist
+    t =    18.35s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    18.35s         Checking existence of `StaticText (First Match)`
+    t =    18.59s Added attachment named '01-created'
+    t =    18.59s Tap StaticText (First Match)
+    t =    18.59s     Wait for com.egofocus.tasks to idle
+    t =    18.59s     Find the StaticText (First Match)
+    t =    18.69s     Check for interrupting elements affecting "UI Lifecycle Task" StaticText
+    t =    18.75s     Synthesize event
+    t =    19.06s     Wait for com.egofocus.tasks to idle
+    t =    19.30s Waiting 5.0s for "editor.title" TextField to exist
+    t =    20.34s     Checking `Expect predicate `existsNoRetry == 1` for object "editor.title" TextField`
+    t =    20.34s         Checking existence of `"editor.title" TextField`
+    t =    20.66s Tap "editor.title" TextField
+    t =    20.66s     Wait for com.egofocus.tasks to idle
+    t =    20.67s     Find the "editor.title" TextField
+    t =    20.86s     Check for interrupting elements affecting "editor.title" TextField
+    t =    21.03s     Synthesize event
+    t =    21.40s     Wait for com.egofocus.tasks to idle
+    t =    21.75s Type ' Edited' into "editor.title" TextField
+    t =    21.75s     Wait for com.egofocus.tasks to idle
+    t =    21.76s     Find the "editor.title" TextField
+    t =    22.26s     Check for interrupting elements affecting "editor.title" TextField
+    t =    22.44s     Synthesize event
+    t =    22.77s     Wait for com.egofocus.tasks to idle
+    t =    22.78s Checking existence of `"editor.notes" TextField`
+    t =    23.07s Tap "editor.save" Button
+    t =    23.07s     Wait for com.egofocus.tasks to idle
+    t =    23.08s     Find the "editor.save" Button
+    t =    23.25s     Check for interrupting elements affecting "editor.save" Button
+    t =    23.38s     Synthesize event
+    t =    23.72s     Wait for com.egofocus.tasks to idle
+    t =    23.94s Waiting 5.0s for StaticText (First Match) to exist
+    t =    24.97s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    24.97s         Checking existence of `StaticText (First Match)`
+    t =    25.14s Waiting 5.0s for Button (First Match) to exist
+    t =    26.15s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    26.16s         Checking existence of `Button (First Match)`
+    t =    26.28s Tap Button (First Match)
+    t =    26.28s     Wait for com.egofocus.tasks to idle
+    t =    26.29s     Find the Button (First Match)
+    t =    26.45s     Check for interrupting elements affecting "circle" Button
+    t =    26.54s     Synthesize event
+    t =    26.87s     Wait for com.egofocus.tasks to idle
+    t =    28.08s Waiting 5.0s for Button (First Match) to exist
+    t =    29.14s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    29.14s         Checking existence of `Button (First Match)`
+    t =    29.61s Added attachment named '02-completed'
+    t =    29.61s Terminate com.egofocus.tasks:16516
+    t =    30.63s Open com.egofocus.tasks
+    t =    30.63s     Launch com.egofocus.tasks
+    t =    32.79s         Setting up automation session
+    t =    33.46s         Wait for com.egofocus.tasks to idle
+    t =    35.23s Waiting 10.0s for StaticText (First Match) to exist
+    t =    36.27s     Checking `Expect predicate `existsNoRetry == 1` for object StaticText (First Match)`
+    t =    36.27s         Checking existence of `StaticText (First Match)`
+    t =    36.47s Checking existence of `Button (First Match)`
+    t =    36.64s Tap Button (First Match)
+    t =    36.64s     Wait for com.egofocus.tasks to idle
+    t =    36.64s     Find the Button (First Match)
+    t =    36.77s     Check for interrupting elements affecting "checkmark.circle.fill" Button
+    t =    36.84s     Synthesize event
+    t =    36.86s         Scroll element to visible
+    t =    36.87s         Find the "checkmark.circle.fill" Button
+    t =    37.02s         Computed hit point {343, 753} after scrolling to visible
+    t =    37.33s     Wait for com.egofocus.tasks to idle
+    t =    37.38s Waiting 5.0s for Button (First Match) to exist
+    t =    38.45s     Checking `Expect predicate `existsNoRetry == 1` for object Button (First Match)`
+    t =    38.46s         Checking existence of `Button (First Match)`
+    t =    38.70s Tap StaticText (First Match)
+    t =    38.70s     Wait for com.egofocus.tasks to idle
+    t =    38.71s     Find the StaticText (First Match)
+    t =    39.07s     Check for interrupting elements affecting "EditedUI Lifecycle Task" StaticText
+    t =    39.14s     Synthesize event
+    t =    39.47s     Wait for com.egofocus.tasks to idle
+    t =    40.00s Waiting 5.0s for "editor.title" TextField to exist
+    t =    41.03s     Checking `Expect predicate `existsNoRetry == 1` for object "editor.title" TextField`
+    t =    41.03s         Checking existence of `"editor.title" TextField`
+    t =    41.37s Checking existence of `"editor.delete" Button`
+    t =    41.51s Swipe up Target Application 'com.egofocus.tasks'
+    t =    41.51s     Wait for com.egofocus.tasks to idle
+    t =    41.51s     Find the Target Application 'com.egofocus.tasks'
+    t =    41.64s     Check for interrupting elements affecting "EGO FOCUS" Application
+    t =    41.73s     Synthesize event
+    t =    42.16s     Wait for com.egofocus.tasks to idle
+    t =    42.92s Checking existence of `"editor.delete" Button`
+    t =    43.08s Checking existence of `"editor.delete" Button`
+    t =    43.19s Checking existence of `"editor.delete" Button`
+    t =    43.34s Checking existence of `"editor.delete" Button`
+    t =    43.60s Checking existence of `"editor.delete" Button`
+    t =    43.88s Waiting 5.0s for "editor.delete" Button to exist
+    t =    44.90s     Checking `Expect predicate `existsNoRetry == 1` for object "editor.delete" Button`
+    t =    44.90s         Checking existence of `"editor.delete" Button`
+    t =    45.04s Tap "editor.delete" Button
+    t =    45.04s     Wait for com.egofocus.tasks to idle
+    t =    45.05s     Find the "editor.delete" Button
+    t =    45.25s     Check for interrupting elements affecting "editor.delete" Button
+    t =    45.38s     Synthesize event
+    t =    45.79s     Wait for com.egofocus.tasks to idle
+    t =    46.03s Waiting 5.0s for "حذف نهائياً" Button to exist
+    t =    47.03s     Checking `Expect predicate `existsNoRetry == 1` for object "حذف نهائياً" Button`
+    t =    47.03s         Checking existence of `"حذف نهائياً" Button`
+    t =    47.21s Tap "حذف نهائياً" Button
+    t =    47.21s     Wait for com.egofocus.tasks to idle
+    t =    47.25s     Find the "حذف نهائياً" Button
+    t =    47.39s     Check for interrupting elements affecting "حذف نهائياً" Button
+    t =    47.52s     Synthesize event
+    t =    47.86s     Wait for com.egofocus.tasks to idle
+    t =    49.29s Checking `Expect predicate `exists == 0` for object StaticText (First Match)`
+    t =    49.29s     Checking existence of `StaticText (First Match)`
+    t =    49.33s     Capturing element debug description
+    t =    50.35s Checking `Expect predicate `exists == 0` for object StaticText (First Match)`
+    t =    50.35s     Checking existence of `StaticText (First Match)`
+    t =    50.38s     Capturing element debug description
+    t =    51.29s Checking `Expect predicate `exists == 0` for object StaticText (First Match)`
+    t =    51.29s     Checking existence of `StaticText (First Match)`
+    t =    51.32s     Capturing element debug description
+    t =    52.36s Checking `Expect predicate `exists == 0` for object StaticText (First Match)`
+    t =    52.36s     Checking existence of `StaticText (First Match)`
+    t =    52.41s     Capturing element debug description
+    t =    53.34s Checking `Expect predicate `exists == 0` for object StaticText (First Match)`
+    t =    53.34s     Checking existence of `StaticText (First Match)`
+    t =    53.66s Tear Down
+Test Case '-[EGOFocusUITests.EGOFocusUITests testTaskLifecycleAndPersistence]' passed (54.017 seconds).
+Test Suite 'EGOFocusUITests' passed at 2026-12-30 18:23:23.312.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.313) seconds
+Test Suite 'EGOFocusUITests.xctest' passed at 2026-12-30 18:23:23.313.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.315) seconds
+Test Suite 'All tests' passed at 2026-12-30 18:23:23.314.
+	 Executed 7 tests, with 0 failures (0 unexpected) in 165.310 (165.317) seconds
+2026-12-30 18:23:25.087 xcodebuild[9574:30468] [MT] IDETestOperationsObserverDebug: 216.457 elapsed -- Testing started completed.
+2026-12-30 18:23:25.088 xcodebuild[9574:30468] [MT] IDETestOperationsObserverDebug: 0.000 sec, +0.000 sec -- start
+2026-12-30 18:23:25.088 xcodebuild[9574:30468] [MT] IDETestOperationsObserverDebug: 216.457 sec, +216.457 sec -- end
+
+Test session results, code coverage, and logs:
+	/Users/runner/work/EGO-FOCUS/EGO-FOCUS/results/UITests.xcresult
+
+** TEST EXECUTE SUCCEEDED **
+
+Testing started
